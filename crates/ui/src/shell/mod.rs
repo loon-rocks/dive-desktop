@@ -4,5 +4,6 @@ pub mod icons;
 pub mod nav;
 pub mod palette;
 pub mod panes;
+pub mod screenshot;
 pub mod switcher;
 pub mod transcript;

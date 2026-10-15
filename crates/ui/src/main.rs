@@ -10,6 +10,7 @@ mod settings;
 mod shell;
 mod shots;
 mod theme;
+mod timing;
 mod tools;
 
 fn main() {

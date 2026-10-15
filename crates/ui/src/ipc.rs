@@ -377,3 +377,21 @@ struct ShotDoneArgs {
 pub async fn shot_done(failures: Vec<String>) {
     let _: Result<(), String> = invoke("shot_done", &ShotDoneArgs { failures }).await;
 }
+
+#[derive(Serialize)]
+struct ScreenshotArgs<'a> {
+    file: &'a str,
+}
+
+pub async fn take_screenshot(file: &str) -> Result<String, String> {
+    invoke("take_screenshot", &ScreenshotArgs { file }).await
+}
+
+#[derive(Serialize)]
+struct RevealArgs<'a> {
+    path: &'a str,
+}
+
+pub async fn reveal_screenshot(path: &str) -> Result<(), String> {
+    invoke("reveal_screenshot", &RevealArgs { path }).await
+}

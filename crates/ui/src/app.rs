@@ -18,6 +18,7 @@ use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
 use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
+use crate::shell::screenshot::{ScreenshotNotice, Screenshots};
 use crate::shots;
 use crate::theme;
 use crate::tools::page::{ToolDetail, ToolPage};
@@ -37,6 +38,7 @@ pub fn App() -> impl IntoView {
     let ready = RwSignal::new(false);
     let activity = RwSignal::new(Vec::<ActivityItem>::new());
     let palette = Palette::new();
+    let screenshots = Screenshots::new();
     let chats = ChatState::new();
     let agents = AgentsState::new();
     let plans = PlansState::new();
@@ -78,6 +80,11 @@ pub fn App() -> impl IntoView {
                 action: Callback::new(move |_| current.set(section)),
             })
             .collect();
+        entries.push(PaletteEntry {
+            label: "Take screenshot".to_string(),
+            detail: "Saves a PNG of the window".to_string(),
+            action: Callback::new(move |_| screenshots.take()),
+        });
         if cfg!(debug_assertions) {
             entries.push(PaletteEntry {
                 label: Section::DesignSystem.label().to_string(),
@@ -285,6 +292,7 @@ pub fn App() -> impl IntoView {
                 </aside>
             </div>
             <PaletteOverlay palette />
+            <ScreenshotNotice screenshots />
         </div>
     }
 }

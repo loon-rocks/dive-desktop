@@ -6,6 +6,7 @@ use crate::plans::PlansState;
 use crate::section::Section;
 use crate::settings::Tab;
 use crate::shell::palette::Palette;
+use crate::timing::{next_frame, sleep};
 use crate::tools::{Selection, ToolsState};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -91,13 +92,6 @@ fn select(targets: Targets, shot: &Shot) {
     }
 }
 
-async fn sleep(ms: u32) {
-    let promise = js_sys::Promise::new(&mut |resolve, _| {
-        let _ = window().set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32);
-    });
-    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
-}
-
 fn scroller() -> Option<web_sys::HtmlElement> {
     let found = document().query_selector_all(".main *").ok()?;
     (0..found.length())
@@ -112,13 +106,6 @@ fn scroller() -> Option<web_sys::HtmlElement> {
                 .is_some_and(|overflow| overflow == "auto" || overflow == "scroll");
             scrolls && element.scroll_height() > element.client_height() + 1
         })
-}
-
-async fn next_frame() {
-    let promise = js_sys::Promise::new(&mut |resolve, _| {
-        let _ = window().request_animation_frame(&resolve);
-    });
-    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 
 pub fn run(targets: Targets) {

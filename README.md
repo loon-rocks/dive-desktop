@@ -50,6 +50,8 @@ right_pane = false
 pages = 3             # scrolls the main pane and takes a shot per screen
 ```
 
+To capture the app as it is right now, pick **Take screenshot** in the ⌘K palette. The palette closes first, the PNG goes to `~/Library/Application Support/cool.davis.loondive/screenshots/` with a timestamped name, and a notice offers **Show in Finder**.
+
 Debug builds only read `LOON_DIVE_SHOTS`; release builds ignore it. Shots come from WebKit's own snapshot of the page, so they need no screen-recording permission and leave out the native title bar.
 
 ## Layout

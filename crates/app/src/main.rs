@@ -7,10 +7,12 @@ mod config;
 mod draft;
 mod packs;
 mod plans;
+mod screenshot;
 mod secrets;
 mod settings;
 mod shell;
 mod shots;
+mod snapshot;
 mod tools;
 mod workspace;
 
@@ -625,7 +627,9 @@ fn main() {
             shots::shot_script,
             shots::shot_prepare,
             shots::shot_capture,
-            shots::shot_done
+            shots::shot_done,
+            screenshot::take_screenshot,
+            screenshot::reveal_screenshot
         ])
         .build(tauri::generate_context!())
         .expect("Loon Dive failed to start")
