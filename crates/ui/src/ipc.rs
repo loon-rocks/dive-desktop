@@ -112,3 +112,12 @@ pub async fn smoke_run(message: &str, on_event: impl Fn(RunEvent) + 'static) -> 
     handler.forget();
     result
 }
+
+#[derive(Serialize)]
+struct StopArgs {
+    id: u64,
+}
+
+pub async fn stop_run(id: u64) -> Result<bool, String> {
+    invoke("stop_run", &StopArgs { id }).await
+}

@@ -2,6 +2,7 @@ use super::interlocutor::{Asks, OnWait, UiInterlocutor};
 use super::sink::ChannelSink;
 use super::Emit;
 use graph_core::Store;
+use graph_runtime::cancel::CancelHandle;
 use graph_runtime::chat::ChatStart;
 use graph_runtime::runtime::{PipelineHooks, Runtime};
 use std::sync::Arc;
@@ -13,9 +14,11 @@ pub async fn chat_turn(
     emit: Emit,
     asks: Arc<Asks>,
     on_wait: OnWait,
+    cancel: CancelHandle,
 ) -> Result<(), String> {
     let hooks = PipelineHooks {
         interlocutor: Some(Arc::new(UiInterlocutor::new(emit.clone(), asks, on_wait))),
+        cancel: Some(cancel),
         ..Default::default()
     };
     let sink = Arc::new(ChannelSink::new(emit));
@@ -121,6 +124,7 @@ mod tests {
             emit,
             Arc::new(Asks::default()),
             Arc::new(|_| {}),
+            CancelHandle::new(),
         )
         .await
         .unwrap();
@@ -151,6 +155,69 @@ mod tests {
             .rposition(|event| matches!(event, RunEvent::TextDelta { .. }))
             .unwrap();
         assert!(last_delta < finished);
+    }
+
+    struct Hanging;
+
+    #[async_trait]
+    impl ChatProvider for Hanging {
+        async fn chat(&self, _: ChatRequest) -> Result<ChatResponse, LlmError> {
+            Err(LlmError::Unsupported("stream only".to_string()))
+        }
+
+        async fn chat_stream(&self, _: ChatRequest) -> Result<EventStream, LlmError> {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            Err(LlmError::Unsupported("too slow".to_string()))
+        }
+    }
+
+    #[tokio::test]
+    async fn stopping_a_run_ends_it_during_the_model_call() {
+        let provider: Arc<dyn ChatProvider> = Arc::new(Hanging);
+        let mut config = graph_config::Config::default();
+        config.tools.paths = Vec::new();
+        config.plans.paths = Vec::new();
+        let router = ModelRouter::with_providers(
+            HashMap::from([("scripted".to_string(), provider)]),
+            ModelRoles::from([(
+                "default",
+                ModelChoice {
+                    provider: "scripted".to_string(),
+                    model: "scripted".to_string(),
+                    temperature: None,
+                    description: None,
+                    fallbacks: Vec::new(),
+                    context_window: None,
+                },
+            )]),
+        );
+        let options = RuntimeOptions {
+            storage_backend: Some("memory".to_string()),
+            capture_content: false,
+        };
+        let runtime =
+            Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();
+        let store = runtime.store().unwrap();
+        let (emit, _) = collector();
+        let cancel = CancelHandle::new();
+        let stopper = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            stopper.cancel();
+        });
+        let started = std::time::Instant::now();
+        let result = chat_turn(
+            &runtime,
+            store,
+            "hi",
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+            cancel,
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), "cancelled");
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 
     fn request() -> AskRequest {
@@ -224,6 +291,7 @@ mod tests {
                     first,
                     Arc::new(Asks::default()),
                     Arc::new(|_| {}),
+                    CancelHandle::new(),
                 )
                 .await
             })
@@ -239,6 +307,7 @@ mod tests {
                     second,
                     Arc::new(Asks::default()),
                     Arc::new(|_| {}),
+                    CancelHandle::new(),
                 )
                 .await
             })

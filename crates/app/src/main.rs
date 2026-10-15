@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[tauri::command]
 async fn workspace_state(shell: State<'_, Shell>) -> Result<WorkspaceState, String> {
@@ -25,8 +25,12 @@ async fn workspace_state(shell: State<'_, Shell>) -> Result<WorkspaceState, Stri
 async fn open_workspace(
     app: tauri::AppHandle,
     shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
     root: Option<String>,
 ) -> Result<WorkspaceState, String> {
+    if !ready_to_switch(&app, &runs).await {
+        return Ok(shell.state().await);
+    }
     let state = shell.open(root.map(PathBuf::from)).await;
     let _ = app.emit("workspace-changed", &state);
     Ok(state)
@@ -36,6 +40,7 @@ async fn open_workspace(
 async fn pick_workspace(
     app: tauri::AppHandle,
     shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
 ) -> Result<Option<WorkspaceState>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -48,6 +53,9 @@ async fn pick_workspace(
         return Ok(None);
     };
     let root = picked.into_path().map_err(|error| error.to_string())?;
+    if !ready_to_switch(&app, &runs).await {
+        return Ok(None);
+    }
     let state = shell.open(Some(root)).await;
     let _ = app.emit("workspace-changed", &state);
     Ok(Some(state))
@@ -77,6 +85,40 @@ fn update_settings(
 
 static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 const SHUTDOWN_LIMIT: Duration = Duration::from_secs(5);
+const SWITCH_LIMIT: Duration = Duration::from_secs(10);
+
+async fn ready_to_switch(app: &tauri::AppHandle, runs: &Runs) -> bool {
+    if runs.is_idle() {
+        return true;
+    }
+    let count = runs.snapshot().len();
+    let turns = if count == 1 {
+        "1 running turn".to_string()
+    } else {
+        format!("{count} running turns")
+    };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .message(format!(
+            "Switching workspaces stops {turns}. Each finishes the tool call it is in first."
+        ))
+        .title("Stop running turns?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Stop and switch".to_string(),
+            "Keep running".to_string(),
+        ))
+        .show(move |confirmed| {
+            let _ = tx.send(confirmed);
+        });
+    if !rx.await.unwrap_or(false) {
+        return false;
+    }
+    runs.cancel_all();
+    runs.wait_idle(SWITCH_LIMIT).await;
+    publish_activity(app, runs);
+    true
+}
 
 fn publish_activity(app: &tauri::AppHandle, runs: &Runs) {
     let _ = app.emit("activity", runs.snapshot());
@@ -85,6 +127,11 @@ fn publish_activity(app: &tauri::AppHandle, runs: &Runs) {
 #[tauri::command]
 fn activity(runs: State<'_, Arc<Runs>>) -> Vec<ActivityItem> {
     runs.snapshot()
+}
+
+#[tauri::command]
+fn stop_run(runs: State<'_, Arc<Runs>>, id: u64) -> bool {
+    runs.cancel(id)
 }
 
 #[tauri::command]
@@ -109,8 +156,10 @@ async fn smoke_run(
         .await
         .ok_or("this workspace's config doesn't load")?;
     let runs = runs.inner().clone();
-    let id = runs.start("Smoke run");
+    let cancel = graph_runtime::cancel::CancelHandle::new();
+    let id = runs.start("Smoke run", cancel.clone());
     publish_activity(&app, &runs);
+    let _ = channel.send(RunEvent::Accepted { run_id: id });
     let emit: bridge::Emit = Arc::new(move |event| {
         let _ = channel.send(event);
     });
@@ -130,6 +179,7 @@ async fn smoke_run(
         emit,
         asks.inner().clone(),
         on_wait,
+        cancel,
     )
     .await;
     runs.finish(id);
@@ -163,6 +213,7 @@ fn main() {
             update_settings,
             activity,
             answer,
+            stop_run,
             smoke_run,
             open_workspace,
             pick_workspace

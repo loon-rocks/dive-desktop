@@ -24,6 +24,7 @@ pub struct Question {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Transcript {
+    pub run_id: Option<u64>,
     pub lines: Vec<Line>,
     pub question: Option<Question>,
     pub finished: bool,
@@ -78,6 +79,7 @@ impl Transcript {
                     self.lines.push(Line::Note(message.to_string()));
                 }
             }
+            RunEvent::Accepted { run_id } => self.run_id = Some(run_id),
             RunEvent::Started { .. }
             | RunEvent::StepStarted { .. }
             | RunEvent::StepFinished { .. }
@@ -120,6 +122,13 @@ mod tests {
                 Line::Text("Done".into()),
             ]
         );
+    }
+
+    #[test]
+    fn the_run_id_comes_from_the_accepted_event() {
+        let mut transcript = Transcript::default();
+        transcript.apply(RunEvent::Accepted { run_id: 4 });
+        assert_eq!(transcript.run_id, Some(4));
     }
 
     #[test]

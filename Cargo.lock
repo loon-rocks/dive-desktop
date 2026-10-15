@@ -1610,7 +1610,7 @@ dependencies = [
 [[package]]
 name = "graph-config"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#3967026f19b45ebaec0b50a9711629a25f7daf09"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ce092acfe483a6ba4a5510ab740f325ec2681db1"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -1627,7 +1627,7 @@ dependencies = [
 [[package]]
 name = "graph-core"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#3967026f19b45ebaec0b50a9711629a25f7daf09"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ce092acfe483a6ba4a5510ab740f325ec2681db1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1651,7 +1651,7 @@ dependencies = [
 [[package]]
 name = "graph-llm"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#3967026f19b45ebaec0b50a9711629a25f7daf09"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ce092acfe483a6ba4a5510ab740f325ec2681db1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1670,7 +1670,7 @@ dependencies = [
 [[package]]
 name = "graph-mcp"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#3967026f19b45ebaec0b50a9711629a25f7daf09"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ce092acfe483a6ba4a5510ab740f325ec2681db1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1688,9 +1688,10 @@ dependencies = [
 [[package]]
 name = "graph-runtime"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#3967026f19b45ebaec0b50a9711629a25f7daf09"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ce092acfe483a6ba4a5510ab740f325ec2681db1"
 dependencies = [
  "anyhow",
+ "async-trait",
  "chrono",
  "graph-config",
  "graph-core",
@@ -1702,6 +1703,9 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
  "toml 0.8.2",
  "toml_edit 0.22.27",
  "tracing",
@@ -1710,7 +1714,7 @@ dependencies = [
 [[package]]
 name = "graph-store"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#3967026f19b45ebaec0b50a9711629a25f7daf09"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ce092acfe483a6ba4a5510ab740f325ec2681db1"
 dependencies = [
  "anyhow",
  "async-trait",

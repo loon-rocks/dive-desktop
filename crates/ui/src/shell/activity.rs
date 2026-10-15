@@ -56,11 +56,22 @@ pub fn ActivityPanel() -> impl IntoView {
         spawn_local(async move {
             let result =
                 ipc::smoke_run(&text, move |event| transcript.update(|t| t.apply(event))).await;
-            if let Err(problem) = result {
-                error.set(Some(problem));
+            match result {
+                Err(problem) if problem == "cancelled" => transcript.update(|t| {
+                    t.lines.push(Line::Note("Stopped.".to_string()));
+                }),
+                Err(problem) => error.set(Some(problem)),
+                Ok(()) => {}
             }
             running.set(false);
         });
+    };
+    let stop = move || {
+        if let Some(id) = transcript.get_untracked().run_id {
+            spawn_local(async move {
+                let _ = ipc::stop_run(id).await;
+            });
+        }
     };
     view! {
         <section class="activity-panel" aria-label="Activity">
@@ -74,7 +85,12 @@ pub fn ActivityPanel() -> impl IntoView {
                             prop:value=move || message.get()
                             on:input=move |event| message.set(event_target_value(&event))
                         />
-                        <button type="submit" disabled=move || running.get()>"Run"</button>
+                        <Show
+                            when=move || running.get()
+                            fallback=|| view! { <button type="submit">"Run"</button> }
+                        >
+                            <button type="button" class="stop" on:click=move |_| stop()>"Stop"</button>
+                        </Show>
                     </div>
                 </form>
             })}

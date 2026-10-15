@@ -4,6 +4,9 @@ use serde_json::Value;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum RunEvent {
+    Accepted {
+        run_id: u64,
+    },
     Started {
         name: String,
         session_id: Option<String>,
