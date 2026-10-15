@@ -1,0 +1,55 @@
+use graph_core::agent::doc::{AgentDoc, AgentSource};
+use graph_runtime::runtime::Runtime;
+use loon_dive_ipc::{AgentInfo, Origin};
+
+pub fn official_pack(runtime: &Runtime, name: &str) -> bool {
+    runtime.packs.packs.iter().any(|pack| {
+        pack.loaded.source.name == name && pack.entry.git == graph_config::pack::DEFAULT_REPO
+    })
+}
+
+pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
+    let (origin, source, official, path) = match &doc.source {
+        AgentSource::Builtin => (Origin::Builtin, "Built-in".to_string(), false, None),
+        AgentSource::File(path) => (
+            Origin::User,
+            crate::workspace::abbreviate(path),
+            false,
+            Some(path.clone()),
+        ),
+        AgentSource::Pack { source, path } => (
+            Origin::Pack,
+            format!("{} pack", source.name),
+            official_pack(runtime, &source.name),
+            Some(path.clone()),
+        ),
+    };
+    let yaml = path
+        .as_ref()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .or_else(|| serde_yaml::to_string(doc).ok())
+        .unwrap_or_default();
+    AgentInfo {
+        name: doc.name.clone(),
+        description: doc.description.clone(),
+        model: doc.model.clone(),
+        tools: doc.tools.clone(),
+        subagents: doc.subagents.clone(),
+        handoffs: doc.handoffs.clone(),
+        origin,
+        source,
+        official,
+        path: path.map(|path| path.display().to_string()),
+        yaml,
+    }
+}
+
+pub fn infos(runtime: &Runtime) -> Vec<AgentInfo> {
+    let mut infos: Vec<AgentInfo> = runtime
+        .agent_set()
+        .iter()
+        .map(|doc| info(runtime, &doc))
+        .collect();
+    infos.sort_by(|a, b| a.name.cmp(&b.name));
+    infos
+}

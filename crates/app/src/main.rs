@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
 mod bridge;
 mod chat;
 mod settings;
@@ -9,8 +10,8 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary, ThreadView,
-    WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary,
+    ThreadView, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -257,6 +258,12 @@ async fn agents(shell: State<'_, Shell>) -> Result<Vec<AgentSummary>, String> {
     Ok(chat::agents(&runtime))
 }
 
+#[tauri::command]
+async fn agent_infos(shell: State<'_, Shell>) -> Result<Vec<AgentInfo>, String> {
+    let runtime = open_runtime(&shell).await?;
+    Ok(agents::infos(&runtime))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -323,6 +330,7 @@ fn main() {
             thread,
             delete_thread,
             agents,
+            agent_infos,
             send_message,
             open_workspace,
             pick_workspace

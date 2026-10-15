@@ -1,3 +1,6 @@
+use crate::agents::detail::AgentDetail;
+use crate::agents::page::AgentPage;
+use crate::agents::AgentsState;
 use crate::chats::page::ChatPage;
 use crate::chats::ChatState;
 use crate::ds::gallery::Gallery;
@@ -25,10 +28,12 @@ pub fn App() -> impl IntoView {
     let activity = RwSignal::new(Vec::<ActivityItem>::new());
     let palette = Palette::new();
     let chats = ChatState::new();
+    let agents = AgentsState::new();
     Effect::new(move |previous: Option<Option<String>>| {
         let root = workspace.get().map(|state| state.current.root);
         if root.is_some() && previous.flatten() != root {
             chats.reload();
+            agents.reload();
         }
         root
     });
@@ -121,13 +126,24 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="shell" class:ready=move || ready.get()>
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace activity chats on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity chats agents on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
                     (None, Section::DesignSystem) => view! { <Gallery /> }.into_any(),
                     (None, Section::Chats) => view! { <ChatPage state=chats /> }.into_any(),
+                    (None, Section::Agents) => view! {
+                        <AgentPage
+                            state=agents
+                            start_thread=Callback::new(move |name: String| {
+                                chats.new_chat();
+                                chats.agent.set(name);
+                                current.set(Section::Chats);
+                            })
+                        />
+                    }
+                    .into_any(),
                     (None, Section::Settings) => view! {
                         <SettingsPage settings save=Callback::new(save) />
                     }
@@ -149,7 +165,10 @@ pub fn App() -> impl IntoView {
             </main>
             <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
                 <aside class="detail" aria-label="Detail panel">
-                    <ActivityPanel />
+                    {move || match current.get() {
+                        Section::Agents => view! { <AgentDetail state=agents /> }.into_any(),
+                        _ => view! { <ActivityPanel /> }.into_any(),
+                    }}
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </aside>
             </div>

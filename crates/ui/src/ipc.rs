@@ -1,6 +1,6 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary, ThreadView,
-    WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary,
+    ThreadView, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -163,4 +163,8 @@ struct StopArgs {
 
 pub async fn stop_run(id: u64) -> Result<bool, String> {
     invoke("stop_run", &StopArgs { id }).await
+}
+
+pub async fn agent_infos() -> Result<Vec<AgentInfo>, String> {
+    invoke("agent_infos", &NoArgs {}).await
 }
