@@ -1,0 +1,27 @@
+[tools]
+rust = { version = "1.94", components = "rustfmt,clippy", targets = "wasm32-unknown-unknown" }
+cargo-binstall = "1.25.3"
+"cargo:tauri-cli" = "2.12.2"
+"ubi:trunk-rs/trunk" = "0.21.14"
+
+[tasks.dev]
+description = "Run Loon Dive with the UI hot-reloading"
+dir = "crates/app"
+run = "cargo tauri dev"
+
+[tasks.build]
+description = "Build Loon Dive.app for this machine (unsigned)"
+dir = "crates/app"
+run = "cargo tauri build"
+
+[tasks.test]
+description = "Run all workspace tests"
+run = "cargo test --workspace"
+
+[tasks.lint]
+description = "Check formatting and run clippy for the core and the wasm UI"
+run = [
+    "cargo fmt --all --check",
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "cargo clippy -p loon-dive-ui --target wasm32-unknown-unknown -- -D warnings",
+]
