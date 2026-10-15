@@ -13,6 +13,7 @@ pub struct Target<'a> {
     pub agent: Option<&'a str>,
 }
 
+#[cfg(test)]
 pub async fn chat_turn(
     runtime: &Runtime,
     store: Arc<dyn Store>,

@@ -22,6 +22,19 @@ pub struct ToolInfo {
     pub input_schema: Value,
     pub output_schema: Option<Value>,
     pub path: Option<String>,
+    #[serde(default)]
+    pub runs: Option<ToolRuns>,
+    #[serde(default)]
+    pub yaml: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ToolRuns {
+    pub kind: String,
+    pub command: Option<String>,
+    pub output: Option<String>,
+    pub model: Option<String>,
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +45,14 @@ pub struct McpServerInfo {
     pub description: Option<String>,
     pub missing: Vec<String>,
     pub filtered: bool,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
+    #[serde(default)]
+    pub saved_in: Option<String>,
+    #[serde(default)]
+    pub everywhere: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -39,6 +60,10 @@ pub struct ToolCatalog {
     pub tools: Vec<ToolInfo>,
     pub servers: Vec<McpServerInfo>,
     pub config_path: String,
+    #[serde(default)]
+    pub project_config: String,
+    #[serde(default)]
+    pub global_config: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -46,6 +71,8 @@ pub struct McpConnection {
     pub server: String,
     pub error: Option<String>,
     pub tools: Vec<ToolInfo>,
+    #[serde(default)]
+    pub millis: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,12 +82,20 @@ pub struct TryResult {
     pub millis: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct NewMcpServer {
     pub name: String,
     pub command: Option<String>,
     pub args: Vec<String>,
     pub url: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
+    #[serde(default)]
+    pub everywhere: bool,
 }
 
 #[cfg(test)]
@@ -81,6 +116,14 @@ mod tests {
                 input_schema: serde_json::json!({"type": "object"}),
                 output_schema: None,
                 path: None,
+                runs: Some(ToolRuns {
+                    kind: "exec".to_string(),
+                    command: Some("git log".to_string()),
+                    output: Some("json".to_string()),
+                    model: None,
+                    timeout_secs: Some(10),
+                }),
+                yaml: Some("name: git_log\n".to_string()),
             }],
             servers: vec![McpServerInfo {
                 name: "linear".to_string(),
@@ -89,8 +132,17 @@ mod tests {
                 description: None,
                 missing: Vec::new(),
                 filtered: false,
+                headers: vec![(
+                    "Authorization".to_string(),
+                    "Bearer ${LINEAR_API_KEY}".to_string(),
+                )],
+                env: Vec::new(),
+                saved_in: Some("./.graph/config.toml".to_string()),
+                everywhere: false,
             }],
             config_path: "~/.config/graph/config.toml".to_string(),
+            project_config: "./.graph/config.toml".to_string(),
+            global_config: "~/.config/graph/config.toml".to_string(),
         };
         let text = serde_json::to_string(&catalog).unwrap();
         assert_eq!(serde_json::from_str::<ToolCatalog>(&text).unwrap(), catalog);

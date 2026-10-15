@@ -41,6 +41,7 @@ pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
         official,
         path: path.map(|path| path.display().to_string()),
         yaml,
+        system_prompt: doc.system_prompt.clone(),
     }
 }
 

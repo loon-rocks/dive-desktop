@@ -7,6 +7,7 @@ pub mod gallery;
 pub mod header;
 pub mod icons;
 pub mod identity;
+pub mod link;
 pub mod node;
 pub mod row;
 pub mod source;
@@ -14,6 +15,7 @@ pub mod state;
 pub mod status;
 pub mod tag;
 pub mod trail;
+pub mod yaml;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {

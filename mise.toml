@@ -1,3 +1,6 @@
+[env]
+CARGO_TARGET_DIR = "{{env.HOME}}/Development/graph/target"
+
 [tools]
 rust = { version = "1.94", components = "rustfmt,clippy", targets = "wasm32-unknown-unknown" }
 cargo-binstall = "1.25.3"
@@ -35,3 +38,7 @@ run = [
 [tasks.shots]
 description = "Screenshot Loon Dive's screens in light and dark from a shot script (default shots/all.toml) into target/shots"
 run = "{{config_root}}/scripts/shots.sh"
+
+[tasks.snap]
+description = "Screenshot the running dev build: no argument for the current screen, or a shot-script TOML file or string; prints the PNG paths"
+run = "{{config_root}}/scripts/snap.sh"

@@ -2918,7 +2918,7 @@ dependencies = [
 [[package]]
 name = "graph-config"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#0bc8ff4b6b5efdbf4701a921a1a2218ea60c6fbd"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ba6c86801d90b5cdb0ce95552ed5b4771c77a67a"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -2930,12 +2930,13 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 0.8.2",
  "toml_edit 0.22.27",
+ "uuid",
 ]
 
 [[package]]
 name = "graph-core"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#0bc8ff4b6b5efdbf4701a921a1a2218ea60c6fbd"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ba6c86801d90b5cdb0ce95552ed5b4771c77a67a"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2961,7 +2962,7 @@ dependencies = [
 [[package]]
 name = "graph-llm"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#0bc8ff4b6b5efdbf4701a921a1a2218ea60c6fbd"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ba6c86801d90b5cdb0ce95552ed5b4771c77a67a"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2980,7 +2981,7 @@ dependencies = [
 [[package]]
 name = "graph-mcp"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#0bc8ff4b6b5efdbf4701a921a1a2218ea60c6fbd"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ba6c86801d90b5cdb0ce95552ed5b4771c77a67a"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2998,7 +2999,7 @@ dependencies = [
 [[package]]
 name = "graph-runtime"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#0bc8ff4b6b5efdbf4701a921a1a2218ea60c6fbd"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ba6c86801d90b5cdb0ce95552ed5b4771c77a67a"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3036,7 +3037,7 @@ dependencies = [
 [[package]]
 name = "graph-store"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#0bc8ff4b6b5efdbf4701a921a1a2218ea60c6fbd"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#ba6c86801d90b5cdb0ce95552ed5b4771c77a67a"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4098,10 +4099,9 @@ dependencies = [
  "graph-llm",
  "graph-runtime",
  "graph-store",
+ "libc",
  "loon-dive-ipc",
- "objc2",
  "objc2-app-kit",
- "objc2-core-foundation",
  "objc2-foundation",
  "objc2-web-kit",
  "semver",
@@ -4133,6 +4133,7 @@ dependencies = [
  "js-sys",
  "leptos",
  "loon-dive-ipc",
+ "pulldown-cmark",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -4529,9 +4530,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
 dependencies = [
  "bitflags 2.13.2",
- "block2",
  "dispatch2",
- "libc",
  "objc2",
 ]
 
@@ -5273,6 +5272,24 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9f068eba8e7071c5f9511831b44f32c740d5adf574e990f946ddb53db2f314e"
+dependencies = [
+ "bitflags 2.13.2",
+ "memchr",
+ "pulldown-cmark-escape",
+ "unicase",
+]
+
+[[package]]
+name = "pulldown-cmark-escape"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "quick-xml"
@@ -7438,6 +7455,12 @@ name = "unarray"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
+
+[[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
 name = "unicode-bom"

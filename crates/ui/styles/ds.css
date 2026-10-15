@@ -298,6 +298,19 @@
   line-height: 18px;
 }
 
+.ds-chip-link {
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-chip-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .ds-chip,
 .ds-card {
   background: var(--surface);

@@ -21,6 +21,8 @@ pub struct AgentInfo {
     pub official: bool,
     pub path: Option<String>,
     pub yaml: String,
+    #[serde(default)]
+    pub system_prompt: String,
 }
 
 #[cfg(test)]
@@ -41,6 +43,7 @@ mod tests {
             official: false,
             path: Some("/Users/me/.config/graph/agents/triage.yaml".to_string()),
             yaml: "name: triage\n".to_string(),
+            system_prompt: "You route questions.".to_string(),
         };
         let text = serde_json::to_string(&info).unwrap();
         assert!(text.contains(r#""origin":"user""#), "{text}");

@@ -3,8 +3,6 @@ use crate::agents::AgentsState;
 use crate::app::PaneButton;
 use crate::chats::list::ThreadList;
 use crate::chats::ChatState;
-use crate::packs::page::PackList;
-use crate::packs::PacksState;
 use crate::plans::list::PlanList;
 use crate::plans::PlansState;
 use crate::section::Section;
@@ -26,25 +24,46 @@ pub fn Nav(
     agents: AgentsState,
     plans: PlansState,
     tools: ToolsState,
-    packs: PacksState,
     start_draft: Callback<loon_dive_ipc::DraftStart>,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
         <nav class="nav" aria-label="Main">
+            <div class="titlebar" data-tauri-drag-region></div>
             <WorkspaceSwitcher workspace />
             <div class="nav-items">
                 {Section::PRIMARY
                     .into_iter()
-                    .map(|section| view! { <NavItem section current /> })
+                    .map(|section| match section {
+                        Section::Chats => view! {
+                            <div class="nav-row">
+                                <NavItem section current />
+                                <button
+                                    type="button"
+                                    class="icon-button nav-row-action"
+                                    aria-label="New chat"
+                                    title="New chat"
+                                    on:click=move |_| {
+                                        chats.new_chat();
+                                        current.set(Section::Chats);
+                                    }
+                                >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                                        <path d="M12 5v14M5 12h14" />
+                                    </svg>
+                                </button>
+                            </div>
+                        }
+                        .into_any(),
+                        _ => view! { <NavItem section current /> }.into_any(),
+                    })
                     .collect_view()}
             </div>
             {move || match current.get() {
                 Section::Chats => view! { <ThreadList state=chats start_draft /> }.into_any(),
-                Section::Agents => view! { <AgentList state=agents /> }.into_any(),
-                Section::Plans => view! { <PlanList state=plans /> }.into_any(),
-                Section::Tools => view! { <ToolList state=tools /> }.into_any(),
-                Section::Packs => view! { <PackList state=packs /> }.into_any(),
+                Section::Agents => view! { <AgentList state=agents start_draft /> }.into_any(),
+                Section::Plans => view! { <PlanList state=plans start_draft /> }.into_any(),
+                Section::Tools => view! { <ToolList state=tools start_draft open_packs=Callback::new(move |_| current.set(Section::Packs)) /> }.into_any(),
                 _ => view! { <div class="nav-spacer"></div> }.into_any(),
             }}
             <ActivityIndicator items=activity />

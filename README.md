@@ -35,6 +35,10 @@ mise run shots    # PNGs of every screen in light and dark, in target/shots (mac
 
 For a stable Keychain identity across rebuilds, run `mise run dev-cert` once. Then build with `GRAPH_DEV_SIGN_IDENTITY="graph dev" mise run build`.
 
+## Logs
+
+Dev builds copy everything the app prints, including panics and MCP servers' stderr, to `~/Library/Logs/cool.davis.loondive/dev.log`, with a header line per launch. `LOON_DIVE_LOG=<path>` logs somewhere else, in any build, and `LOON_DIVE_LOG=off` turns it off. trunk's and cargo's own output stays in the terminal.
+
 ## Screenshots
 
 `mise run shots [script] [out]` builds a debug app, opens it, walks through a shot script and writes one PNG per shot and theme. The default script, `shots/all.toml`, covers every section, settings tab, the palette, hidden panes, the minimum window size and the design-system gallery, and opens `~/.config/graph` first, which makes it the app's most recent workspace.

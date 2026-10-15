@@ -1,10 +1,11 @@
+use super::turn::{markdown_view, tool_row, TurnHead};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::header::DetailHeader;
-use crate::ds::identity::Avatar;
 use crate::ds::source::Source;
-use crate::ds::state::Status;
+use crate::ds::state::{Glyph, Status};
 use crate::ds::status::StatusLabel;
+use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use crate::ipc;
 use crate::shell::ask;
@@ -194,60 +195,109 @@ pub fn DraftPage(state: DraftState) -> impl IntoView {
             </header>
             <div class="chat-scroll">
                 <div class="chat-entries">
-                    {move || state.lines.get().into_iter().map(|line| match line {
-                        DraftLine::User(text) => view! { <div class="msg-user">{text}</div> }.into_any(),
-                        DraftLine::Agent { author, text } => view! {
-                            <div class="msg-agent">
-                                <Avatar kind=Kind::Agent />
-                                <div class="msg-body"><b class="msg-author">{author}</b><p class="msg-text">{text}</p></div>
-                            </div>
-                        }
-                        .into_any(),
-                        DraftLine::Tool { name, state } => {
-                            let (status, label) = match state {
-                                None => (Status::Running, "running"),
-                                Some(true) => (Status::Done, "done"),
-                                Some(false) => (Status::Failed, "failed"),
-                            };
-                            view! { <div class="msg-tool"><Chip kind=Kind::Tool name /><StatusLabel status text=label /></div> }.into_any()
-                        }
-                        DraftLine::Note(text) => view! { <p class="msg-meta">{text}</p> }.into_any(),
-                    }).collect_view()}
-                    {move || {
-                        let live = state.live.get();
-                        (!live.is_empty()).then(|| view! {
-                            <div class="msg-agent live">
-                                <Avatar kind=Kind::Agent />
-                                <div class="msg-body"><b class="msg-author">{state.active.get()}</b><p class="msg-text">{live}</p></div>
-                            </div>
-                        })
-                    }}
+                    {move || render_lines(state.lines.get(), state.live.get(), state.active.get())}
                     {move || state.approval.get().map(|approval| view! { <ApprovalForm state approval /> })}
                     {move || state.busy.get().then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
                     {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
                 </div>
             </div>
             <form class="composer" on:submit=move |event| { event.prevent_default(); state.send(); }>
-                <textarea
-                    rows="3"
-                    placeholder=move || format!("Message {}", state.active.get())
-                    aria-label="Message"
-                    prop:value=move || state.draft.get()
-                    on:input=move |event| state.draft.set(event_target_value(&event))
-                    on:keydown=move |event| {
-                        if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
-                            event.prevent_default();
-                            state.send();
-                        }
-                    }
-                ></textarea>
-                <div class="composer-actions">
-                    <span class="composer-hint">"The draft pane on the right shows what's being built"</span>
-                    <Button variant=Variant::Primary on_click=Callback::new(move |_| state.send())>"Send"</Button>
+                <div class="composer-inner">
+                    <div class="composer-agent">
+                        <span>"Talking to"</span>
+                        {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
+                    </div>
+                    <div class="composer-box">
+                        <textarea
+                            rows="2"
+                            placeholder=move || format!("Reply to {}", state.active.get())
+                            aria-label="Message"
+                            prop:value=move || state.draft.get()
+                            on:input=move |event| state.draft.set(event_target_value(&event))
+                            on:keydown=move |event| {
+                                if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
+                                    event.prevent_default();
+                                    state.send();
+                                }
+                            }
+                        ></textarea>
+                        <button type="submit" class="composer-send" aria-label="Send" title="Send (Enter)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+                        </button>
+                    </div>
                 </div>
             </form>
         </section>
     }
+}
+
+fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyView> {
+    let mut parts: Vec<AnyView> = Vec::new();
+    let mut tools: Vec<AnyView> = Vec::new();
+    let card = |tools: &mut Vec<AnyView>| {
+        (!tools.is_empty()).then(|| {
+            let rows = std::mem::take(tools);
+            view! { <div class="call-card">{rows}</div> }.into_any()
+        })
+    };
+    for line in lines {
+        match line {
+            DraftLine::Tool { name, state } => {
+                let (glyph, class, label) = match state {
+                    None => (Glyph::Spin, "call-status running", "running"),
+                    Some(true) => (Glyph::Check, "call-status done", "done"),
+                    Some(false) => (Glyph::Cross, "call-status failed", "failed"),
+                };
+                tools.push(tool_row(
+                    name,
+                    Some(glyph),
+                    class,
+                    label,
+                    String::new(),
+                    None,
+                ));
+            }
+            DraftLine::Agent { author, text } => {
+                let calls = card(&mut tools);
+                parts.push(
+                    view! {
+                        <div class="turn">
+                            <TurnHead author />
+                            {calls}
+                            {markdown_view(&text)}
+                        </div>
+                    }
+                    .into_any(),
+                );
+            }
+            DraftLine::User(text) => {
+                if let Some(calls) = card(&mut tools) {
+                    parts.push(calls);
+                }
+                parts.push(view! { <div class="msg-user">{text}</div> }.into_any());
+            }
+            DraftLine::Note(text) => {
+                if let Some(calls) = card(&mut tools) {
+                    parts.push(calls);
+                }
+                parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
+            }
+        }
+    }
+    let calls = card(&mut tools);
+    if calls.is_some() || !live.is_empty() {
+        parts.push(
+            view! {
+                <div class="turn live">
+                    <TurnHead author=active />
+                    {calls}
+                    {(!live.is_empty()).then(|| markdown_view(&live))}
+                </div>
+            }
+            .into_any(),
+        );
+    }
+    parts
 }
 
 #[component]
@@ -353,7 +403,7 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
                             <pre class="yaml">{serde_json::to_string_pretty(&run).unwrap_or_default()}</pre>
                         })}
                         <h2>"YAML"</h2>
-                        <pre class="yaml">{item.yaml.clone()}</pre>
+                        <Yaml text=item.yaml.clone() />
                         <div class="row-actions">
                             <Button variant=Variant::Primary on_click=save disabled=saving.get_untracked()>"Save"</Button>
                             <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>

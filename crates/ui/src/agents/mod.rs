@@ -12,6 +12,7 @@ use loon_dive_ipc::AgentInfo;
 pub struct AgentsState {
     pub agents: RwSignal<Vec<AgentInfo>>,
     pub selected: RwSignal<Option<String>>,
+    pub show_plans: RwSignal<bool>,
 }
 
 impl AgentsState {
@@ -19,6 +20,7 @@ impl AgentsState {
         Self {
             agents: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
+            show_plans: RwSignal::new(false),
         }
     }
 

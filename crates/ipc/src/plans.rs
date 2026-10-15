@@ -10,6 +10,31 @@ pub struct PlanItem {
     pub origin: Origin,
     pub source: String,
     pub official: bool,
+    #[serde(default)]
+    pub mode: String,
+    #[serde(default)]
+    pub agent_steps: Vec<StepItem>,
+    #[serde(default)]
+    pub output_schema: Option<serde_json::Value>,
+    #[serde(default)]
+    pub step_items: Vec<StepItem>,
+    #[serde(default)]
+    pub output: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanRunResult {
+    pub result: serde_json::Value,
+    pub is_error: bool,
+    pub aborted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordedShape {
+    pub tool: String,
+    pub schema: serde_json::Value,
+    pub example: serde_json::Value,
+    pub seen_count: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +53,10 @@ pub struct PlanBrowse {
 pub struct StepItem {
     pub id: String,
     pub tool: String,
+    #[serde(default)]
+    pub reasoning: String,
+    #[serde(default)]
+    pub input: serde_json::Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +65,12 @@ pub struct PlanView {
     pub path: Option<String>,
     pub yaml: String,
     pub steps: Vec<StepItem>,
+    #[serde(default)]
+    pub inputs: Vec<String>,
+    #[serde(default)]
+    pub outputs: Vec<String>,
+    #[serde(default)]
+    pub input_schema: Option<serde_json::Value>,
     pub ok: bool,
     pub problems: Vec<String>,
     pub notes: Vec<String>,
@@ -56,13 +91,23 @@ mod tests {
                 origin: Origin::Pack,
                 source: "github pack".to_string(),
                 official: true,
+                mode: String::new(),
+                agent_steps: Vec::new(),
+                output_schema: None,
+                step_items: Vec::new(),
+                output: serde_json::Value::Null,
             },
             path: None,
             yaml: "identifier: unreleased_changes\n".to_string(),
             steps: vec![StepItem {
                 id: "release".to_string(),
                 tool: "github__tool__gh_release".to_string(),
+                reasoning: "Find the latest release.".to_string(),
+                input: serde_json::json!({ "repo": "{{input.repo}}" }),
             }],
+            inputs: vec!["repo".to_string()],
+            outputs: Vec::new(),
+            input_schema: None,
             ok: false,
             problems: vec!["unknown tool".to_string()],
             notes: Vec::new(),

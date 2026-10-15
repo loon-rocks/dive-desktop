@@ -1,9 +1,11 @@
 use anyhow::{bail, Context, Result};
 use graph_core::user_tools::UserToolDoc;
+use graph_core::user_tools::{ExecOutput, ToolKind};
 use graph_core::{NullSink, ToolDef, ToolRegistry};
 use graph_runtime::runtime::{Runtime, Workspace};
 use loon_dive_ipc::{
-    McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, TryResult,
+    McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
+    TryResult,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -30,7 +32,123 @@ fn from_doc(
             .unwrap_or_else(|| serde_json::json!({"type": "object"})),
         output_schema: doc.output_schema.clone(),
         path: doc.path.as_ref().map(|p| p.display().to_string()),
+        runs: Some(runs(&doc.kind)),
+        yaml: source_text(doc),
     }
+}
+
+fn runs(kind: &ToolKind) -> ToolRuns {
+    match kind {
+        ToolKind::Exec {
+            command,
+            args,
+            timeout_secs,
+            output,
+            ..
+        } => ToolRuns {
+            kind: "exec".to_string(),
+            command: Some(command_line(command, args)),
+            output: Some(
+                match output {
+                    ExecOutput::Json => "json",
+                    ExecOutput::Text => "text",
+                }
+                .to_string(),
+            ),
+            model: None,
+            timeout_secs: *timeout_secs,
+        },
+        ToolKind::Prompt { model, .. } => ToolRuns {
+            kind: "prompt".to_string(),
+            model: Some(model.clone().unwrap_or_else(|| "chat".to_string())),
+            ..ToolRuns::default()
+        },
+        ToolKind::Reshape { .. } => ToolRuns {
+            kind: "reshape".to_string(),
+            ..ToolRuns::default()
+        },
+        ToolKind::Decision { model, .. } => ToolRuns {
+            kind: "decision".to_string(),
+            model: model.clone(),
+            ..ToolRuns::default()
+        },
+    }
+}
+
+pub fn command_line(command: &str, args: &[String]) -> String {
+    std::iter::once(command.to_string())
+        .chain(args.iter().map(|arg| {
+            if arg.contains('\n') {
+                "<script>".to_string()
+            } else {
+                arg.clone()
+            }
+        }))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn source_text(doc: &UserToolDoc) -> Option<String> {
+    if let Some(path) = &doc.path {
+        return std::fs::read_to_string(path).ok();
+    }
+    graph_core::user_tools::builtin_tool_sources()
+        .iter()
+        .find(|raw| {
+            serde_yaml::from_str::<serde_yaml::Value>(raw)
+                .ok()
+                .and_then(|value| {
+                    value
+                        .get("name")
+                        .and_then(|n| n.as_str())
+                        .map(str::to_string)
+                })
+                .as_deref()
+                == Some(doc.name.as_str())
+        })
+        .map(|raw| raw.to_string())
+}
+
+pub fn shown(root: &Path, path: &Path) -> String {
+    match path.strip_prefix(root) {
+        Ok(rest) => format!("./{}", rest.display()),
+        Err(_) => crate::workspace::abbreviate(path),
+    }
+}
+
+pub fn project_config(root: &Path) -> PathBuf {
+    root.join(".graph").join("config.toml")
+}
+
+pub fn global_config() -> PathBuf {
+    graph_config::expand_tilde(&graph_config::global_config_path())
+}
+
+fn raw_pairs(layer: &Path, name: &str, key: &str) -> Vec<(String, String)> {
+    std::fs::read_to_string(layer)
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|table| {
+            table
+                .get("mcp")?
+                .get(name)?
+                .get(key)?
+                .as_table()
+                .map(|pairs| {
+                    pairs
+                        .iter()
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                v.as_str()
+                                    .map(str::to_string)
+                                    .unwrap_or_else(|| v.to_string()),
+                            )
+                        })
+                        .collect()
+                })
+        })
+        .unwrap_or_default()
 }
 
 pub fn from_def(def: &ToolDef, server: &str) -> ToolInfo {
@@ -50,15 +168,25 @@ pub fn from_def(def: &ToolDef, server: &str) -> ToolInfo {
         input_schema: def.input_schema.clone(),
         output_schema: def.output_schema.clone(),
         path: None,
+        runs: None,
+        yaml: None,
     }
 }
 
 pub fn config_target(root: &Path) -> PathBuf {
-    let project = root.join(".graph").join("config.toml");
+    let project = project_config(root);
     if project.exists() {
         project
     } else {
-        graph_config::expand_tilde(&graph_config::global_config_path())
+        global_config()
+    }
+}
+
+pub fn save_target(root: &Path, everywhere: bool) -> PathBuf {
+    if everywhere {
+        global_config()
+    } else {
+        project_config(root)
     }
 }
 
@@ -99,45 +227,65 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
         .config
         .mcp
         .iter()
-        .map(|(name, server)| McpServerInfo {
-            name: name.clone(),
-            transport: if server.url.is_some() {
-                "http"
-            } else {
-                "stdio"
+        .map(|(name, server)| {
+            let layer = defining_layer(root, name);
+            McpServerInfo {
+                name: name.clone(),
+                transport: if server.url.is_some() {
+                    "http"
+                } else {
+                    "stdio"
+                }
+                .to_string(),
+                target: match (&server.url, &server.command) {
+                    (Some(url), _) => url.clone(),
+                    (None, Some(command)) => std::iter::once(command.clone())
+                        .chain(server.args.iter().cloned())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    (None, None) => String::new(),
+                },
+                description: server.description.clone(),
+                missing: server.missing_env.iter().map(|m| m.var.clone()).collect(),
+                filtered: server.include_tools.is_some() || !server.exclude_tools.is_empty(),
+                headers: layer
+                    .as_deref()
+                    .map(|layer| raw_pairs(layer, name, "headers"))
+                    .unwrap_or_default(),
+                env: layer
+                    .as_deref()
+                    .map(|layer| raw_pairs(layer, name, "env"))
+                    .unwrap_or_default(),
+                saved_in: layer.as_deref().map(|layer| shown(root, layer)),
+                everywhere: layer.as_deref() == Some(global_config().as_path()),
             }
-            .to_string(),
-            target: match (&server.url, &server.command) {
-                (Some(url), _) => url.clone(),
-                (None, Some(command)) => std::iter::once(command.clone())
-                    .chain(server.args.iter().cloned())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                (None, None) => String::new(),
-            },
-            description: server.description.clone(),
-            missing: server.missing_env.iter().map(|m| m.var.clone()).collect(),
-            filtered: server.include_tools.is_some() || !server.exclude_tools.is_empty(),
         })
         .collect();
     Ok(ToolCatalog {
         tools,
         servers,
         config_path: crate::workspace::abbreviate(&config_target(root)),
+        project_config: shown(root, &project_config(root)),
+        global_config: crate::workspace::abbreviate(&global_config()),
     })
 }
 
 pub async fn connect(runtime: &Runtime, server: &str) -> McpConnection {
-    match runtime.registry.connect(server).await {
+    let started = std::time::Instant::now();
+    let outcome = runtime.registry.connect(server).await;
+    let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    match outcome {
         Ok(defs) => McpConnection {
             server: server.to_string(),
             error: None,
             tools: defs.iter().map(|def| from_def(def, server)).collect(),
+            millis,
         },
         Err(error) => McpConnection {
             server: server.to_string(),
             error: Some(error.to_string()),
             tools: Vec::new(),
+            millis,
         },
     }
 }
@@ -188,6 +336,14 @@ pub fn add_server(path: &Path, server: &NewMcpServer) -> Result<()> {
         bail!("an MCP server named {} already exists", server.name);
     }
     let mut entry = toml_edit::Table::new();
+    if let Some(description) = server
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+    {
+        entry.insert("description", toml_edit::value(description));
+    }
     match (&server.url, &server.command) {
         (Some(url), _) if !url.trim().is_empty() => {
             entry.insert("url", toml_edit::value(url.trim()));
@@ -201,6 +357,26 @@ pub fn add_server(path: &Path, server: &NewMcpServer) -> Result<()> {
             entry.insert("args", toml_edit::value(args));
         }
         _ => bail!("give a command for a stdio server or a URL for an HTTP server"),
+    }
+    let http = server
+        .url
+        .as_deref()
+        .is_some_and(|url| !url.trim().is_empty());
+    let (key, pairs) = if http {
+        ("headers", &server.headers)
+    } else {
+        ("env", &server.env)
+    };
+    let pairs: Vec<&(String, String)> = pairs
+        .iter()
+        .filter(|(name, _)| !name.trim().is_empty())
+        .collect();
+    if !pairs.is_empty() {
+        let mut table = toml_edit::Table::new();
+        for (name, value) in pairs {
+            table.insert(name.trim(), toml_edit::value(value.as_str()));
+        }
+        entry.insert(key, toml_edit::Item::Table(table));
     }
     mcp.insert(&server.name, toml_edit::Item::Table(entry));
     if let Some(parent) = path.parent() {
@@ -259,6 +435,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn command_lines_hide_inline_scripts() {
+        assert_eq!(
+            command_line(
+                "bash",
+                &[
+                    "-ceuo".to_string(),
+                    "pipefail".to_string(),
+                    "set -x\necho hi".to_string(),
+                    "{{input.version}}".to_string()
+                ]
+            ),
+            "bash -ceuo pipefail <script> {{input.version}}"
+        );
+    }
+
+    #[test]
+    fn project_paths_show_relative_to_the_workspace() {
+        let root = Path::new("/work/graph");
+        assert_eq!(
+            shown(root, &root.join(".graph/config.toml")),
+            "./.graph/config.toml"
+        );
+    }
+
+    #[test]
     fn server_names_are_conservative() {
         assert!(valid_server_name("linear"));
         assert!(valid_server_name("my-server_2"));
@@ -281,7 +482,8 @@ mod tests {
                     "-y".to_string(),
                     "@modelcontextprotocol/server-everything".to_string(),
                 ],
-                url: None,
+                env: vec![("TOKEN".to_string(), "${EVERYTHING_TOKEN}".to_string())],
+                ..NewMcpServer::default()
             },
         )
         .unwrap();
@@ -289,9 +491,13 @@ mod tests {
             &path,
             &NewMcpServer {
                 name: "linear".to_string(),
-                command: None,
-                args: Vec::new(),
                 url: Some("https://mcp.linear.app/mcp".to_string()),
+                description: Some("Issues in Linear".to_string()),
+                headers: vec![(
+                    "Authorization".to_string(),
+                    "Bearer ${LINEAR_API_KEY}".to_string(),
+                )],
+                ..NewMcpServer::default()
             },
         )
         .unwrap();
@@ -303,13 +509,31 @@ mod tests {
             table["mcp"]["linear"]["url"].as_str(),
             Some("https://mcp.linear.app/mcp")
         );
+        assert_eq!(
+            table["mcp"]["linear"]["description"].as_str(),
+            Some("Issues in Linear")
+        );
+        assert_eq!(
+            table["mcp"]["linear"]["headers"]["Authorization"].as_str(),
+            Some("Bearer ${LINEAR_API_KEY}")
+        );
+        assert_eq!(
+            table["mcp"]["everything"]["env"]["TOKEN"].as_str(),
+            Some("${EVERYTHING_TOKEN}")
+        );
+        assert_eq!(
+            raw_pairs(&path, "linear", "headers"),
+            vec![(
+                "Authorization".to_string(),
+                "Bearer ${LINEAR_API_KEY}".to_string()
+            )]
+        );
         assert!(add_server(
             &path,
             &NewMcpServer {
                 name: "linear".to_string(),
                 command: Some("x".to_string()),
-                args: Vec::new(),
-                url: None
+                ..NewMcpServer::default()
             }
         )
         .is_err());
@@ -317,9 +541,7 @@ mod tests {
             &path,
             &NewMcpServer {
                 name: "empty".to_string(),
-                command: None,
-                args: Vec::new(),
-                url: None
+                ..NewMcpServer::default()
             }
         )
         .is_err());

@@ -1,7 +1,10 @@
+pub mod blocks;
 pub mod detail;
 pub mod draft;
 pub mod list;
+pub mod markdown;
 pub mod page;
+pub mod turn;
 
 use crate::ipc;
 use crate::shell::transcript::Transcript;
@@ -23,6 +26,7 @@ pub struct ChatState {
     pub pending: RwSignal<Option<String>>,
     pub sending: RwSignal<bool>,
     pub error: RwSignal<Option<String>>,
+    pub picked: RwSignal<u64>,
 }
 
 impl ChatState {
@@ -38,6 +42,7 @@ impl ChatState {
             pending: RwSignal::new(None),
             sending: RwSignal::new(false),
             error: RwSignal::new(None),
+            picked: RwSignal::new(0),
         }
     }
 
@@ -69,6 +74,7 @@ impl ChatState {
     }
 
     pub fn open(self, id: String) {
+        self.picked.update(|n| *n += 1);
         self.selected.set(Some(id.clone()));
         self.error.set(None);
         spawn_local(async move {
@@ -80,6 +86,7 @@ impl ChatState {
     }
 
     pub fn new_chat(self) {
+        self.picked.update(|n| *n += 1);
         self.selected.set(None);
         self.view.set(None);
         self.error.set(None);
@@ -139,6 +146,14 @@ impl ChatState {
     }
 }
 
+pub fn route(owner: &str, active: &str) -> String {
+    if owner.is_empty() || owner == active {
+        active.to_string()
+    } else {
+        format!("{owner} \u{2192} {active}")
+    }
+}
+
 pub fn ago(now_ms: f64, then_ms: i64) -> String {
     let seconds = ((now_ms - then_ms as f64) / 1000.0).max(0.0) as i64;
     match seconds {
@@ -153,6 +168,16 @@ pub fn ago(now_ms: f64, then_ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_handed_off_thread_shows_its_route() {
+        assert_eq!(
+            route("triage", "release_notes"),
+            "triage \u{2192} release_notes"
+        );
+        assert_eq!(route("chat", "chat"), "chat");
+        assert_eq!(route("", "chat"), "chat");
+    }
 
     #[test]
     fn ages_read_like_the_canvas_thread_list() {

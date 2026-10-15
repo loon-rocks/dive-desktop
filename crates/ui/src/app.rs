@@ -12,8 +12,8 @@ use crate::packs::PacksState;
 use crate::plans::page::{PlanDetail, PlanPage};
 use crate::plans::PlansState;
 use crate::section::Section;
+use crate::settings::secrets::{self, SecretDetail, SecretDialog, SecretsState};
 use crate::settings::{SettingsPage, Tab};
-use crate::shell::activity::ActivityPanel;
 use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
 use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
@@ -46,6 +46,25 @@ pub fn App() -> impl IntoView {
     let packs = PacksState::new();
     let drafts = DraftState::new();
     let settings_tab = RwSignal::new(Tab::General);
+    let secrets = SecretsState::new();
+    provide_context(crate::ds::link::Opener(Callback::new(
+        move |(kind, name): (crate::ds::Kind, String)| match kind {
+            crate::ds::Kind::Agent => {
+                agents.selected.set(Some(name));
+                current.set(Section::Agents);
+            }
+            crate::ds::Kind::Plan => {
+                plans.open(name);
+                current.set(Section::Plans);
+            }
+            crate::ds::Kind::Tool => {
+                tools
+                    .selected
+                    .set(Some(crate::tools::Selection::Tool(name)));
+                current.set(Section::Tools);
+            }
+        },
+    )));
     let start_draft = Callback::new(move |start: loon_dive_ipc::DraftStart| {
         drafts.start(start);
         current.set(Section::Chats);
@@ -54,6 +73,13 @@ pub fn App() -> impl IntoView {
         agents.reload();
         plans.reload();
         tools.reload();
+    });
+    Effect::new(move |previous: Option<u64>| {
+        let picked = chats.picked.get();
+        if previous.is_some_and(|before| before != picked) && drafts.open.get_untracked() {
+            drafts.close();
+        }
+        picked
     });
     Effect::new(move |previous: Option<Option<String>>| {
         let root = workspace.get().map(|state| state.current.root);
@@ -173,6 +199,7 @@ pub fn App() -> impl IntoView {
         plans,
         tools,
         packs,
+        secrets,
     });
 
     Effect::new(move |_| {
@@ -224,7 +251,7 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="shell" class:ready=move || ready.get()>
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace activity chats agents plans tools packs start_draft on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity chats agents plans tools start_draft on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
@@ -235,24 +262,34 @@ pub fn App() -> impl IntoView {
                     } else {
                         view! { <ChatPage state=chats /> }.into_any()
                     },
-                    (None, Section::Plans) => view! { <PlanPage state=plans start_draft /> }.into_any(),
-                    (None, Section::Tools) => view! { <ToolPage state=tools start_draft /> }.into_any(),
-                    (None, Section::Packs) => view! {
-                        <PackPage
-                            state=packs
-                            refresh=Callback::new(move |_| {
-                                packs.reload();
-                                agents.reload();
-                                plans.reload();
-                                tools.reload();
+                    (None, Section::Plans) => view! { <PlanPage state=plans start_draft tools /> }.into_any(),
+                    (None, Section::Tools) => view! {
+                        <ToolPage
+                            state=tools
+                            start_draft
+                            agents
+                            plans
+                            secrets
+                            open_pack=Callback::new(move |name: String| {
+                                packs.select_installed(name);
+                                current.set(Section::Packs);
                             })
-                            open_secrets=Callback::new(move |_| current.set(Section::Settings))
+                            open_secret=Callback::new(move |name: String| {
+                                settings_tab.set(crate::settings::Tab::Secrets);
+                                secrets.selected.set(Some(name));
+                                current.set(Section::Settings);
+                            })
                         />
+                    }
+                    .into_any(),
+                    (None, Section::Packs) => view! {
+                        <PackPage state=packs />
                     }
                     .into_any(),
                     (None, Section::Agents) => view! {
                         <AgentPage
                             state=agents
+                            plans
                             start_draft
                             start_thread=Callback::new(move |name: String| {
                                 chats.new_chat();
@@ -263,7 +300,13 @@ pub fn App() -> impl IntoView {
                     }
                     .into_any(),
                     (None, Section::Settings) => view! {
-                        <SettingsPage settings tab=settings_tab save=Callback::new(save) />
+                        <SettingsPage
+                            settings
+                            tab=settings_tab
+                            save=Callback::new(save)
+                            secrets
+                            open_tools=Callback::new(move |_| current.set(Section::Tools))
+                        />
                     }
                     .into_any(),
                 }}
@@ -277,20 +320,64 @@ pub fn App() -> impl IntoView {
             <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
                 <aside class="detail" aria-label="Detail panel">
                     {move || match current.get() {
-                        Section::Agents => view! { <AgentDetail state=agents /> }.into_any(),
-                        Section::Plans => view! { <PlanDetail state=plans agents /> }.into_any(),
-                        Section::Tools => view! { <ToolDetail state=tools agents /> }.into_any(),
-                        Section::Packs => view! { <PackDetail state=packs /> }.into_any(),
+                        Section::Agents => view! {
+                            <AgentDetail
+                                state=agents
+                                chats
+                                open_thread=Callback::new(move |id: String| {
+                                    chats.open(id);
+                                    current.set(Section::Chats);
+                                })
+                            />
+                        }
+                        .into_any(),
+                        Section::Plans => view! { <PlanDetail state=plans agents tools /> }.into_any(),
+                        Section::Tools => view! { <ToolDetail state=tools /> }.into_any(),
+                        Section::Packs => view! {
+                            <PackDetail
+                                state=packs
+                                refresh=Callback::new(move |_| {
+                                    packs.reload();
+                                    agents.reload();
+                                    plans.reload();
+                                    tools.reload();
+                                })
+                                set_secret=Callback::new(move |(name, pack): (String, String)| {
+                                    let why = secrets::why(&name, &pack);
+                                    secrets.set(name, Some(why), false, loon_dive_ipc::SecretScope::Project);
+                                })
+                            />
+                        }
+                        .into_any(),
                         Section::Chats => if drafts.open.get() {
                             view! { <DraftPane state=drafts refresh=refresh_items /> }.into_any()
                         } else {
-                            view! { <ChatDetail state=chats /> }.into_any()
+                            view! {
+                                <ChatDetail
+                                    state=chats
+                                    open_agent=Callback::new(move |name: String| {
+                                        agents.selected.set(Some(name));
+                                        current.set(Section::Agents);
+                                    })
+                                />
+                            }
+                            .into_any()
                         },
-                        _ => view! { <ActivityPanel /> }.into_any(),
+                        Section::Settings if settings_tab.get() == Tab::Secrets => {
+                            view! { <SecretDetail state=secrets /> }.into_any()
+                        }
+                        _ => ().into_any(),
                     }}
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </aside>
             </div>
+            <SecretDialog
+                state=secrets
+                saved=Callback::new(move |name: String| {
+                    packs.secret_set(&name);
+                    packs.reload();
+                })
+            />
             <PaletteOverlay palette />
             <ScreenshotNotice screenshots />
         </div>

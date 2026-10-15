@@ -23,17 +23,6 @@ pub fn ThreadList(
                         <path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M14 6l4 4" />
                     </svg>
                 </button>
-                <button
-                    type="button"
-                    class="icon-button"
-                    aria-label="New chat"
-                    title="New chat"
-                    on:click=move |_| state.new_chat()
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                        <path d="M12 5v14M5 12h14" />
-                    </svg>
-                </button>
             </div>
             <div class="threads-list">
                 {move || {
@@ -59,7 +48,7 @@ pub fn ThreadList(
                                 >
                                     <span class="thread-title">{thread.title.clone()}</span>
                                     <span class="thread-meta">
-                                        {format!("{} · {}", thread.active, ago(now, thread.updated_at))}
+                                        {format!("{} · {}", super::route(&thread.owner, &thread.active), ago(now, thread.updated_at))}
                                     </span>
                                 </button>
                             }

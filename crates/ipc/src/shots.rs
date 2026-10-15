@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 pub struct ShotScript {
     #[serde(default)]
     pub workspace: Option<String>,
-    #[serde(default = "default_width")]
-    pub width: u32,
-    #[serde(default = "default_height")]
-    pub height: u32,
-    #[serde(default = "default_themes")]
-    pub themes: Vec<ShotTheme>,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub themes: Option<Vec<ShotTheme>>,
     #[serde(default = "default_start_ms")]
     pub start_ms: u32,
     #[serde(default = "default_settle_ms")]
@@ -23,11 +23,16 @@ pub struct ShotScript {
 #[serde(deny_unknown_fields)]
 pub struct Shot {
     pub name: String,
-    pub section: ShotSection,
+    #[serde(default)]
+    pub section: Option<ShotSection>,
     #[serde(default)]
     pub select: Option<String>,
     #[serde(default)]
     pub server: Option<String>,
+    #[serde(default)]
+    pub add_server: bool,
+    #[serde(default)]
+    pub connect: bool,
     #[serde(default)]
     pub available: Option<String>,
     #[serde(default)]
@@ -38,6 +43,12 @@ pub struct Shot {
     pub right_pane: Option<bool>,
     #[serde(default)]
     pub palette: bool,
+    #[serde(default)]
+    pub show_plans: Option<bool>,
+    #[serde(default)]
+    pub step: Option<String>,
+    #[serde(default)]
+    pub ask: Option<String>,
     #[serde(default)]
     pub width: Option<u32>,
     #[serde(default)]
@@ -91,9 +102,9 @@ pub enum ShotTab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
     pub stem: String,
-    pub width: u32,
-    pub height: u32,
-    pub theme: ShotTheme,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub theme: Option<ShotTheme>,
     pub settle_ms: u32,
     pub pages: u32,
 }
@@ -109,14 +120,28 @@ impl Frame {
 }
 
 impl ShotScript {
+    pub fn with_defaults(mut self) -> Self {
+        self.width.get_or_insert(1280);
+        self.height.get_or_insert(820);
+        self.themes
+            .get_or_insert_with(|| vec![ShotTheme::Light, ShotTheme::Dark]);
+        self
+    }
+
     pub fn frames(&self, shot: &Shot) -> Vec<Frame> {
-        let themes = shot.themes.as_ref().unwrap_or(&self.themes);
+        let themes: Vec<Option<ShotTheme>> = match shot.themes.as_ref().or(self.themes.as_ref()) {
+            Some(themes) => themes.iter().copied().map(Some).collect(),
+            None => vec![None],
+        };
         themes
-            .iter()
-            .map(|&theme| Frame {
-                stem: format!("{}-{}", shot.name, theme.label()),
-                width: shot.width.unwrap_or(self.width),
-                height: shot.height.unwrap_or(self.height),
+            .into_iter()
+            .map(|theme| Frame {
+                stem: match theme {
+                    Some(theme) => format!("{}-{}", shot.name, theme.label()),
+                    None => shot.name.clone(),
+                },
+                width: shot.width.or(self.width),
+                height: shot.height.or(self.height),
                 theme,
                 settle_ms: shot.settle_ms.unwrap_or(self.settle_ms),
                 pages: shot.pages,
@@ -145,24 +170,17 @@ impl ShotScript {
             if shot.pages == 0 {
                 problems.push(format!("shot {:?} needs at least one page", shot.name));
             }
-            if shot.themes.as_ref().unwrap_or(&self.themes).is_empty() {
+            if shot
+                .themes
+                .as_ref()
+                .or(self.themes.as_ref())
+                .is_some_and(Vec::is_empty)
+            {
                 problems.push(format!("shot {:?} has no themes", shot.name));
             }
         }
         problems
     }
-}
-
-fn default_width() -> u32 {
-    1280
-}
-
-fn default_height() -> u32 {
-    820
-}
-
-fn default_themes() -> Vec<ShotTheme> {
-    vec![ShotTheme::Light, ShotTheme::Dark]
 }
 
 fn default_start_ms() -> u32 {
@@ -186,27 +204,41 @@ mod tests {
     }
 
     #[test]
-    fn a_shot_runs_once_per_theme_with_the_script_defaults() {
-        let script = script(r#"{"shot":[{"name":"chats","section":"chats"}]}"#);
+    fn with_defaults_a_shot_runs_once_per_theme_at_the_default_size() {
+        let script = script(r#"{"shot":[{"name":"chats","section":"chats"}]}"#).with_defaults();
         let frames = script.frames(&script.shots[0]);
         assert_eq!(
             frames.iter().map(|f| f.file(0)).collect::<Vec<_>>(),
             ["chats-light.png", "chats-dark.png"]
         );
-        assert_eq!(frames[0].pages, 1);
-        assert_eq!((frames[0].width, frames[0].height), (1280, 820));
+        assert_eq!((frames[0].width, frames[0].height), (Some(1280), Some(820)));
         assert_eq!(frames[0].settle_ms, 700);
+        assert_eq!(frames[0].pages, 1);
+    }
+
+    #[test]
+    fn without_defaults_a_bare_shot_keeps_the_current_screen_size_and_theme() {
+        let script = script(r#"{"shot":[{"name":"now"}]}"#);
+        let frames = script.frames(&script.shots[0]);
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].file(0), "now.png");
+        assert_eq!(
+            (frames[0].width, frames[0].height, frames[0].theme),
+            (None, None, None)
+        );
+        assert_eq!(script.shots[0].section, None);
     }
 
     #[test]
     fn a_shot_overrides_size_themes_and_settle_time() {
         let script = script(
             r#"{"width":1000,"shot":[{"name":"narrow","section":"design-system","width":900,"themes":["dark"],"settle_ms":50}]}"#,
-        );
+        )
+        .with_defaults();
         let frames = script.frames(&script.shots[0]);
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].file(0), "narrow-dark.png");
-        assert_eq!((frames[0].width, frames[0].height), (900, 820));
+        assert_eq!((frames[0].width, frames[0].height), (Some(900), Some(820)));
         assert_eq!(frames[0].settle_ms, 50);
     }
 

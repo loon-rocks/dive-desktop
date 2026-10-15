@@ -11,7 +11,9 @@ script="$(cd "$(dirname "${1:-$root/shots/all.toml}")" && pwd)/$(basename "${1:-
 target="${CARGO_TARGET_DIR:-$(cargo metadata --format-version 1 --no-deps --manifest-path "$root/Cargo.toml" | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')}"
 out="${2:-$target/shots}"
 
-(cd "$root/crates/app" && cargo tauri build --debug --no-bundle)
+config='{"build":{"frontendDist":"../../target/ui-shots","beforeBuildCommand":{"script":"trunk build --release --dist ../../target/ui-shots","cwd":"../ui"}}}'
+(cd "$root/crates/app" && cargo tauri build --debug --no-bundle --config "$config")
+cp "$target/debug/loon-dive" "$target/debug/loon-dive-shots"
 rm -f "$out"/*.png
 mkdir -p "$out"
-LOON_DIVE_SHOTS="$script" LOON_DIVE_SHOTS_OUT="$out" "$target/debug/loon-dive"
+LOON_DIVE_SHOTS="$script" LOON_DIVE_SHOTS_OUT="$out" LOON_DIVE_LOG=off "$target/debug/loon-dive-shots"

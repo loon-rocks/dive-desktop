@@ -1,55 +1,52 @@
 use super::network::NetworkView;
 use super::AgentsState;
 use crate::ds::button::{Button, Variant};
-use crate::ds::header::DetailHeader;
-use crate::ds::source::Source;
+use crate::ds::identity::Avatar;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentInfo, Origin};
-
-pub fn source(agent: &AgentInfo) -> Source {
-    match agent.origin {
-        Origin::User => Source::User {
-            location: agent.source.clone(),
-        },
-        Origin::Pack => Source::Pack {
-            name: agent.source.trim_end_matches(" pack").to_string(),
-            official: agent.official,
-        },
-        Origin::Builtin => Source::Label {
-            text: "Built-in".to_string(),
-        },
-    }
-}
+use loon_dive_ipc::{DraftKind, DraftStart, Origin};
 
 #[component]
 pub fn AgentPage(
     state: AgentsState,
+    plans: crate::plans::PlansState,
     start_thread: Callback<String>,
-    start_draft: Callback<loon_dive_ipc::DraftStart>,
+    start_draft: Callback<DraftStart>,
 ) -> impl IntoView {
     view! {
-        <section class="page" aria-label="Agents">
-            <div class="page-toolbar">
-                <Button variant=Variant::Ghost on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Agent), name: None }))>
-                    "Draft a new agent"
-                </Button>
-            </div>
+        <section class="net-page" aria-label="Agents">
             {move || match state.current() {
-                None => view! {
-                    <div class="placeholder"><h1>"Agents"</h1><span>"No agents in this workspace."</span></div>
+                None => {
+                    let any = !state.agents.get().is_empty();
+                    view! {
+                        <div class="placeholder">
+                            <h1>"Agents"</h1>
+                            <span>{if any { "Pick an agent on the left to see its network." } else { "No agents in this workspace yet." }}</span>
+                        </div>
+                    }
+                    .into_any()
                 }
-                .into_any(),
                 Some(agent) => {
                     let name = agent.name.clone();
                     let edit_name = agent.name.clone();
                     let editable = agent.origin == Origin::User;
                     let all = state.agents.get();
+                    let open = state.selected;
                     view! {
-                        <header class="page-head">
-                            <DetailHeader kind=Kind::Agent name=agent.name.clone() source=source(&agent) />
+                        <header class="net-head">
+                            <Avatar kind=Kind::Agent />
+                            <h1 title=agent.name.clone()>{agent.name.clone()}<span class="net-head-rest">" and its network"</span></h1>
+                            <button
+                                type="button"
+                                class="toggle-button"
+                                aria-pressed=move || state.show_plans.get().to_string()
+                                on:click=move |_| state.show_plans.update(|shown| *shown = !*shown)
+                            >
+                                <span class="toggle-box" aria-hidden="true"></span>
+                                "Show plans"
+                            </button>
                             {editable.then(|| view! {
-                                <Button on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Agent), name: Some(edit_name.clone()) }))>
+                                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: Some(edit_name.clone()) }))>
                                     "Change in chat"
                                 </Button>
                             })}
@@ -57,9 +54,22 @@ pub fn AgentPage(
                                 {format!("New thread with {}", agent.name)}
                             </Button>
                         </header>
-                        <p class="page-description">{agent.description.clone()}</p>
-                        <h2 class="page-section">"Network"</h2>
-                        <NetworkView root=agent.name.clone() agents=all />
+                        <div class="net-canvas">
+                            <NetworkView
+                                root=agent.name.clone()
+                                agents=all
+                                plans=plans.browse.get().plans
+                                with_plans=state.show_plans.get()
+                                on_open=Callback::new(move |(kind, name): (Kind, String)| match kind {
+                                    Kind::Plan => {
+                                        if let Some(crate::ds::link::Opener(open_item)) = crate::ds::link::opener() {
+                                            open_item.run((kind, name));
+                                        }
+                                    }
+                                    _ => open.set(Some(name)),
+                                })
+                            />
+                        </div>
                     }
                     .into_any()
                 }

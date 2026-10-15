@@ -4,13 +4,19 @@ use crate::ipc;
 use crate::packs::PacksState;
 use crate::plans::PlansState;
 use crate::section::Section;
+use crate::settings::secrets::SecretsState;
 use crate::settings::Tab;
 use crate::shell::palette::Palette;
 use crate::timing::{next_frame, sleep};
+
+const REQUEST_EVENT: &str = "shots-request";
 use crate::tools::{Selection, ToolsState};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{Settings, Shot, ShotSection, ShotTab, ShotTheme, ThemeChoice, WorkspaceState};
+use loon_dive_ipc::{
+    SecretScope, Settings, Shot, ShotScript, ShotSection, ShotTab, ShotTheme, ThemeChoice,
+    WorkspaceState,
+};
 use wasm_bindgen::JsCast;
 
 #[derive(Clone, Copy)]
@@ -25,9 +31,10 @@ pub struct Targets {
     pub plans: PlansState,
     pub tools: ToolsState,
     pub packs: PacksState,
+    pub secrets: SecretsState,
 }
 
-pub fn section(section: ShotSection) -> Section {
+pub fn section_of(section: ShotSection) -> Section {
     match section {
         ShotSection::Chats => Section::Chats,
         ShotSection::Agents => Section::Agents,
@@ -49,36 +56,90 @@ pub fn tab(tab: ShotTab) -> Tab {
     }
 }
 
-pub fn staged(shot: &Shot, theme: ShotTheme) -> Settings {
+pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Settings {
     Settings {
         theme: match theme {
-            ShotTheme::Light => ThemeChoice::Light,
-            ShotTheme::Dark => ThemeChoice::Dark,
+            Some(ShotTheme::Light) => ThemeChoice::Light,
+            Some(ShotTheme::Dark) => ThemeChoice::Dark,
+            None => base.theme,
         },
-        left_pane: shot.left_pane.unwrap_or(true),
-        right_pane: shot.right_pane.unwrap_or(true),
+        left_pane: shot.left_pane.unwrap_or(base.left_pane),
+        right_pane: shot.right_pane.unwrap_or(base.right_pane),
     }
 }
 
-fn select(targets: Targets, shot: &Shot) {
+fn select(targets: Targets, shot: &Shot, section: ShotSection) {
     let select = shot.select.clone();
-    match shot.section {
+    match section {
         ShotSection::Chats => match select {
             Some(id) => targets.chats.open(id),
             None => targets.chats.new_chat(),
         },
-        ShotSection::Agents => targets.agents.selected.set(select),
-        ShotSection::Plans => match select {
-            Some(id) => targets.plans.open(id),
-            None => targets.plans.selected.set(None),
-        },
-        ShotSection::Tools => targets.tools.selected.set(
-            shot.server
-                .clone()
-                .map(Selection::Server)
-                .or(select.map(Selection::Tool)),
-        ),
+        ShotSection::Agents => {
+            targets.agents.selected.set(select);
+            if let Some(shown) = shot.show_plans {
+                targets.agents.show_plans.set(shown);
+            }
+        }
+        ShotSection::Plans => {
+            match select {
+                Some(id) => targets.plans.open(id),
+                None => targets.plans.selected.set(None),
+            }
+            let (step, expand) = match shot.step.as_deref().map(|s| s.split_once('>')) {
+                Some(Some((step, fields))) => (
+                    Some(step.to_string()),
+                    fields.split(',').map(str::to_string).collect(),
+                ),
+                _ => (shot.step.clone(), Vec::new()),
+            };
+            let plans = targets.plans;
+            plans.run.open.set(step.as_deref() == Some("run"));
+            match step.as_deref() {
+                None | Some("overview") | Some("run") => {
+                    plans.tab.set(crate::plans::PlanTab::Overview);
+                    plans.step.set(None);
+                }
+                Some("yaml") => {
+                    plans.tab.set(crate::plans::PlanTab::Yaml);
+                    plans.step.set(None);
+                }
+                Some(_) => {
+                    plans.tab.set(crate::plans::PlanTab::Yaml);
+                    plans.step.set(step);
+                }
+            }
+            plans.expand.set(expand);
+        }
+        ShotSection::Tools => {
+            let selection = if shot.add_server {
+                Some(Selection::AddServer)
+            } else {
+                shot.server
+                    .clone()
+                    .map(Selection::Server)
+                    .or(select.map(Selection::Tool))
+            };
+            match selection {
+                Some(selection) => targets.tools.select(selection),
+                None => targets.tools.selected.set(None),
+            }
+            if let (true, Some(server)) = (shot.connect, shot.server.clone()) {
+                if !targets
+                    .tools
+                    .connections
+                    .get_untracked()
+                    .contains_key(&server)
+                {
+                    targets.tools.connect(server);
+                }
+            }
+            if shot.step.as_deref() == Some("yaml") {
+                targets.tools.tab.set(crate::tools::ToolTab::Yaml);
+            }
+        }
         ShotSection::Packs => match (shot.available.clone(), select) {
+            (Some(source), _) if source.contains('/') => targets.packs.look(source, |_| {}),
             (Some(name), _) => targets.packs.select_available(name),
             (None, Some(name)) => targets.packs.select_installed(name),
             (None, None) => targets.packs.selected.set(None),
@@ -87,8 +148,21 @@ fn select(targets: Targets, shot: &Shot) {
             targets
                 .settings_tab
                 .set(shot.tab.map(tab).unwrap_or(Tab::General));
+            if select.is_some() {
+                targets.secrets.selected.set(select);
+            }
         }
         ShotSection::DesignSystem => {}
+    }
+    match (shot.ask.clone(), shot.select.clone()) {
+        (Some(name), Some(pack)) if section == ShotSection::Packs => {
+            let why = crate::settings::secrets::why(&name, &pack);
+            targets
+                .secrets
+                .set(name, Some(why), false, SecretScope::Project);
+        }
+        (Some(name), _) => targets.secrets.set(name, None, false, SecretScope::Shared),
+        (None, _) => targets.secrets.ask.set(None),
     }
 }
 
@@ -110,56 +184,78 @@ fn scroller() -> Option<web_sys::HtmlElement> {
 
 pub fn run(targets: Targets) {
     spawn_local(async move {
-        let Ok(Some(script)) = ipc::shot_script().await else {
+        if let Ok(Some(script)) = ipc::shot_script().await {
+            play(targets, script, false).await;
             return;
-        };
-        if let Some(root) = script.workspace.clone() {
-            match ipc::open_workspace(Some(root)).await {
-                Ok(state) => targets.workspace.set(Some(state)),
-                Err(problem) => {
-                    ipc::shot_done(vec![format!("opening the workspace: {problem}")]).await;
-                    return;
-                }
-            }
         }
-        sleep(script.start_ms).await;
-        let mut failures = Vec::new();
-        for shot in &script.shots {
-            select(targets, shot);
-            for frame in script.frames(shot) {
-                if let Err(problem) =
-                    ipc::shot_prepare(frame.width, frame.height, frame.theme).await
-                {
-                    failures.push(format!("{}: {problem}", frame.file(0)));
-                    continue;
-                }
-                targets.palette.open.set(shot.palette);
-                targets.settings.set(staged(shot, frame.theme));
-                targets.current.set(section(shot.section));
-                sleep(frame.settle_ms).await;
-                let scroll = scroller();
-                for page in 0..frame.pages {
-                    if let Some(element) = &scroll {
-                        element.set_scroll_top(page as i32 * element.client_height());
-                        if page > 0 {
-                            sleep(150).await;
-                        }
-                    }
-                    next_frame().await;
-                    next_frame().await;
-                    let file = frame.file(page);
-                    if let Err(problem) = ipc::shot_capture(&file).await {
-                        failures.push(format!("{file}: {problem}"));
-                    }
-                }
-                if let Some(element) = &scroll {
-                    element.set_scroll_top(0);
-                }
-            }
-        }
-        targets.palette.open.set(false);
-        ipc::shot_done(failures).await;
+        ipc::listen(REQUEST_EVENT, move |script: ShotScript| {
+            spawn_local(play(targets, script, true));
+        })
+        .await;
     });
+}
+
+async fn play(targets: Targets, script: ShotScript, live: bool) {
+    let saved = targets.settings.get_untracked();
+    let saved_section = targets.current.get_untracked();
+    let base = if live {
+        saved.clone()
+    } else {
+        Settings::default()
+    };
+    if let Some(root) = script.workspace.clone() {
+        match ipc::open_workspace(Some(root)).await {
+            Ok(state) => targets.workspace.set(Some(state)),
+            Err(problem) => {
+                ipc::shot_done(vec![format!("opening the workspace: {problem}")]).await;
+                return;
+            }
+        }
+    }
+    sleep(script.start_ms).await;
+    let mut failures = Vec::new();
+    for shot in &script.shots {
+        if let Some(section) = shot.section {
+            select(targets, shot, section);
+        }
+        for frame in script.frames(shot) {
+            if let Err(problem) = ipc::shot_prepare(frame.width, frame.height, frame.theme).await {
+                failures.push(format!("{}: {problem}", frame.file(0)));
+                continue;
+            }
+            targets.palette.open.set(shot.palette);
+            targets.settings.set(staged(&base, shot, frame.theme));
+            if let Some(section) = shot.section {
+                targets.current.set(section_of(section));
+            }
+            sleep(frame.settle_ms).await;
+            let scroll = if frame.pages > 1 { scroller() } else { None };
+            for page in 0..frame.pages {
+                if let Some(element) = &scroll {
+                    element.set_scroll_top(page as i32 * element.client_height());
+                    if page > 0 {
+                        sleep(150).await;
+                    }
+                }
+                next_frame().await;
+                next_frame().await;
+                let file = frame.file(page);
+                if let Err(problem) = ipc::shot_capture(&file).await {
+                    failures.push(format!("{file}: {problem}"));
+                }
+            }
+            if let Some(element) = &scroll {
+                element.set_scroll_top(0);
+            }
+        }
+    }
+    targets.palette.open.set(false);
+    if live {
+        targets.current.set(saved_section);
+        targets.settings.set(saved.clone());
+        let _ = ipc::update_settings(&saved).await;
+    }
+    ipc::shot_done(failures).await;
 }
 
 #[cfg(test)]
@@ -171,22 +267,32 @@ mod tests {
     }
 
     #[test]
-    fn staging_sets_the_theme_and_shows_both_panes_unless_told_otherwise() {
-        let plain = staged(&shot(r#"{"name":"a","section":"chats"}"#), ShotTheme::Dark);
-        assert_eq!(plain.theme, ThemeChoice::Dark);
-        assert!(plain.left_pane && plain.right_pane);
-        let narrow = staged(
-            &shot(r#"{"name":"a","section":"chats","right_pane":false}"#),
-            ShotTheme::Light,
+    fn staging_overrides_only_what_the_shot_names() {
+        let base = Settings {
+            theme: ThemeChoice::System,
+            left_pane: false,
+            right_pane: true,
+        };
+        let plain = staged(
+            &base,
+            &shot(r#"{"name":"a","section":"chats"}"#),
+            Some(ShotTheme::Dark),
         );
-        assert_eq!(narrow.theme, ThemeChoice::Light);
+        assert_eq!(plain.theme, ThemeChoice::Dark);
+        assert!(!plain.left_pane && plain.right_pane);
+        let narrow = staged(
+            &base,
+            &shot(r#"{"name":"a","left_pane":true,"right_pane":false}"#),
+            None,
+        );
+        assert_eq!(narrow.theme, ThemeChoice::System);
         assert!(narrow.left_pane && !narrow.right_pane);
     }
 
     #[test]
     fn every_shot_section_and_tab_maps_to_the_app() {
-        assert_eq!(section(ShotSection::DesignSystem), Section::DesignSystem);
-        assert_eq!(section(ShotSection::Packs), Section::Packs);
+        assert_eq!(section_of(ShotSection::DesignSystem), Section::DesignSystem);
+        assert_eq!(section_of(ShotSection::Packs), Section::Packs);
         assert_eq!(tab(ShotTab::Config), Tab::Config);
         assert_eq!(tab(ShotTab::Secrets), Tab::Secrets);
     }

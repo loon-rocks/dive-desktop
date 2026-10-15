@@ -1,8 +1,10 @@
+use super::blocks::{duration, group, Block, Call, Part};
+use super::turn::{markdown_view, tool_row, TurnHead};
 use super::ChatState;
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
-use crate::ds::identity::Avatar;
-use crate::ds::state::Status;
+use crate::ds::icons::{GlyphIcon, TypeIcon};
+use crate::ds::state::{Glyph, Status};
 use crate::ds::status::StatusLabel;
 use crate::ds::Kind;
 use crate::ipc;
@@ -10,7 +12,7 @@ use crate::shell::activity::QuestionForm;
 use crate::shell::transcript::{Line, ToolState};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{EntryView, ToolCallState};
+use loon_dive_ipc::ToolCallState;
 
 #[component]
 pub fn ChatPage(state: ChatState) -> impl IntoView {
@@ -21,7 +23,12 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
             .map(|view| view.summary.title)
             .unwrap_or_else(|| "New chat".to_string())
     };
-    let active = move || state.view.get().map(|view| view.summary.active);
+    let agents = move || {
+        state
+            .view
+            .get()
+            .map(|view| (view.summary.owner, view.summary.active))
+    };
     let delete = move |_: ()| {
         if let Some(id) = state.selected.get_untracked() {
             spawn_local(async move {
@@ -36,7 +43,15 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
         <section class="chat" aria-label="Chat">
             <header class="chat-head">
                 <h1 title=title>{title}</h1>
-                {move || active().map(|name| view! { <Chip kind=Kind::Agent name /> })}
+                {move || agents().map(|(owner, active)| view! {
+                    <span class="chat-route">
+                        {(!owner.is_empty() && owner != active).then(|| view! {
+                            <Chip kind=Kind::Agent name=owner />
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="handed off to"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+                        })}
+                        <Chip kind=Kind::Agent name=active />
+                    </span>
+                })}
                 <span class="ds-spacer"></span>
                 <Show when=move || state.selected.get().is_some()>
                     <Button variant=Variant::Ghost on_click=Callback::new(delete)>"Delete"</Button>
@@ -48,10 +63,10 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
                         state
                             .view
                             .get()
-                            .map(|view| view.entries)
+                            .map(|view| group(view.entries))
                             .unwrap_or_default()
                             .into_iter()
-                            .map(render_entry)
+                            .map(render_block)
                             .collect_view()
                     }}
                     {move || state.pending.get().map(|text| view! { <div class="msg-user">{text}</div> })}
@@ -62,13 +77,10 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
                             .map(|view| view.summary.active)
                             .unwrap_or_else(|| state.agent.get());
                         view! {
-                            <div class="msg-agent live">
-                                <Avatar kind=Kind::Agent />
-                                <div class="msg-body">
-                                    <b class="msg-author">{author}</b>
-                                    {live.lines.into_iter().map(render_live).collect_view()}
-                                    {(!live.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
-                                </div>
+                            <div class="turn live">
+                                <TurnHead author />
+                                {render_live(live.lines)}
+                                {(!live.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
                             </div>
                             {live.question.map(|question| view! { <QuestionForm question /> })}
                         }
@@ -81,130 +93,173 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
     }
 }
 
-fn render_entry(entry: EntryView) -> AnyView {
-    match entry {
-        EntryView::User { text } => view! { <div class="msg-user">{text}</div> }.into_any(),
-        EntryView::Agent { author, text } => view! {
-            <div class="msg-agent">
-                <Avatar kind=Kind::Agent />
-                <div class="msg-body">
-                    <b class="msg-author">{author}</b>
-                    <p class="msg-text">{text}</p>
-                </div>
-            </div>
-        }
-        .into_any(),
-        EntryView::Tool { name, state, .. } => {
-            let (status, label) = match state {
-                ToolCallState::Pending => (Status::Neutral, "no result"),
-                ToolCallState::Done => (Status::Done, "done"),
-                ToolCallState::Failed => (Status::Failed, "failed"),
-            };
-            view! {
-                <div class="msg-tool">
-                    <Chip kind=Kind::Tool name />
-                    <StatusLabel status text=label />
-                </div>
-            }
-            .into_any()
-        }
-        EntryView::Handoff { from, to, back, .. } => view! {
+fn render_block(block: Block) -> AnyView {
+    match block {
+        Block::User(text) => view! { <div class="msg-user">{text}</div> }.into_any(),
+        Block::Handoff { from, to, message, back } => view! {
             <div class="msg-handoff">
-                <Chip kind=Kind::Agent name=from />
-                <span>{if back { "handed back to" } else { "handed off to" }}</span>
-                <Chip kind=Kind::Agent name=to />
-            </div>
-        }
-        .into_any(),
-        EntryView::Subagent {
-            caller,
-            agent,
-            finished,
-            steps,
-        } => view! {
-            <div class="msg-subagent">
-                <Chip kind=Kind::Agent name=caller />
-                <span>"ran"</span>
-                <Chip kind=Kind::Agent name=agent />
-                <span class="msg-meta">
-                    {format!("{steps} messages{}", if finished { "" } else { " · stopped before answering" })}
+                <span class="rule"></span>
+                <span class="msg-handoff-text">
+                    <Chip kind=Kind::Agent name=from />
+                    <span>{if back { "handed back to" } else { "handed off to" }}</span>
+                    <Chip kind=Kind::Agent name=to />
+                    {(!message.is_empty()).then(|| view! { <span>{format!("\u{201c}{message}\u{201d}")}</span> })}
                 </span>
+                <span class="rule"></span>
             </div>
         }
         .into_any(),
-    }
-}
-
-fn render_live(line: Line) -> AnyView {
-    match line {
-        Line::Text(text) => view! { <p class="msg-text">{text}</p> }.into_any(),
-        Line::Tool { name, state } => {
-            let status = match state {
-                ToolState::Running => Status::Running,
-                ToolState::Done => Status::Done,
-                ToolState::Failed => Status::Failed,
-            };
-            view! {
-                <div class="msg-tool">
-                    <Chip kind=Kind::Tool name />
-                    <StatusLabel status />
-                </div>
-            }
-            .into_any()
+        Block::Agent { author, parts } => view! {
+            <div class="turn">
+                <TurnHead author />
+                {parts.into_iter().map(|part| match part {
+                    Part::Calls(calls) => view! { <CallCard calls /> }.into_any(),
+                    Part::Text(text) => markdown_view(&text).into_any(),
+                }).collect_view()}
+            </div>
         }
-        Line::Note(text) => view! { <p class="msg-meta">{text}</p> }.into_any(),
+        .into_any(),
     }
 }
 
 #[component]
+fn CallCard(calls: Vec<Call>) -> impl IntoView {
+    view! {
+        <div class="call-card">
+            {calls.into_iter().map(|call| match call {
+                Call::Tool { name, state, summary, ms } => {
+                    let (glyph, class, label) = match state {
+                        ToolCallState::Done => (Some(Glyph::Check), "call-status done", "done"),
+                        ToolCallState::Failed => (Some(Glyph::Cross), "call-status failed", "failed"),
+                        ToolCallState::Pending => (None, "call-status pending", "no result"),
+                    };
+                    tool_row(name, glyph, class, label, summary, ms.map(duration))
+                }
+                Call::Subagent { agent, finished, steps } => view! {
+                    <div class="call-row subagent">
+                        <span class="call-status done">{finished.then(|| view! { <GlyphIcon glyph=Glyph::Check /> })}</span>
+                        <span class="call-name">
+                            <TypeIcon kind=Kind::Agent size=12 />
+                            {format!("agent__{agent}")}
+                            <span class="call-meta">{format!("subagent \u{b7} {steps} messages{}", if finished { "" } else { " \u{b7} stopped before answering" })}</span>
+                        </span>
+                    </div>
+                }
+                .into_any(),
+            }).collect_view()}
+        </div>
+    }
+}
+
+fn render_live(lines: Vec<Line>) -> impl IntoView {
+    let mut parts: Vec<AnyView> = Vec::new();
+    let mut tools: Vec<(String, ToolState)> = Vec::new();
+    let flush = |tools: &mut Vec<(String, ToolState)>, parts: &mut Vec<AnyView>| {
+        if tools.is_empty() {
+            return;
+        }
+        let rows = std::mem::take(tools);
+        parts.push(
+            view! {
+                <div class="call-card">
+                    {rows.into_iter().map(|(name, state)| {
+                        let (glyph, class, label) = match state {
+                            ToolState::Running => (Glyph::Spin, "call-status running", "running"),
+                            ToolState::Done => (Glyph::Check, "call-status done", "done"),
+                            ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
+                        };
+                        tool_row(name, Some(glyph), class, label, String::new(), None)
+                    }).collect_view()}
+                </div>
+            }
+            .into_any(),
+        );
+    };
+    for line in lines {
+        match line {
+            Line::Tool { name, state } => tools.push((name, state)),
+            Line::Text(text) => {
+                flush(&mut tools, &mut parts);
+                parts.push(markdown_view(&text).into_any());
+            }
+            Line::Note(text) => {
+                flush(&mut tools, &mut parts);
+                parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
+            }
+        }
+    }
+    flush(&mut tools, &mut parts);
+    parts
+}
+
+#[component]
 fn Composer(state: ChatState) -> impl IntoView {
-    let placeholder = move || {
-        let agent = state
+    let agent = move || {
+        state
             .view
             .get()
             .map(|view| view.summary.active)
-            .unwrap_or_else(|| state.agent.get());
-        format!("Message {agent}")
+            .unwrap_or_else(|| state.agent.get())
+    };
+    let placeholder = move || {
+        if state.selected.get().is_some() {
+            format!("Reply to {}", agent())
+        } else {
+            format!("Message {}", agent())
+        }
     };
     view! {
         <form class="composer" on:submit=move |event| { event.prevent_default(); state.send(); }>
-            <Show when=move || state.selected.get().is_none()>
-                <label class="composer-agent">
-                    <span>"Agent"</span>
-                    <select
-                        prop:value=move || state.agent.get()
-                        on:change=move |event| state.agent.set(event_target_value(&event))
+            <div class="composer-inner">
+                <div class="composer-agent">
+                    <Show
+                        when=move || state.selected.get().is_none()
+                        fallback=move || view! {
+                            <span>"Talking to"</span>
+                            <Chip kind=Kind::Agent name=agent() />
+                        }
                     >
-                        {move || state.agents.get().into_iter().map(|agent| {
-                            let value = agent.name.clone();
-                            view! { <option value=value title=agent.description.clone()>{agent.name}</option> }
-                        }).collect_view()}
-                    </select>
-                </label>
-            </Show>
-            <textarea
-                rows="3"
-                placeholder=placeholder
-                aria-label="Message"
-                prop:value=move || state.draft.get()
-                on:input=move |event| state.draft.set(event_target_value(&event))
-                on:keydown=move |event| {
-                    if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
-                        event.prevent_default();
-                        state.send();
-                    }
-                }
-            ></textarea>
-            <div class="composer-actions">
-                <span class="composer-hint">"Enter to send · Shift+Enter for a new line"</span>
-                <Show
-                    when=move || state.sending.get()
-                    fallback=move || view! {
-                        <Button variant=Variant::Primary on_click=Callback::new(move |_| state.send())>"Send"</Button>
-                    }
-                >
-                    <Button on_click=Callback::new(move |_| state.stop())>"Stop"</Button>
-                </Show>
+                        <label for="composer-agent">"Agent"</label>
+                        <select
+                            id="composer-agent"
+                            prop:value=move || state.agent.get()
+                            on:change=move |event| state.agent.set(event_target_value(&event))
+                        >
+                            {move || state.agents.get().into_iter().map(|agent| {
+                                let value = agent.name.clone();
+                                view! { <option value=value title=agent.description.clone()>{agent.name}</option> }
+                            }).collect_view()}
+                        </select>
+                    </Show>
+                </div>
+                <div class="composer-box">
+                    <textarea
+                        id="composer"
+                        rows="2"
+                        placeholder=placeholder
+                        aria-label="Message"
+                        prop:value=move || state.draft.get()
+                        on:input=move |event| state.draft.set(event_target_value(&event))
+                        on:keydown=move |event| {
+                            if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
+                                event.prevent_default();
+                                state.send();
+                            }
+                        }
+                    ></textarea>
+                    <Show
+                        when=move || state.sending.get()
+                        fallback=move || view! {
+                            <button type="submit" class="composer-send" aria-label="Send" title="Send (Enter)">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+                            </button>
+                        }
+                    >
+                        <button type="button" class="composer-send" aria-label="Stop" title="Stop" on:click=move |_| state.stop()>
+                            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"></rect></svg>
+                        </button>
+                    </Show>
+                </div>
             </div>
         </form>
     }

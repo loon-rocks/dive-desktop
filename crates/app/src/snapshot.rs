@@ -3,11 +3,9 @@ type Png = tokio::sync::oneshot::Receiver<Result<Vec<u8>, String>>;
 #[cfg(target_os = "macos")]
 fn start(window: &tauri::WebviewWindow) -> Result<Png, String> {
     use block2::RcBlock;
-    use objc2::MainThreadMarker;
     use objc2_app_kit::NSImage;
-    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
     use objc2_foundation::NSError;
-    use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
+    use objc2_web_kit::WKWebView;
     use std::sync::Mutex;
 
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -15,16 +13,6 @@ fn start(window: &tauri::WebviewWindow) -> Result<Png, String> {
     window
         .with_webview(move |webview| {
             let view = unsafe { &*webview.inner().cast::<WKWebView>() };
-            let bounds = view.bounds();
-            let inset = view.safeAreaInsets().top;
-            let marker = MainThreadMarker::new().expect("with_webview runs on the main thread");
-            let visible = unsafe { WKSnapshotConfiguration::new(marker) };
-            unsafe {
-                visible.setRect(CGRect::new(
-                    CGPoint::new(0.0, 0.0),
-                    CGSize::new(bounds.size.width, bounds.size.height - inset),
-                ))
-            };
             let done = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
                 let result = match unsafe { image.as_ref() } {
                     Some(image) => encode(image),
@@ -36,7 +24,7 @@ fn start(window: &tauri::WebviewWindow) -> Result<Png, String> {
                     let _ = tx.send(result);
                 }
             });
-            unsafe { view.takeSnapshotWithConfiguration_completionHandler(Some(&visible), &done) };
+            unsafe { view.takeSnapshotWithConfiguration_completionHandler(None, &done) };
         })
         .map_err(|error| error.to_string())?;
     Ok(rx)

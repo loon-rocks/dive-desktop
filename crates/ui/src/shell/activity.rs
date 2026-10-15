@@ -1,11 +1,6 @@
-use crate::ds::button::{Button, Variant};
-use crate::ds::chip::Chip;
-use crate::ds::state::Status;
-use crate::ds::status::StatusLabel;
-use crate::ds::Kind;
+use crate::ds::button::Button;
 use crate::ipc;
 use crate::shell::ask;
-use crate::shell::transcript::{Line, ToolState, Transcript};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{ActivityItem, RunState};
@@ -41,93 +36,6 @@ pub fn ActivityIndicator(items: RwSignal<Vec<ActivityItem>>) -> impl IntoView {
                 {text}
             </div>
         })}
-    }
-}
-
-#[component]
-pub fn ActivityPanel() -> impl IntoView {
-    let transcript = RwSignal::new(Transcript::default());
-    let message = RwSignal::new(String::from("Say hello in five words."));
-    let running = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
-    let run = move |_| {
-        if running.get_untracked() {
-            return;
-        }
-        running.set(true);
-        error.set(None);
-        transcript.set(Transcript::default());
-        let text = message.get_untracked();
-        spawn_local(async move {
-            let result =
-                ipc::smoke_run(&text, move |event| transcript.update(|t| t.apply(event))).await;
-            match result {
-                Err(problem) if problem == "cancelled" => transcript.update(|t| {
-                    t.lines.push(Line::Note("Stopped.".to_string()));
-                }),
-                Err(problem) => error.set(Some(problem)),
-                Ok(()) => {}
-            }
-            running.set(false);
-        });
-    };
-    let stop = move || {
-        if let Some(id) = transcript.get_untracked().run_id {
-            spawn_local(async move {
-                let _ = ipc::stop_run(id).await;
-            });
-        }
-    };
-    view! {
-        <section class="activity-panel" aria-label="Activity">
-            <h2>"Activity"</h2>
-            {cfg!(debug_assertions).then(|| view! {
-                <form class="smoke" on:submit=move |event| { event.prevent_default(); run(()); }>
-                    <label for="smoke-message">"Smoke run (dev builds)"</label>
-                    <div class="smoke-row">
-                        <input
-                            id="smoke-message"
-                            prop:value=move || message.get()
-                            on:input=move |event| message.set(event_target_value(&event))
-                        />
-                        <Show
-                            when=move || running.get()
-                            fallback=move || view! {
-                                <Button variant=Variant::Primary on_click=Callback::new(move |_| run(()))>"Run"</Button>
-                            }
-                        >
-                            <Button on_click=Callback::new(move |_| stop())>"Stop"</Button>
-                        </Show>
-                    </div>
-                </form>
-            })}
-            <div class="transcript">
-                {move || transcript.get().lines.into_iter().map(render_line).collect_view()}
-            </div>
-            {move || transcript.get().question.map(|question| view! { <QuestionForm question /> })}
-            {move || error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
-        </section>
-    }
-}
-
-fn render_line(line: Line) -> impl IntoView {
-    match line {
-        Line::Text(text) => view! { <p class="line-text">{text}</p> }.into_any(),
-        Line::Tool { name, state } => {
-            let status = match state {
-                ToolState::Running => Status::Running,
-                ToolState::Done => Status::Done,
-                ToolState::Failed => Status::Failed,
-            };
-            view! {
-                <p class="line-tool">
-                    <Chip kind=Kind::Tool name />
-                    <StatusLabel status />
-                </p>
-            }
-            .into_any()
-        }
-        Line::Note(text) => view! { <p class="line-note">{text}</p> }.into_any(),
     }
 }
 

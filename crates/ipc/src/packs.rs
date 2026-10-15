@@ -26,6 +26,27 @@ pub struct PackInfo {
     pub tools: Vec<String>,
     pub plans: Vec<String>,
     pub agents: Vec<String>,
+    #[serde(default)]
+    pub items: Vec<PackItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "text", rename_all = "snake_case")]
+pub enum PackFact {
+    Text(String),
+    Code(String),
+    Item(String),
+    Agent(String),
+    Step(String),
+    Sep,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackItem {
+    pub kind: String,
+    pub name: String,
+    pub description: String,
+    pub facts: Vec<PackFact>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +54,8 @@ pub struct AvailablePack {
     pub name: String,
     pub newest: String,
     pub installed: bool,
+    #[serde(default)]
+    pub info: Option<PackInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -76,6 +99,16 @@ mod tests {
             tools: vec!["git_log".to_string()],
             plans: Vec::new(),
             agents: Vec::new(),
+            items: vec![PackItem {
+                kind: "tool".to_string(),
+                name: "github__tool__git_log".to_string(),
+                description: "Shows history.".to_string(),
+                facts: vec![
+                    PackFact::Text("runs".to_string()),
+                    PackFact::Code("git".to_string()),
+                    PackFact::Sep,
+                ],
+            }],
         };
         let text = serde_json::to_string(&info).unwrap();
         assert_eq!(serde_json::from_str::<PackInfo>(&text).unwrap(), info);

@@ -1,99 +1,326 @@
-use super::{Selection, ToolsState};
-use crate::ds::icons::{GlyphIcon, OfficialBadge, TypeIcon};
-use crate::ds::state::Glyph;
+use super::{count, matches, Selection, ToolsState};
+use crate::ds::icons::{OfficialBadge, TypeIcon};
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::ToolGroup;
+use loon_dive_ipc::{DraftKind, DraftStart, ToolGroup, ToolInfo};
+
+const PACK_PREVIEW: usize = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Link {
+    Connected,
+    Idle,
+    Failed,
+}
+
+pub fn pack_rows(tools: &[ToolInfo], selected: Option<&str>, all: bool) -> (Vec<ToolInfo>, usize) {
+    if all || tools.len() <= PACK_PREVIEW + 1 {
+        return (tools.to_vec(), 0);
+    }
+    let visible: Vec<ToolInfo> = tools
+        .iter()
+        .enumerate()
+        .filter(|(index, tool)| *index < PACK_PREVIEW || selected == Some(tool.name.as_str()))
+        .map(|(_, tool)| tool.clone())
+        .collect();
+    let hidden = tools.len() - visible.len();
+    (visible, hidden)
+}
 
 #[component]
-pub fn ToolList(state: ToolsState) -> impl IntoView {
-    let row = move |name: String, label: String, official: bool| {
-        let selection = Selection::Tool(name.clone());
+pub fn ToolList(
+    state: ToolsState,
+    start_draft: Callback<DraftStart>,
+    open_packs: Callback<()>,
+) -> impl IntoView {
+    let filter = RwSignal::new(String::new());
+    let menu = RwSignal::new(false);
+    let full = RwSignal::new(Vec::<String>::new());
+    let filtering = move || !filter.get().trim().is_empty();
+    let shown = move |group: ToolGroup| {
+        let text = filter.get();
+        state
+            .catalog
+            .get()
+            .tools
+            .into_iter()
+            .filter(|tool| tool.group == group && matches(tool, &text))
+            .collect::<Vec<_>>()
+    };
+    let selected_name = move || match state.selected.get() {
+        Some(Selection::Tool(name)) => Some(name),
+        _ => None,
+    };
+    let row = move |tool: ToolInfo, nested: bool| {
+        let selection = Selection::Tool(tool.name.clone());
         let selected = {
             let selection = selection.clone();
             move || state.selected.get().as_ref() == Some(&selection)
         };
+        let current = selected.clone();
         view! {
             <button
                 type="button"
-                class="side-row"
+                class="side-row kind-tool"
+                class:nested=nested
                 class:selected=selected
-                title=name.clone()
-                on:click=move |_| state.selected.set(Some(selection.clone()))
+                aria-current=move || current().then_some("true")
+                title=tool.name.clone()
+                on:click=move |_| state.select(selection.clone())
             >
-                <TypeIcon kind=Kind::Tool size=15 />
-                <span class="side-name">{label}</span>
-                {official.then(|| view! { <OfficialBadge /> })}
+                <TypeIcon kind=Kind::Tool size=13 />
+                <span class="side-name">{tool.name.clone()}</span>
+                {tool.official.then(|| view! { <OfficialBadge /> })}
             </button>
         }
     };
-    let group = move |group: ToolGroup, label: &'static str| {
-        let members = move || {
-            state
-                .catalog
-                .get()
-                .tools
-                .into_iter()
-                .filter(|t| t.group == group)
-                .collect::<Vec<_>>()
-        };
+    let flat = move |group: ToolGroup, label: &'static str| {
         view! {
-            <Show when=move || !members().is_empty()>
-                <div class="side-group">{label}</div>
-                {move || members().into_iter().map(|tool| {
-                    let label = if tool.group == ToolGroup::Pack { format!("{} · {}", tool.owner, tool.short) } else { tool.short.clone() };
-                    row(tool.name.clone(), label, tool.official)
-                }).collect_view()}
+            <Show when=move || !shown(group).is_empty()>
+                <div class="side-group counted">
+                    <span>{label}</span>
+                    <span>{move || shown(group).len()}</span>
+                </div>
+                {move || shown(group).into_iter().map(|tool| row(tool, false)).collect_view()}
             </Show>
         }
     };
+    let packs = move || {
+        let mut grouped: Vec<(String, Vec<ToolInfo>)> = Vec::new();
+        for tool in shown(ToolGroup::Pack) {
+            match grouped.iter_mut().find(|(owner, _)| *owner == tool.owner) {
+                Some((_, tools)) => tools.push(tool),
+                None => grouped.push((tool.owner.clone(), vec![tool])),
+            }
+        }
+        grouped
+    };
+    let link = move |name: &str| match state.connections.get().get(name) {
+        Some(connection) if connection.error.is_none() => Link::Connected,
+        Some(_) => Link::Failed,
+        None => Link::Idle,
+    };
+    let servers = move || {
+        let text = filter.get().trim().to_lowercase();
+        state
+            .catalog
+            .get()
+            .servers
+            .into_iter()
+            .filter(|server| {
+                text.is_empty()
+                    || server.name.contains(&text)
+                    || state
+                        .connections
+                        .get()
+                        .get(&server.name)
+                        .is_some_and(|c| c.tools.iter().any(|t| matches(t, &text)))
+            })
+            .collect::<Vec<_>>()
+    };
+    let nothing = move || {
+        filtering()
+            && [ToolGroup::User, ToolGroup::Pack, ToolGroup::Builtin]
+                .into_iter()
+                .all(|group| shown(group).is_empty())
+            && servers().is_empty()
+    };
+    let close = move || menu.set(false);
     view! {
-        <div class="side-list">
-            {group(ToolGroup::User, "User")}
-            {group(ToolGroup::Pack, "Packs")}
-            <div class="side-group side-group-action">
-                <span>"MCP servers"</span>
-                <button
-                    type="button"
-                    class="icon-button"
-                    aria-label="Connect MCP server"
-                    title="Connect MCP server"
-                    on:click=move |_| state.selected.set(Some(Selection::AddServer))
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                        <path d="M12 5v14M5 12h14" />
-                    </svg>
-                </button>
-            </div>
-            {move || state.catalog.get().servers.into_iter().map(|server| {
-                let selection = Selection::Server(server.name.clone());
-                let selected = {
-                    let selection = selection.clone();
-                    move || state.selected.get().as_ref() == Some(&selection)
-                };
-                let name = server.name.clone();
-                let tools = move || state.connections.get().get(&name).map(|c| c.tools.clone()).unwrap_or_default();
-                view! {
+        <div class="side-section tool-side">
+            <div class="side-head">
+                <label for="tool-filter">"Tools"</label>
+                <span class="ds-spacer"></span>
+                <div class="add-menu">
                     <button
                         type="button"
-                        class="side-row"
-                        class:selected=selected
-                        title=server.target.clone()
-                        on:click=move |_| state.selected.set(Some(selection.clone()))
+                        class="add-button"
+                        aria-haspopup="menu"
+                        aria-expanded=move || menu.get().to_string()
+                        on:click=move |_| menu.update(|open| *open = !*open)
                     >
-                        <svg class="server-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                            <rect x="3" y="4" width="18" height="7" rx="2" />
-                            <rect x="3" y="13" width="18" height="7" rx="2" />
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14" />
                         </svg>
-                        <span class="side-name">{server.name.clone()}</span>
-                        {(!server.missing.is_empty()).then(|| view! { <GlyphIcon glyph=Glyph::Warn /> })}
+                        "Add"
                     </button>
-                    <div class="side-nested">
-                        {move || tools().into_iter().map(|tool| row(tool.name.clone(), tool.short.clone(), false)).collect_view()}
+                    <Show when=move || menu.get()>
+                        <div class="add-menu-scrim" on:click=move |_| close()></div>
+                        <div class="add-menu-list" role="menu" aria-label="Add">
+                            <button type="button" role="menuitem" on:click=move |_| {
+                                close();
+                                start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: None });
+                            }>
+                                <span class="add-menu-title"><TypeIcon kind=Kind::Tool size=12 />"New tool"</span>
+                                <span class="add-menu-note">"Draft it in chat with tool_drafter"</span>
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| {
+                                close();
+                                state.select(Selection::AddServer);
+                            }>
+                                <span class="add-menu-title">"Connect MCP server"</span>
+                                <span class="add-menu-note">"A stdio command or an HTTP URL"</span>
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| {
+                                close();
+                                open_packs.run(());
+                            }>
+                                <span class="add-menu-title">"Install a pack\u{2026}"</span>
+                                <span class="add-menu-note">"Opens Packs"</span>
+                            </button>
+                        </div>
+                    </Show>
+                </div>
+            </div>
+            <input
+                id="tool-filter"
+                class="side-filter"
+                type="search"
+                placeholder="Filter tools"
+                prop:value=move || filter.get()
+                on:input=move |event| filter.set(event_target_value(&event))
+            />
+            <div class="side-list">
+                {flat(ToolGroup::User, "User")}
+                <Show when=move || !packs().is_empty()>
+                    <div class="side-group counted">
+                        <span>"Packs"</span>
+                        <span>{move || shown(ToolGroup::Pack).len()}</span>
                     </div>
-                }
-            }).collect_view()}
-            {group(ToolGroup::Builtin, "Built-in")}
+                    {move || packs().into_iter().map(|(pack, tools)| {
+                        let total = tools.len();
+                        let open = {
+                            let pack = pack.clone();
+                            let tools = tools.clone();
+                            move || {
+                                let selected = selected_name();
+                                filtering()
+                                    || state.open_packs.get().contains(&pack)
+                                    || tools.iter().any(|tool| Some(&tool.name) == selected.as_ref())
+                            }
+                        };
+                        let toggle = {
+                            let pack = pack.clone();
+                            move |_| state.open_packs.update(|open| {
+                                if open.contains(&pack) {
+                                    open.retain(|p| p != &pack);
+                                } else {
+                                    open.push(pack.clone());
+                                }
+                            })
+                        };
+                        let expanded = open.clone();
+                        view! {
+                            <button type="button" class="side-row side-pack" aria-expanded=move || expanded().to_string() on:click=toggle>
+                                <span class="side-name">{pack.clone()}</span>
+                                <span class="side-count">{count(total, "tool", "tools")}</span>
+                            </button>
+                            {move || open().then(|| {
+                                let all = filtering() || full.get().contains(&pack);
+                                let (visible, hidden) = pack_rows(&tools, selected_name().as_deref(), all);
+                                let pack = pack.clone();
+                                view! {
+                                    {visible.into_iter().map(|tool| row(tool, true)).collect_view()}
+                                    {(hidden > 0).then(|| view! {
+                                        <button
+                                            type="button"
+                                            class="side-more"
+                                            on:click=move |_| full.update(|full| full.push(pack.clone()))
+                                        >
+                                            {format!("{hidden} more")}
+                                        </button>
+                                    })}
+                                }
+                            })}
+                        }
+                    }).collect_view()}
+                </Show>
+                <Show when=move || !servers().is_empty()>
+                    <div class="side-group counted">
+                        <span>"MCP servers"</span>
+                        <span>{move || servers().len()}</span>
+                    </div>
+                    {move || servers().into_iter().map(|server| {
+                        let selection = Selection::Server(server.name.clone());
+                        let selected = {
+                            let selection = selection.clone();
+                            move || state.selected.get().as_ref() == Some(&selection)
+                        };
+                        let current = selected.clone();
+                        let name = server.name.clone();
+                        let status = {
+                            let name = name.clone();
+                            move || link(&name)
+                        };
+                        let note = {
+                            let name = name.clone();
+                            move || match state.connections.get().get(&name) {
+                                Some(connection) if connection.error.is_none() => count(connection.tools.len(), "tool", "tools"),
+                                Some(_) => "failed".to_string(),
+                                None if state.connecting.get().as_deref() == Some(name.as_str()) => "connecting".to_string(),
+                                None => "not connected".to_string(),
+                            }
+                        };
+                        let failed = status.clone();
+                        view! {
+                            <button
+                                type="button"
+                                class="side-row side-server"
+                                class:selected=selected
+                                aria-current=move || current().then_some("true")
+                                title=server.target.clone()
+                                on:click=move |_| state.select(selection.clone())
+                            >
+                                <span
+                                    class="server-dot"
+                                    class:connected=move || status() == Link::Connected
+                                    class:failed=move || failed() == Link::Failed
+                                    aria-hidden="true"
+                                ></span>
+                                <span class="side-name">{server.name.clone()}</span>
+                                <span class="side-count">{note}</span>
+                            </button>
+                        }
+                    }).collect_view()}
+                </Show>
+                {flat(ToolGroup::Builtin, "Built-in")}
+                <Show when=nothing>
+                    <p class="threads-empty">"No tools match."</p>
+                </Show>
+            </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tool(name: &str) -> ToolInfo {
+        ToolInfo {
+            name: name.to_string(),
+            short: name.to_string(),
+            description: String::new(),
+            group: ToolGroup::Pack,
+            owner: "github".to_string(),
+            official: true,
+            read_only: Some(true),
+            input_schema: serde_json::json!({"type": "object"}),
+            output_schema: None,
+            path: None,
+            runs: None,
+            yaml: None,
+        }
+    }
+
+    #[test]
+    fn long_packs_show_a_preview_that_keeps_the_selection() {
+        let tools: Vec<ToolInfo> = (0..12).map(|i| tool(&format!("t{i}"))).collect();
+        let (visible, hidden) = pack_rows(&tools, Some("t9"), false);
+        let names: Vec<&str> = visible.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, vec!["t0", "t1", "t2", "t9"]);
+        assert_eq!(hidden, 8);
+        assert_eq!(pack_rows(&tools, None, true).1, 0);
+        assert_eq!(pack_rows(&tools[..4], None, false).1, 0);
     }
 }

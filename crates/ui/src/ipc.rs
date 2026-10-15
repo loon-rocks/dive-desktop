@@ -1,8 +1,8 @@
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
     McpConnection, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, Registry, RunEvent,
-    SecretsView, SendResult, Settings, ShotScript, ShotTheme, ThreadSummary, ThreadView,
-    ToolCatalog, TryResult, WorkspaceState,
+    SecretScope, SecretsView, SendResult, Settings, ShotScript, ShotTheme, ThreadSummary,
+    ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -118,12 +118,6 @@ fn set(args: &js_sys::Object, key: &str, value: Option<&str>) {
     let _ = js_sys::Reflect::set(args, &JsValue::from_str(key), &value);
 }
 
-pub async fn smoke_run(message: &str, on_event: impl Fn(RunEvent) + 'static) -> Result<(), String> {
-    let args = js_sys::Object::new();
-    set(&args, "message", Some(message));
-    invoke_streaming::<()>("smoke_run", args, on_event).await
-}
-
 pub async fn send_message(
     thread: Option<&str>,
     agent: Option<&str>,
@@ -135,6 +129,20 @@ pub async fn send_message(
     set(&args, "agent", agent);
     set(&args, "message", Some(message));
     invoke_streaming("send_message", args, on_event).await
+}
+
+pub async fn run_plan(
+    identifier: &str,
+    input: &serde_json::Value,
+    on_event: impl Fn(RunEvent) + 'static,
+) -> Result<loon_dive_ipc::PlanRunResult, String> {
+    let args = js_sys::Object::new();
+    set(&args, "identifier", Some(identifier));
+    let value = input
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|error| error.to_string())?;
+    let _ = js_sys::Reflect::set(&args, &JsValue::from_str("input"), &value);
+    invoke_streaming("run_plan", args, on_event).await
 }
 
 #[derive(Serialize)]
@@ -173,6 +181,10 @@ pub async fn agent_infos() -> Result<Vec<AgentInfo>, String> {
 
 pub async fn plan_browse() -> Result<PlanBrowse, String> {
     invoke("plan_browse", &NoArgs {}).await
+}
+
+pub async fn tool_shapes() -> Result<Vec<loon_dive_ipc::RecordedShape>, String> {
+    invoke("tool_shapes", &NoArgs {}).await
 }
 
 #[derive(Serialize)]
@@ -241,14 +253,33 @@ pub async fn secrets_view() -> Result<SecretsView, String> {
 struct SecretArgs<'a> {
     name: &'a str,
     value: &'a str,
+    scope: SecretScope,
 }
 
-pub async fn set_secret(name: &str, value: &str) -> Result<SecretsView, String> {
-    invoke("set_secret", &SecretArgs { name, value }).await
+#[derive(Serialize)]
+struct ScopedArgs<'a> {
+    name: &'a str,
+    scope: SecretScope,
 }
 
-pub async fn remove_secret(name: &str) -> Result<SecretsView, String> {
-    invoke("remove_secret", &NameArgs { name }).await
+pub async fn set_secret(
+    name: &str,
+    value: &str,
+    scope: SecretScope,
+) -> Result<SecretsView, String> {
+    invoke("set_secret", &SecretArgs { name, value, scope }).await
+}
+
+pub async fn remove_secret(name: &str, scope: SecretScope) -> Result<SecretsView, String> {
+    invoke("remove_secret", &ScopedArgs { name, scope }).await
+}
+
+pub async fn reveal_secret(name: &str) -> Result<String, String> {
+    invoke("reveal_secret", &NameArgs { name }).await
+}
+
+pub async fn keep_env_secret(name: &str, scope: SecretScope) -> Result<SecretsView, String> {
+    invoke("keep_env_secret", &ScopedArgs { name, scope }).await
 }
 
 pub async fn pack_registry() -> Result<Registry, String> {
@@ -256,13 +287,36 @@ pub async fn pack_registry() -> Result<Registry, String> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct InstallArgs<'a> {
     source: &'a str,
+    as_name: Option<&'a str>,
     global: bool,
 }
 
-pub async fn install_pack(source: &str, global: bool) -> Result<PackChange, String> {
-    invoke("install_pack", &InstallArgs { source, global }).await
+pub async fn install_pack(
+    source: &str,
+    as_name: Option<&str>,
+    global: bool,
+) -> Result<PackChange, String> {
+    invoke(
+        "install_pack",
+        &InstallArgs {
+            source,
+            as_name,
+            global,
+        },
+    )
+    .await
+}
+
+#[derive(Serialize)]
+struct SourceArgs<'a> {
+    source: &'a str,
+}
+
+pub async fn preview_pack(source: &str) -> Result<PackInfo, String> {
+    invoke("preview_pack", &SourceArgs { source }).await
 }
 
 #[derive(Serialize)]
@@ -343,12 +397,16 @@ pub async fn shot_script() -> Result<Option<ShotScript>, String> {
 
 #[derive(Serialize)]
 struct ShotPrepareArgs {
-    width: u32,
-    height: u32,
-    theme: ShotTheme,
+    width: Option<u32>,
+    height: Option<u32>,
+    theme: Option<ShotTheme>,
 }
 
-pub async fn shot_prepare(width: u32, height: u32, theme: ShotTheme) -> Result<(), String> {
+pub async fn shot_prepare(
+    width: Option<u32>,
+    height: Option<u32>,
+    theme: Option<ShotTheme>,
+) -> Result<(), String> {
     invoke(
         "shot_prepare",
         &ShotPrepareArgs {
@@ -394,4 +452,22 @@ struct RevealArgs<'a> {
 
 pub async fn reveal_screenshot(path: &str) -> Result<(), String> {
     invoke("reveal_screenshot", &RevealArgs { path }).await
+}
+
+#[derive(Serialize)]
+struct LinkArgs<'a> {
+    url: &'a str,
+}
+
+pub async fn open_link(url: &str) -> Result<(), String> {
+    invoke("open_link", &LinkArgs { url }).await
+}
+
+#[derive(Serialize)]
+struct ThreadArgs<'a> {
+    id: &'a str,
+}
+
+pub async fn reveal_thread(id: &str) -> Result<(), String> {
+    invoke("reveal_thread", &ThreadArgs { id }).await
 }

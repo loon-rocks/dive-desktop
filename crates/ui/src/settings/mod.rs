@@ -6,8 +6,8 @@ use crate::ipc;
 use crate::theme::CHOICES;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{ConfigInfo, SecretsView, Settings, ThemeChoice};
-use secrets::SecretsTab;
+use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice};
+use secrets::{SecretsState, SecretsTab};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -50,47 +50,59 @@ pub fn SettingsPage(
     settings: RwSignal<Settings>,
     tab: RwSignal<Tab>,
     save: Callback<Settings>,
+    secrets: SecretsState,
+    open_tools: Callback<()>,
 ) -> impl IntoView {
     let info = RwSignal::new(ConfigInfo::default());
-    let secrets = RwSignal::new(SecretsView::default());
+    secrets.reload();
     spawn_local(async move {
         if let Ok(loaded) = ipc::config_info().await {
             info.set(loaded);
         }
-        if let Ok(loaded) = ipc::secrets_view().await {
-            secrets.set(loaded);
-        }
     });
+    let missing = move |t: Tab| match t {
+        Tab::Secrets => secrets::missing(&secrets.view.get()),
+        Tab::Providers => missing_count(&info.get()),
+        _ => 0,
+    };
     view! {
-        <section class="page settings" aria-label="Settings">
-            <h1>"Settings"</h1>
-            <div class="tabs" role="tablist">
-                {Tab::ALL.into_iter().map(|t| view! {
-                    <button
-                        type="button"
-                        role="tab"
-                        class="tab"
-                        aria-selected=move || (tab.get() == t).to_string()
-                        on:click=move |_| tab.set(t)
-                    >
-                        {t.label()}
-                        {move || (t == Tab::Secrets && secrets::missing(&secrets.get()) > 0).then(|| view! {
-                            <StatusLabel status=Status::Missing text=format!("{} missing", secrets::missing(&secrets.get())) />
-                        })}
-                        {move || (t == Tab::Providers && missing_count(&info.get()) > 0).then(|| view! {
-                            <StatusLabel status=Status::Missing text=format!("{} missing", missing_count(&info.get())) />
-                        })}
-                    </button>
-                }).collect_view()}
-                <span class="tabs-note">"MCP servers live in Tools"</span>
+        <section class="settings-page" aria-label="Settings">
+            <header class="settings-head">
+                <div class="settings-title-row">
+                    <h1>"Settings"</h1>
+                    <Show when=move || tab.get() == Tab::Secrets>
+                        <button type="button" class="ds-button secondary settings-head-button" on:click=move |_| secrets.add()>"Add secret"</button>
+                    </Show>
+                </div>
+                <div class="settings-tabs-row">
+                    <div class="settings-tabs" role="tablist" aria-label="Settings">
+                        {Tab::ALL.into_iter().map(|t| view! {
+                            <button
+                                type="button"
+                                role="tab"
+                                class="settings-tab"
+                                aria-selected=move || (tab.get() == t).to_string()
+                                on:click=move |_| tab.set(t)
+                            >
+                                {t.label()}
+                                {move || (missing(t) > 0).then(|| view! {
+                                    <span class="settings-tab-missing">{format!("{} missing", missing(t))}</span>
+                                })}
+                            </button>
+                        }).collect_view()}
+                    </div>
+                    <button type="button" class="settings-tools-link" on:click=move |_| open_tools.run(())>"MCP servers live in Tools"</button>
+                </div>
+            </header>
+            <div class="settings-body">
+                {move || match tab.get() {
+                    Tab::General => view! { <General settings save /> }.into_any(),
+                    Tab::Models => view! { <Models info /> }.into_any(),
+                    Tab::Secrets => view! { <SecretsTab state=secrets /> }.into_any(),
+                    Tab::Providers => view! { <Providers info /> }.into_any(),
+                    Tab::Config => view! { <Layers info /> }.into_any(),
+                }}
             </div>
-            {move || match tab.get() {
-                Tab::General => view! { <General settings save /> }.into_any(),
-                Tab::Models => view! { <Models info /> }.into_any(),
-                Tab::Secrets => view! { <SecretsTab view=secrets /> }.into_any(),
-                Tab::Providers => view! { <Providers info /> }.into_any(),
-                Tab::Config => view! { <Layers info /> }.into_any(),
-            }}
         </section>
     }
 }

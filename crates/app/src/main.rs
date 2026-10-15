@@ -5,6 +5,7 @@ mod bridge;
 mod chat;
 mod config;
 mod draft;
+mod log;
 mod packs;
 mod plans;
 mod screenshot;
@@ -21,8 +22,8 @@ use bridge::runs::Runs;
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
     McpConnection, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, Registry, RunEvent,
-    SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
-    WorkspaceState,
+    SecretScope, SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog,
+    TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -204,36 +205,6 @@ async fn open_runtime(shell: &Shell) -> Result<Arc<graph_runtime::runtime::Runti
 }
 
 #[tauri::command]
-async fn smoke_run(
-    app: tauri::AppHandle,
-    shell: State<'_, Shell>,
-    runs: State<'_, Arc<Runs>>,
-    asks: State<'_, Arc<Asks>>,
-    message: String,
-    channel: tauri::ipc::Channel<RunEvent>,
-) -> Result<(), String> {
-    if !cfg!(debug_assertions) {
-        return Err("smoke runs exist only in dev builds".to_string());
-    }
-    let runtime = open_runtime(&shell).await?;
-    let runs = runs.inner().clone();
-    let run = start_run(&app, &runs, "Smoke run", channel);
-    let store: Arc<dyn graph_core::Store> = Arc::new(graph_store::MemoryStore::new());
-    let result = bridge::turn::chat_turn(
-        &runtime,
-        store,
-        &message,
-        run.emit,
-        asks.inner().clone(),
-        run.on_wait,
-        run.cancel,
-    )
-    .await;
-    finish_run(&app, &runs, run.id);
-    result.map(|_| ())
-}
-
-#[tauri::command]
 async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
@@ -250,7 +221,7 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
     let detail = graph_runtime::ops::thread::show(store.as_ref(), &id)
         .await
         .map_err(|error| format!("{error:#}"))?;
-    Ok(chat::view(&detail))
+    Ok(chat::view(&detail, &runtime.config.pricing))
 }
 
 #[tauri::command]
@@ -282,6 +253,43 @@ async fn plan_browse(shell: State<'_, Shell>) -> Result<PlanBrowse, String> {
 }
 
 #[tauri::command]
+async fn tool_shapes(shell: State<'_, Shell>) -> Result<Vec<loon_dive_ipc::RecordedShape>, String> {
+    let runtime = open_runtime(&shell).await?;
+    plans::recorded(&runtime)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn run_plan(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
+    asks: State<'_, Arc<Asks>>,
+    identifier: String,
+    input: serde_json::Value,
+    channel: tauri::ipc::Channel<RunEvent>,
+) -> Result<loon_dive_ipc::PlanRunResult, String> {
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    let runs = runs.inner().clone();
+    let run = start_run(&app, &runs, &format!("Plan {identifier}"), channel);
+    let result = bridge::plan_run::run(
+        &runtime,
+        store,
+        &identifier,
+        input,
+        run.emit,
+        asks.inner().clone(),
+        run.on_wait,
+        run.cancel,
+    )
+    .await;
+    finish_run(&app, &runs, run.id);
+    result
+}
+
+#[tauri::command]
 async fn plan_view(shell: State<'_, Shell>, identifier: String) -> Result<PlanView, String> {
     let runtime = open_runtime(&shell).await?;
     plans::view(&runtime, &identifier).map_err(|error| format!("{error:#}"))
@@ -291,6 +299,30 @@ async fn plan_view(shell: State<'_, Shell>, identifier: String) -> Result<PlanVi
 async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
     let runtime = open_runtime(&shell).await?;
     Ok(config::info(&runtime, &shell.root().await))
+}
+
+#[tauri::command]
+async fn reveal_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
+    let runtime = open_runtime(&shell).await?;
+    let data_dir = graph_config::expand_tilde(&runtime.config.settings.data_dir);
+    let folder = chat::thread_folder(&data_dir, &id)?;
+    std::process::Command::new("open")
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("opening {}: {error}", folder.display()))
+}
+
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    if !chat::is_openable_link(&url) {
+        return Err(format!("{url} isn't a web or mail link"));
+    }
+    std::process::Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("opening {url}: {error}"))
 }
 
 #[tauri::command]
@@ -323,7 +355,7 @@ async fn add_mcp_server(
     server: NewMcpServer,
 ) -> Result<ToolCatalog, String> {
     let root = shell.root().await;
-    tools::add_server(&tools::config_target(&root), &server)
+    tools::add_server(&tools::save_target(&root, server.everywhere), &server)
         .map_err(|error| format!("{error:#}"))?;
     shell.open(Some(root.clone())).await;
     let runtime = open_runtime(&shell).await?;
@@ -357,19 +389,41 @@ async fn set_secret(
     shell: State<'_, Shell>,
     name: String,
     value: String,
+    scope: SecretScope,
 ) -> Result<SecretsView, String> {
-    secrets::set(&name, &value).map_err(|error| format!("{error:#}"))?;
     let root = shell.root().await;
+    secrets::set(&root, &name, &value, scope).map_err(|error| format!("{error:#}"))?;
     shell.open(Some(root.clone())).await;
     Ok(secrets::view(&root))
 }
 
 #[tauri::command]
-async fn remove_secret(shell: State<'_, Shell>, name: String) -> Result<SecretsView, String> {
-    if !secrets::remove(&name).map_err(|error| format!("{error:#}"))? {
+async fn reveal_secret(shell: State<'_, Shell>, name: String) -> Result<String, String> {
+    secrets::reveal(&shell.root().await, &name).ok_or_else(|| format!("{name} is not set"))
+}
+
+#[tauri::command]
+async fn keep_env_secret(
+    shell: State<'_, Shell>,
+    name: String,
+    scope: SecretScope,
+) -> Result<SecretsView, String> {
+    let root = shell.root().await;
+    secrets::keep_env(&root, &name, scope).map_err(|error| format!("{error:#}"))?;
+    shell.open(Some(root.clone())).await;
+    Ok(secrets::view(&root))
+}
+
+#[tauri::command]
+async fn remove_secret(
+    shell: State<'_, Shell>,
+    name: String,
+    scope: SecretScope,
+) -> Result<SecretsView, String> {
+    let root = shell.root().await;
+    if !secrets::remove(&root, &name, scope).map_err(|error| format!("{error:#}"))? {
         return Err(format!("{name} isn't in the Keychain"));
     }
-    let root = shell.root().await;
     shell.open(Some(root.clone())).await;
     Ok(secrets::view(&root))
 }
@@ -378,15 +432,25 @@ async fn remove_secret(shell: State<'_, Shell>, name: String) -> Result<SecretsV
 async fn pack_registry(shell: State<'_, Shell>) -> Result<Registry, String> {
     let runtime = open_runtime(&shell).await?;
     let installed = packs::installed(&runtime);
+    let servers = runtime.config.mcp.keys().cloned().collect();
     let root = shell.root().await;
-    tauri::async_runtime::spawn_blocking(move || packs::registry(&installed, &root))
+    tauri::async_runtime::spawn_blocking(move || packs::registry(&installed, &root, &servers))
         .await
         .map_err(|error| error.to_string())
 }
 
-#[derive(Clone, Copy)]
+#[tauri::command]
+async fn preview_pack(shell: State<'_, Shell>, source: String) -> Result<PackInfo, String> {
+    let runtime = open_runtime(&shell).await?;
+    let servers = runtime.config.mcp.keys().cloned().collect();
+    tauri::async_runtime::spawn_blocking(move || packs::preview(&source, &servers))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[derive(Clone)]
 enum PackAction {
-    Install,
+    Install(Option<String>),
     Update,
     Remove,
 }
@@ -400,7 +464,7 @@ async fn change_pack(
     let root = shell.root().await;
     let work_root = root.clone();
     let change = tauri::async_runtime::spawn_blocking(move || match action {
-        PackAction::Install => packs::install(&work_root, &name, global),
+        PackAction::Install(as_name) => packs::install(&work_root, &name, as_name, global),
         PackAction::Update => packs::update(&work_root, &name, global),
         PackAction::Remove => packs::remove(&work_root, &name, global),
     })
@@ -414,9 +478,10 @@ async fn change_pack(
 async fn install_pack(
     shell: State<'_, Shell>,
     source: String,
+    as_name: Option<String>,
     global: bool,
 ) -> Result<PackChange, String> {
-    change_pack(&shell, PackAction::Install, source, global).await
+    change_pack(&shell, PackAction::Install(as_name), source, global).await
 }
 
 #[tauri::command]
@@ -558,6 +623,7 @@ async fn send_message(
 }
 
 fn main() {
+    log::start();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -576,12 +642,15 @@ fn main() {
             app.manage(Arc::new(Runs::default()));
             app.manage(Drafts::default());
             app.manage(Arc::new(Asks::default()));
-            let shots = shots::from_env().unwrap_or_else(|problem| {
+            let mut shots = shots::from_env().unwrap_or_else(|problem| {
                 eprintln!("shots: {problem}");
                 std::process::exit(2);
             });
             if let Some(script) = &shots.script {
                 shots::watch(app.handle().clone(), shots::deadline(script));
+            } else if cfg!(debug_assertions) {
+                shots = shots::live(app.handle())?;
+                shots::watch_requests(app.handle().clone());
             }
             app.manage(shots);
             Ok(())
@@ -593,18 +662,22 @@ fn main() {
             activity,
             answer,
             stop_run,
-            smoke_run,
             threads,
             thread,
             delete_thread,
             agents,
             agent_infos,
             config_info,
+            reveal_thread,
+            open_link,
             secrets_view,
             set_secret,
             remove_secret,
+            reveal_secret,
+            keep_env_secret,
             installed_packs,
             pack_registry,
+            preview_pack,
             install_pack,
             update_pack,
             remove_pack,
@@ -615,6 +688,8 @@ fn main() {
             remove_mcp_server,
             plan_browse,
             plan_view,
+            tool_shapes,
+            run_plan,
             send_message,
             draft_open,
             draft_send,

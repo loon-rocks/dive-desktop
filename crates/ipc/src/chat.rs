@@ -40,6 +40,10 @@ pub enum EntryView {
         author: String,
         name: String,
         state: ToolCallState,
+        #[serde(default)]
+        summary: String,
+        #[serde(default)]
+        ms: Option<u64>,
     },
     Handoff {
         from: String,
@@ -55,10 +59,21 @@ pub enum EntryView {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentUsage {
+    pub agent: String,
+    pub calls: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThreadView {
     pub summary: ThreadSummary,
     pub entries: Vec<EntryView>,
+    #[serde(default)]
+    pub usage: Vec<AgentUsage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,8 +106,17 @@ mod tests {
                     author: "chat".to_string(),
                     name: "github__tool__git_log".to_string(),
                     state: ToolCallState::Done,
+                    summary: String::new(),
+                    ms: None,
                 },
             ],
+            usage: vec![AgentUsage {
+                agent: "chat".to_string(),
+                calls: 2,
+                input_tokens: 1200,
+                output_tokens: 80,
+                cost_usd: None,
+            }],
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""kind":"tool""#), "{text}");
