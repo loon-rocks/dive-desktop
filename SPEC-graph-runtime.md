@@ -31,13 +31,16 @@ Today graph-cli is a binary with no `lib.rs`. These parts move into `graph-runti
 - Also covers switching the active agent and listing threads.
 - `chat_cmd` and `ask` become thin callers of it.
 
-**Engine commands and `Outcome`**
-- The `Outcome` type moves, along with the commands that return it: plan, config, thread, mcp, tool, agent and pack list/show/check/add/update/remove.
+**Engine commands, as typed functions**
+- The CLI's commands (plan, config, thread, mcp, tool, agent and pack list/show/check/add/update/remove) return an `Outcome` today, whose `body` is untyped JSON.
+- Each becomes a function in `graph-runtime` that returns a typed, `Serialize` struct (`ThreadList`, `PlanSummary`, `PackInstall`, …), or a typed rejection for domain refusals.
+- The CLI keeps `Outcome`. Each CLI command calls the typed function and serializes the struct into `Outcome::body`. Field names and shapes stay exactly as `--json` and the MCP server emit them today.
 - `outcome::report` and every `run(Command)` dispatcher stay in the CLI.
 - The clap enums those commands take (`PlanAttribute`, `StepAttribute`, `StepCommand`) become plain enums in `graph-runtime`. They derive `clap::ValueEnum` only behind an optional `clap` feature that `graph-cli` enables.
 
 **`packs/` (about 2,700 lines)**
-- Moves whole, including its `git` shell-out (`packs/git.rs`). The DACI's gix + tar swap is dropped while the app only runs locally on machines that have `git`.
+- Moves whole.
+- Installs and updates stop shelling out to `git` (`packs/git.rs`). They use gix to fetch and tar to unpack (DACI decision 4), so the app works on a Mac without the Command Line Tools.
 
 **Workbench engine**
 
@@ -81,7 +84,7 @@ A `Workbench` session type exposes the wiring recipe from `run_workbench` (mod.r
 
 ## Tech stack
 
-The Rust workspace in `tylerdavis/graph`. No new dependencies; everything is already in graph-cli's tree. `graph-runtime` must not depend on ratatui, crossterm, tui-textarea, reedline or rmcp's server features. It depends on clap only through the optional feature.
+The Rust workspace in `tylerdavis/graph`. New dependencies: `gix` (fetch and checkout over https and ssh, nothing more) and `tar`. Everything else is already in graph-cli's tree. `graph-runtime` must not depend on ratatui, crossterm, tui-textarea, reedline or rmcp's server features. It depends on clap only through the optional feature.
 
 ## Commands
 
@@ -102,8 +105,8 @@ crates/graph-runtime/
   src/lib.rs
   src/runtime.rs          Runtime, PipelineHooks, Workspace, open_store
   src/chat.rs             chat session over Conversation and the Store
-  src/ops/                engine commands returning Outcome (plan, config, thread, mcp, tool, agent, pack)
-  src/packs/              moved from graph-cli unchanged
+  src/ops/                engine commands returning typed structs (plan, config, thread, mcp, tool, agent, pack)
+  src/packs/              moved from graph-cli, git shell-out replaced by gix + tar
   src/workbench/          agents/, artifact, tools, runner, sink, effects, fs_tools, WorkbenchEvent
   src/telemetry.rs
   src/cancel.rs
@@ -127,15 +130,17 @@ Additional rules for this crate:
 
 ## Testing strategy
 
-- **Existing tests:** graph-cli's tests move with their code. A test that exercised moved code now lives in `graph-runtime`. Workbench screenshot tests stay in graph-cli and must pass unchanged, which is the check that the TUI's behavior is identical.
+- **Existing tests:** graph-cli's tests move with their code. Existing `--json` output tests stay in graph-cli and must pass unchanged, which is the check that the typed structs serialize to today's shapes. A test that exercised moved code now lives in `graph-runtime`. Workbench screenshot tests stay in graph-cli and must pass unchanged, which is the check that the TUI's behavior is identical.
 - **New tests in `graph-runtime`:**
   - A chat session over `MemoryStore` with scripted mock providers. It covers creating the thread on the first message, persisting turns, deleting the thread when a turn fails, and a handoff changing the active agent.
   - Opening a workspace from an explicit root versus global only, using temp dirs for both layers.
   - A cancellation test for each of: a chat turn, a plan run, and a workbench run.
   - A `WorkbenchEvent` sequence test for drafting and saving a tool.
+  - A pack install from a local bare repo through gix, covering lock contents and hashes, which must match what the git implementation wrote.
 - `examples/headless.rs` builds in CI. It doubles as the smoke test for the desktop bridge's needs.
 - **Live verification:**
   - Run `graph chat`, `graph wb`, `graph plan run` and `graph pack add github` against the scratch pattern in `CLAUDE.md`.
+  - Run `graph pack add github` in a container with no `git` on PATH.
 
 ## Boundaries
 
@@ -146,7 +151,7 @@ Additional rules for this crate:
   - Land in small PRs, each leaving the CLI fully working.
 - **Ask first:**
   - Any public API shape the desktop bridge will depend on before the first desktop PR uses it.
-  - New dependencies.
+  - New dependencies beyond gix and tar.
   - Moving `mcp_server/`.
   - Cutting a graph release for the desktop pin.
 - **Never:**
@@ -161,20 +166,20 @@ Additional rules for this crate:
 3. `grep -rnE 'println!|eprintln!' crates/graph-runtime/src` prints nothing.
 4. `mise run lint` and `mise run test` pass, and so do the graph-checks dogfood and drift gates.
 5. `cargo run -p graph-runtime --example headless` runs a chat turn with a handoff and drafts, tries and saves a tool, using mock providers, without touching any cwd-relative path.
-6. Each of a chat turn, a plan run and a workbench run can be cancelled mid-tool and returns within 1 second of the tool call ending.
-7. A tagged graph release contains `graph-runtime`, so the desktop app can pin it.
+6. With `git` absent from PATH, `graph pack add github` installs the pack, and the resulting lock matches the one the git implementation writes.
+7. Each of a chat turn, a plan run and a workbench run can be cancelled mid-tool and returns within 1 second of the tool call ending.
+8. A tagged graph release contains `graph-runtime`, so the desktop app can pin it.
 
 ## Plan sketch
 
 Five PRs, each leaving main releasable. The order follows the spike: slice 1 is days 1–3.
 
 1. Create the crate. Move `Runtime`, `Workspace` and the chat session, and make `chat`/`ask` call them.
-2. `ops/` plus `Outcome`, with the clap enums decoupled.
+2. `ops/` as typed functions, with the CLI's `Outcome` wrapping them and the clap enums decoupled.
 3. The workbench engine plus `WorkbenchEvent`.
-4. Move `packs/`.
+4. Move `packs/`, then swap in gix + tar.
 5. Cancellation.
 
 ## Open questions
 
-1. **Typed results:** should `ops/` return `Outcome`'s JSON `body` for the desktop to decode, or typed structs that `Outcome` wraps? Typed structs give the desktop compile-time checks but split every command into two layers. This spec assumes typed results only where the desktop needs them, added in the PR that first needs one.
-2. **Release cadence:** a minor release per desktop milestone, or a desktop-only tag scheme?
+1. **Release cadence:** a minor release per desktop milestone, or a desktop-only tag scheme?

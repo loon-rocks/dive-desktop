@@ -13,7 +13,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | — |
 | `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — |
 | `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | — |
-| `packs` | desktop | Install and update from the graph-packs registry, official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | — |
+| `packs` | desktop | Install and update from the graph-packs registry (gix + tar), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | — |
 | `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | — |
 | `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | — |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | — |
