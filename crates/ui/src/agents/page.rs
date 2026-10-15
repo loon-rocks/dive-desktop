@@ -16,8 +16,8 @@ pub fn source(agent: &AgentInfo) -> Source {
             name: agent.source.trim_end_matches(" pack").to_string(),
             official: agent.official,
         },
-        Origin::Builtin => Source::User {
-            location: "built-in".to_string(),
+        Origin::Builtin => Source::Label {
+            text: "Built-in".to_string(),
         },
     }
 }

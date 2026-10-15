@@ -1173,3 +1173,87 @@ body {
   align-items: center;
   gap: 10px;
 }
+
+.side-group-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 4px;
+}
+
+.side-nested {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+}
+
+.server-icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.server-head {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.server-head h1,
+.form-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.server-target {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.chip-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.try-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 520px;
+}
+
+.try-form input:not([type="checkbox"]) {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.try-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.try-result.error .yaml {
+  border-color: var(--failed-border);
+  color: var(--failed-fg);
+}

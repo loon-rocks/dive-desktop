@@ -16,7 +16,10 @@ pub fn source(item: &PlanItem) -> Source {
             name: item.source.trim_end_matches(" pack").to_string(),
             official: item.official,
         },
-        _ => Source::User {
+        Origin::Builtin => Source::Label {
+            text: "Built-in".to_string(),
+        },
+        Origin::User => Source::User {
             location: item.source.clone(),
         },
     }

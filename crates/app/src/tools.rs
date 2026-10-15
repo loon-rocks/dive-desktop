@@ -1,0 +1,333 @@
+use anyhow::{bail, Context, Result};
+use graph_core::user_tools::UserToolDoc;
+use graph_core::{NullSink, ToolDef, ToolRegistry};
+use graph_runtime::runtime::{Runtime, Workspace};
+use loon_dive_ipc::{
+    McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, TryResult,
+};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+fn from_doc(
+    doc: &UserToolDoc,
+    name: String,
+    group: ToolGroup,
+    owner: &str,
+    official: bool,
+) -> ToolInfo {
+    ToolInfo {
+        name,
+        short: doc.name.clone(),
+        description: doc.description.clone(),
+        group,
+        owner: owner.to_string(),
+        official,
+        read_only: doc.read_only,
+        input_schema: doc
+            .input_schema
+            .clone()
+            .unwrap_or_else(|| serde_json::json!({"type": "object"})),
+        output_schema: doc.output_schema.clone(),
+        path: doc.path.as_ref().map(|p| p.display().to_string()),
+    }
+}
+
+pub fn from_def(def: &ToolDef, server: &str) -> ToolInfo {
+    let short = def
+        .name
+        .strip_prefix(&format!("{server}__"))
+        .unwrap_or(&def.name)
+        .to_string();
+    ToolInfo {
+        name: def.name.clone(),
+        short,
+        description: def.description.clone(),
+        group: ToolGroup::Mcp,
+        owner: server.to_string(),
+        official: false,
+        read_only: def.read_only,
+        input_schema: def.input_schema.clone(),
+        output_schema: def.output_schema.clone(),
+        path: None,
+    }
+}
+
+pub fn config_target(root: &Path) -> PathBuf {
+    let project = root.join(".graph").join("config.toml");
+    if project.exists() {
+        project
+    } else {
+        graph_config::expand_tilde(&graph_config::global_config_path())
+    }
+}
+
+pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
+    let docs = runtime.tool_docs()?;
+    let mut tools: Vec<ToolInfo> = Vec::new();
+    tools.extend(docs.user.iter().map(|doc| {
+        from_doc(
+            doc,
+            format!("user__{}", doc.name),
+            ToolGroup::User,
+            "User",
+            false,
+        )
+    }));
+    for (source, pack_docs) in &docs.packs {
+        let official = crate::agents::official_pack(runtime, &source.name);
+        tools.extend(pack_docs.iter().map(|doc| {
+            from_doc(
+                doc,
+                format!("{}__tool__{}", source.name, doc.name),
+                ToolGroup::Pack,
+                &source.name,
+                official,
+            )
+        }));
+    }
+    tools.extend(docs.builtins.iter().map(|doc| {
+        from_doc(
+            doc,
+            format!("builtin__{}", doc.name),
+            ToolGroup::Builtin,
+            "Built-in",
+            false,
+        )
+    }));
+    let servers = runtime
+        .config
+        .mcp
+        .iter()
+        .map(|(name, server)| McpServerInfo {
+            name: name.clone(),
+            transport: if server.url.is_some() {
+                "http"
+            } else {
+                "stdio"
+            }
+            .to_string(),
+            target: match (&server.url, &server.command) {
+                (Some(url), _) => url.clone(),
+                (None, Some(command)) => std::iter::once(command.clone())
+                    .chain(server.args.iter().cloned())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                (None, None) => String::new(),
+            },
+            description: server.description.clone(),
+            missing: server.missing_env.iter().map(|m| m.var.clone()).collect(),
+            filtered: server.include_tools.is_some() || !server.exclude_tools.is_empty(),
+        })
+        .collect();
+    Ok(ToolCatalog {
+        tools,
+        servers,
+        config_path: crate::workspace::abbreviate(&config_target(root)),
+    })
+}
+
+pub async fn connect(runtime: &Runtime, server: &str) -> McpConnection {
+    match runtime.registry.connect(server).await {
+        Ok(defs) => McpConnection {
+            server: server.to_string(),
+            error: None,
+            tools: defs.iter().map(|def| from_def(def, server)).collect(),
+        },
+        Err(error) => McpConnection {
+            server: server.to_string(),
+            error: Some(error.to_string()),
+            tools: Vec::new(),
+        },
+    }
+}
+
+pub async fn try_tool(runtime: &Runtime, name: &str, input: Value) -> Result<TryResult> {
+    let store = runtime.store()?;
+    let toolbox = runtime.toolbox(&store, Arc::new(NullSink)).await?;
+    let started = std::time::Instant::now();
+    let outcome = toolbox.invoke(name, input).await;
+    let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(match outcome {
+        Ok(outcome) => TryResult {
+            output: serde_json::to_string_pretty(&outcome.result)?,
+            is_error: outcome.is_error,
+            millis,
+        },
+        Err(error) => TryResult {
+            output: error.to_string(),
+            is_error: true,
+            millis,
+        },
+    })
+}
+
+pub fn valid_server_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        && !name.contains("__")
+}
+
+pub fn add_server(path: &Path, server: &NewMcpServer) -> Result<()> {
+    if !valid_server_name(&server.name) {
+        bail!("server names use lowercase letters, digits, - and _ (no double underscore)");
+    }
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut doc: toml_edit::DocumentMut = text
+        .parse()
+        .with_context(|| format!("parsing {}", path.display()))?;
+    if !doc.contains_key("mcp") {
+        let mut table = toml_edit::Table::new();
+        table.set_implicit(true);
+        doc.insert("mcp", toml_edit::Item::Table(table));
+    }
+    let mcp = doc["mcp"].as_table_mut().context("[mcp] is not a table")?;
+    if mcp.contains_key(&server.name) {
+        bail!("an MCP server named {} already exists", server.name);
+    }
+    let mut entry = toml_edit::Table::new();
+    match (&server.url, &server.command) {
+        (Some(url), _) if !url.trim().is_empty() => {
+            entry.insert("url", toml_edit::value(url.trim()));
+        }
+        (_, Some(command)) if !command.trim().is_empty() => {
+            entry.insert("command", toml_edit::value(command.trim()));
+            let mut args = toml_edit::Array::new();
+            for arg in &server.args {
+                args.push(arg.as_str());
+            }
+            entry.insert("args", toml_edit::value(args));
+        }
+        _ => bail!("give a command for a stdio server or a URL for an HTTP server"),
+    }
+    mcp.insert(&server.name, toml_edit::Item::Table(entry));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let staged = path.with_extension("toml.tmp");
+    std::fs::write(&staged, doc.to_string())?;
+    std::fs::rename(staged, path)?;
+    Ok(())
+}
+
+pub fn remove_server(path: &Path, name: &str) -> Result<()> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let removed = doc
+        .get_mut("mcp")
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .and_then(|mcp| mcp.remove(name));
+    if removed.is_none() {
+        bail!(
+            "{name} is not defined in {}; it may come from another config layer",
+            path.display()
+        );
+    }
+    let staged = path.with_extension("toml.tmp");
+    std::fs::write(&staged, doc.to_string())?;
+    std::fs::rename(staged, path)?;
+    Ok(())
+}
+
+pub fn defining_layer(root: &Path, name: &str) -> Option<PathBuf> {
+    Workspace::new(root)
+        .config_paths()
+        .into_iter()
+        .map(|path| {
+            let full = graph_config::expand_tilde(&path);
+            if full.is_relative() {
+                root.join(full)
+            } else {
+                full
+            }
+        })
+        .rev()
+        .find(|path| {
+            std::fs::read_to_string(path)
+                .ok()
+                .and_then(|text| text.parse::<toml::Table>().ok())
+                .and_then(|table| table.get("mcp").and_then(|mcp| mcp.get(name)).map(|_| ()))
+                .is_some()
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_names_are_conservative() {
+        assert!(valid_server_name("linear"));
+        assert!(valid_server_name("my-server_2"));
+        assert!(!valid_server_name("Linear"));
+        assert!(!valid_server_name("a__b"));
+        assert!(!valid_server_name(""));
+    }
+
+    #[test]
+    fn adding_and_removing_servers_edits_only_the_mcp_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "version = 4\n\n[settings]\ndata_dir = \"/tmp/x\"\n").unwrap();
+        add_server(
+            &path,
+            &NewMcpServer {
+                name: "everything".to_string(),
+                command: Some("npx".to_string()),
+                args: vec![
+                    "-y".to_string(),
+                    "@modelcontextprotocol/server-everything".to_string(),
+                ],
+                url: None,
+            },
+        )
+        .unwrap();
+        add_server(
+            &path,
+            &NewMcpServer {
+                name: "linear".to_string(),
+                command: None,
+                args: Vec::new(),
+                url: Some("https://mcp.linear.app/mcp".to_string()),
+            },
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("version = 4\n"), "{text}");
+        let table: toml::Table = text.parse().unwrap();
+        assert_eq!(table["mcp"]["everything"]["command"].as_str(), Some("npx"));
+        assert_eq!(
+            table["mcp"]["linear"]["url"].as_str(),
+            Some("https://mcp.linear.app/mcp")
+        );
+        assert!(add_server(
+            &path,
+            &NewMcpServer {
+                name: "linear".to_string(),
+                command: Some("x".to_string()),
+                args: Vec::new(),
+                url: None
+            }
+        )
+        .is_err());
+        assert!(add_server(
+            &path,
+            &NewMcpServer {
+                name: "empty".to_string(),
+                command: None,
+                args: Vec::new(),
+                url: None
+            }
+        )
+        .is_err());
+
+        remove_server(&path, "everything").unwrap();
+        let table: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+        assert!(table["mcp"].get("everything").is_none());
+        assert_eq!(table["settings"]["data_dir"].as_str(), Some("/tmp/x"));
+        assert!(remove_server(&path, "everything").is_err());
+    }
+}

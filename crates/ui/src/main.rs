@@ -8,6 +8,7 @@ mod section;
 mod settings;
 mod shell;
 mod theme;
+mod tools;
 
 fn main() {
     console_error_panic_hook::set_once();

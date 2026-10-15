@@ -1,6 +1,7 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, PlanBrowse, PlanView, RunEvent, SendResult,
-    Settings, ThreadSummary, ThreadView, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PlanBrowse,
+    PlanView, RunEvent, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -184,4 +185,45 @@ pub async fn plan_view(identifier: &str) -> Result<PlanView, String> {
 
 pub async fn config_info() -> Result<ConfigInfo, String> {
     invoke("config_info", &NoArgs {}).await
+}
+
+pub async fn tool_catalog() -> Result<ToolCatalog, String> {
+    invoke("tool_catalog", &NoArgs {}).await
+}
+
+#[derive(Serialize)]
+struct ServerArgs<'a> {
+    server: &'a str,
+}
+
+pub async fn mcp_connect(server: &str) -> Result<McpConnection, String> {
+    invoke("mcp_connect", &ServerArgs { server }).await
+}
+
+#[derive(Serialize)]
+struct TryArgs<'a> {
+    name: &'a str,
+    input: serde_json::Value,
+}
+
+pub async fn try_tool(name: &str, input: serde_json::Value) -> Result<TryResult, String> {
+    invoke("try_tool", &TryArgs { name, input }).await
+}
+
+#[derive(Serialize)]
+struct AddServerArgs<'a> {
+    server: &'a NewMcpServer,
+}
+
+pub async fn add_mcp_server(server: &NewMcpServer) -> Result<ToolCatalog, String> {
+    invoke("add_mcp_server", &AddServerArgs { server }).await
+}
+
+#[derive(Serialize)]
+struct NameArgs<'a> {
+    name: &'a str,
+}
+
+pub async fn remove_mcp_server(name: &str) -> Result<ToolCatalog, String> {
+    invoke("remove_mcp_server", &NameArgs { name }).await
 }

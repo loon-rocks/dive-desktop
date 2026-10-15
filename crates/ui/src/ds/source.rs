@@ -3,6 +3,7 @@ pub enum Source {
     User { location: String },
     Pack { name: String, official: bool },
     NotSaved,
+    Label { text: String },
 }
 
 impl Source {
@@ -11,6 +12,7 @@ impl Source {
             Source::User { location } => format!("User · {location}"),
             Source::Pack { name, .. } => format!("{name} pack"),
             Source::NotSaved => "Not saved".to_string(),
+            Source::Label { text } => text.clone(),
         }
     }
 
@@ -50,5 +52,10 @@ mod tests {
         assert!(Source::NotSaved.is_draft() && !Source::NotSaved.read_only());
         assert_eq!(official.label(), "github pack");
         assert_eq!(user.label(), "User · ./.graph/tools/");
+        let builtin = Source::Label {
+            text: "Built-in".to_string(),
+        };
+        assert_eq!(builtin.label(), "Built-in");
+        assert!(!builtin.read_only() && !builtin.official() && !builtin.is_draft());
     }
 }

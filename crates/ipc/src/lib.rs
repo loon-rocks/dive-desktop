@@ -4,6 +4,7 @@ mod config;
 mod plans;
 mod run;
 mod settings;
+mod tools;
 mod workspace;
 
 pub use agents::{AgentInfo, Origin};
@@ -12,4 +13,7 @@ pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use plans::{BrokenPlan, PlanBrowse, PlanItem, PlanView, StepItem};
 pub use run::{ActivityItem, RunEvent, RunState};
 pub use settings::{Settings, ThemeChoice};
+pub use tools::{
+    McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, TryResult,
+};
 pub use workspace::{RecentWorkspace, WorkspaceState, WorkspaceStatus};

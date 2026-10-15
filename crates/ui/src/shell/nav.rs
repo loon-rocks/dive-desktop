@@ -10,6 +10,8 @@ use crate::shell::activity::ActivityIndicator;
 use crate::shell::icons::SectionIcon;
 use crate::shell::panes::Pane;
 use crate::shell::switcher::WorkspaceSwitcher;
+use crate::tools::list::ToolList;
+use crate::tools::ToolsState;
 use leptos::prelude::*;
 use loon_dive_ipc::{ActivityItem, WorkspaceState};
 
@@ -21,6 +23,7 @@ pub fn Nav(
     chats: ChatState,
     agents: AgentsState,
     plans: PlansState,
+    tools: ToolsState,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -36,6 +39,7 @@ pub fn Nav(
                 Section::Chats => view! { <ThreadList state=chats /> }.into_any(),
                 Section::Agents => view! { <AgentList state=agents /> }.into_any(),
                 Section::Plans => view! { <PlanList state=plans /> }.into_any(),
+                Section::Tools => view! { <ToolList state=tools /> }.into_any(),
                 _ => view! { <div class="nav-spacer"></div> }.into_any(),
             }}
             <ActivityIndicator items=activity />

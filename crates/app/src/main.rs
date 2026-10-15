@@ -7,13 +7,15 @@ mod config;
 mod plans;
 mod settings;
 mod shell;
+mod tools;
 mod workspace;
 
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, PlanBrowse, PlanView, RunEvent, SendResult,
-    Settings, ThreadSummary, ThreadView, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PlanBrowse,
+    PlanView, RunEvent, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -284,6 +286,54 @@ async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
     Ok(config::info(&runtime, &shell.root().await))
 }
 
+#[tauri::command]
+async fn tool_catalog(shell: State<'_, Shell>) -> Result<ToolCatalog, String> {
+    let runtime = open_runtime(&shell).await?;
+    tools::catalog(&runtime, &shell.root().await).map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn mcp_connect(shell: State<'_, Shell>, server: String) -> Result<McpConnection, String> {
+    let runtime = open_runtime(&shell).await?;
+    Ok(tools::connect(&runtime, &server).await)
+}
+
+#[tauri::command]
+async fn try_tool(
+    shell: State<'_, Shell>,
+    name: String,
+    input: serde_json::Value,
+) -> Result<TryResult, String> {
+    let runtime = open_runtime(&shell).await?;
+    tools::try_tool(&runtime, &name, input)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn add_mcp_server(
+    shell: State<'_, Shell>,
+    server: NewMcpServer,
+) -> Result<ToolCatalog, String> {
+    let root = shell.root().await;
+    tools::add_server(&tools::config_target(&root), &server)
+        .map_err(|error| format!("{error:#}"))?;
+    shell.open(Some(root.clone())).await;
+    let runtime = open_runtime(&shell).await?;
+    tools::catalog(&runtime, &root).map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn remove_mcp_server(shell: State<'_, Shell>, name: String) -> Result<ToolCatalog, String> {
+    let root = shell.root().await;
+    let path = tools::defining_layer(&root, &name)
+        .ok_or_else(|| format!("{name} isn't defined in this workspace's config files"))?;
+    tools::remove_server(&path, &name).map_err(|error| format!("{error:#}"))?;
+    shell.open(Some(root.clone())).await;
+    let runtime = open_runtime(&shell).await?;
+    tools::catalog(&runtime, &root).map_err(|error| format!("{error:#}"))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -352,6 +402,11 @@ fn main() {
             agents,
             agent_infos,
             config_info,
+            tool_catalog,
+            mcp_connect,
+            try_tool,
+            add_mcp_server,
+            remove_mcp_server,
             plan_browse,
             plan_view,
             send_message,
