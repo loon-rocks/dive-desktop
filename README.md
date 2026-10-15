@@ -28,11 +28,29 @@ mise run dev      # the app with the UI hot-reloading
 mise run build    # Loon Dive.app (unsigned) in the shared target dir
 mise run test     # all tests (never touches the Keychain)
 mise run lint     # fmt, clippy for the core and the wasm UI, and the colour-token check
+mise run shots    # PNGs of every screen in light and dark, in target/shots (macOS)
 ```
 
-`mise run dev` and `mise run build` can't run at the same time, because both use the UI's `dist/`.
+`mise run dev`, `mise run build` and `mise run shots` can't run at the same time, because they all use the UI's `dist/`.
 
 For a stable Keychain identity across rebuilds, run `mise run dev-cert` once. Then build with `GRAPH_DEV_SIGN_IDENTITY="graph dev" mise run build`.
+
+## Screenshots
+
+`mise run shots [script] [out]` builds a debug app, opens it, walks through a shot script and writes one PNG per shot and theme. The default script, `shots/all.toml`, covers every section, settings tab, the palette, hidden panes, the minimum window size and the design-system gallery, and opens `~/.config/graph` first, which makes it the app's most recent workspace.
+
+A script sets `workspace`, `width`, `height`, `themes`, `start_ms` and `settle_ms` at the top, then lists `[[shot]]` entries:
+
+```toml
+[[shot]]
+name = "tools-server"
+section = "tools"     # chats, agents, plans, tools, packs, settings, design-system
+server = "linear"     # or select = "<tool>"; agents/plans/packs/chats take select too
+right_pane = false
+pages = 3             # scrolls the main pane and takes a shot per screen
+```
+
+Debug builds only read `LOON_DIVE_SHOTS`; release builds ignore it. Shots come from WebKit's own snapshot of the page, so they need no screen-recording permission and leave out the native title bar.
 
 ## Layout
 

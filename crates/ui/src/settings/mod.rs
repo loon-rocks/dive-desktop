@@ -46,8 +46,11 @@ pub fn missing_count(info: &ConfigInfo) -> usize {
 }
 
 #[component]
-pub fn SettingsPage(settings: RwSignal<Settings>, save: Callback<Settings>) -> impl IntoView {
-    let tab = RwSignal::new(Tab::General);
+pub fn SettingsPage(
+    settings: RwSignal<Settings>,
+    tab: RwSignal<Tab>,
+    save: Callback<Settings>,
+) -> impl IntoView {
     let info = RwSignal::new(ConfigInfo::default());
     let secrets = RwSignal::new(SecretsView::default());
     spawn_local(async move {

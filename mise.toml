@@ -31,3 +31,7 @@ run = [
     "cargo clippy -p loon-dive-ui --target wasm32-unknown-unknown -- -D warnings",
     "{{config_root}}/scripts/check-colours.sh",
 ]
+
+[tasks.shots]
+description = "Screenshot Loon Dive's screens in light and dark from a shot script (default shots/all.toml) into target/shots"
+run = "{{config_root}}/scripts/shots.sh"

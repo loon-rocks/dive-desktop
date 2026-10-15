@@ -7,6 +7,7 @@ mod plans;
 mod run;
 mod secrets;
 mod settings;
+mod shots;
 mod tools;
 mod workspace;
 
@@ -19,6 +20,7 @@ pub use plans::{BrokenPlan, PlanBrowse, PlanItem, PlanView, StepItem};
 pub use run::{ActivityItem, RunEvent, RunState};
 pub use secrets::{SecretItem, SecretState, SecretsView};
 pub use settings::{Settings, ThemeChoice};
+pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};
 pub use tools::{
     McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, TryResult,
 };

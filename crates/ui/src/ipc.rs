@@ -1,8 +1,8 @@
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
     McpConnection, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, Registry, RunEvent,
-    SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
-    WorkspaceState,
+    SecretsView, SendResult, Settings, ShotScript, ShotTheme, ThreadSummary, ThreadView,
+    ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -335,4 +335,45 @@ pub async fn draft_answer(
 
 pub async fn draft_close() -> Result<(), String> {
     invoke("draft_close", &NoArgs {}).await
+}
+
+pub async fn shot_script() -> Result<Option<ShotScript>, String> {
+    invoke("shot_script", &NoArgs {}).await
+}
+
+#[derive(Serialize)]
+struct ShotPrepareArgs {
+    width: u32,
+    height: u32,
+    theme: ShotTheme,
+}
+
+pub async fn shot_prepare(width: u32, height: u32, theme: ShotTheme) -> Result<(), String> {
+    invoke(
+        "shot_prepare",
+        &ShotPrepareArgs {
+            width,
+            height,
+            theme,
+        },
+    )
+    .await
+}
+
+#[derive(Serialize)]
+struct ShotCaptureArgs<'a> {
+    file: &'a str,
+}
+
+pub async fn shot_capture(file: &str) -> Result<String, String> {
+    invoke("shot_capture", &ShotCaptureArgs { file }).await
+}
+
+#[derive(Serialize)]
+struct ShotDoneArgs {
+    failures: Vec<String>,
+}
+
+pub async fn shot_done(failures: Vec<String>) {
+    let _: Result<(), String> = invoke("shot_done", &ShotDoneArgs { failures }).await;
 }

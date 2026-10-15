@@ -1,0 +1,95 @@
+workspace = "~/.config/graph"
+width = 1280
+height = 820
+
+[[shot]]
+name = "chats-new"
+section = "chats"
+
+[[shot]]
+name = "chats-thread"
+section = "chats"
+select = "12958dead7b3"
+
+[[shot]]
+name = "agents"
+section = "agents"
+select = "chat"
+
+[[shot]]
+name = "agents-drafter"
+section = "agents"
+select = "tool_drafter"
+
+[[shot]]
+name = "plans"
+section = "plans"
+select = "compose_plan"
+
+[[shot]]
+name = "tools"
+section = "tools"
+select = "builtin__infer"
+
+[[shot]]
+name = "tools-server"
+section = "tools"
+server = "linear"
+
+[[shot]]
+name = "tools-add-server"
+section = "tools"
+
+[[shot]]
+name = "packs"
+section = "packs"
+select = "github"
+
+[[shot]]
+name = "settings-general"
+section = "settings"
+tab = "general"
+
+[[shot]]
+name = "settings-models"
+section = "settings"
+tab = "models"
+
+[[shot]]
+name = "settings-secrets"
+section = "settings"
+tab = "secrets"
+
+[[shot]]
+name = "settings-providers"
+section = "settings"
+tab = "providers"
+
+[[shot]]
+name = "settings-config"
+section = "settings"
+tab = "config"
+
+[[shot]]
+name = "palette"
+section = "chats"
+palette = true
+
+[[shot]]
+name = "panes-hidden"
+section = "agents"
+select = "chat"
+left_pane = false
+right_pane = false
+
+[[shot]]
+name = "narrow"
+section = "tools"
+select = "builtin__infer"
+width = 900
+height = 600
+
+[[shot]]
+name = "design-system"
+section = "design-system"
+pages = 8

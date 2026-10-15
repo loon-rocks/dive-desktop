@@ -10,6 +10,7 @@ mod plans;
 mod secrets;
 mod settings;
 mod shell;
+mod shots;
 mod tools;
 mod workspace;
 
@@ -573,6 +574,14 @@ fn main() {
             app.manage(Arc::new(Runs::default()));
             app.manage(Drafts::default());
             app.manage(Arc::new(Asks::default()));
+            let shots = shots::from_env().unwrap_or_else(|problem| {
+                eprintln!("shots: {problem}");
+                std::process::exit(2);
+            });
+            if let Some(script) = &shots.script {
+                shots::watch(app.handle().clone(), shots::deadline(script));
+            }
+            app.manage(shots);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -612,7 +621,11 @@ fn main() {
             draft_answer,
             draft_close,
             open_workspace,
-            pick_workspace
+            pick_workspace,
+            shots::shot_script,
+            shots::shot_prepare,
+            shots::shot_capture,
+            shots::shot_done
         ])
         .build(tauri::generate_context!())
         .expect("Loon Dive failed to start")

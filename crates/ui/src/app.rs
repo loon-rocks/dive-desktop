@@ -12,12 +12,13 @@ use crate::packs::PacksState;
 use crate::plans::page::{PlanDetail, PlanPage};
 use crate::plans::PlansState;
 use crate::section::Section;
-use crate::settings::SettingsPage;
+use crate::settings::{SettingsPage, Tab};
 use crate::shell::activity::ActivityPanel;
 use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
 use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
+use crate::shots;
 use crate::theme;
 use crate::tools::page::{ToolDetail, ToolPage};
 use crate::tools::ToolsState;
@@ -42,6 +43,7 @@ pub fn App() -> impl IntoView {
     let tools = ToolsState::new();
     let packs = PacksState::new();
     let drafts = DraftState::new();
+    let settings_tab = RwSignal::new(Tab::General);
     let start_draft = Callback::new(move |start: loon_dive_ipc::DraftStart| {
         drafts.start(start);
         current.set(Section::Chats);
@@ -153,6 +155,18 @@ pub fn App() -> impl IntoView {
         .await;
     });
     watch_os_theme(os_dark);
+    shots::run(shots::Targets {
+        current,
+        workspace,
+        settings,
+        settings_tab,
+        palette,
+        chats,
+        agents,
+        plans,
+        tools,
+        packs,
+    });
 
     Effect::new(move |_| {
         let resolved = theme::resolve(settings.get().theme, os_dark.get());
@@ -242,7 +256,7 @@ pub fn App() -> impl IntoView {
                     }
                     .into_any(),
                     (None, Section::Settings) => view! {
-                        <SettingsPage settings save=Callback::new(save) />
+                        <SettingsPage settings tab=settings_tab save=Callback::new(save) />
                     }
                     .into_any(),
                 }}
