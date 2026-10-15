@@ -797,3 +797,51 @@
   line-height: 18px;
   overflow-wrap: anywhere;
 }
+
+.server-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ready-fg);
+}
+
+.server-live.failed {
+  color: var(--failed-fg);
+}
+
+.tool-table .clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.server-tools {
+  table-layout: fixed;
+}
+
+.server-tools th:nth-child(1) {
+  width: 36%;
+}
+
+.server-tools th:nth-child(3) {
+  width: 72px;
+}
+
+.server-tools th:nth-child(4) {
+  width: 120px;
+}
+
+.server-tools th:nth-child(5) {
+  width: 64px;
+}
+
+.server-tools .server-tool {
+  max-width: 100%;
+}
+
+.server-tools .server-tool span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -62,6 +62,14 @@ pub fn plans_using(tool: &str, plans: &[loon_dive_ipc::PlanItem]) -> Vec<String>
         .collect()
 }
 
+pub fn duration(millis: u64) -> String {
+    if millis >= 1000 {
+        format!("{:.1} s", millis as f64 / 1000.0)
+    } else {
+        format!("{millis} ms")
+    }
+}
+
 fn file_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_string()
 }
@@ -76,6 +84,7 @@ pub fn ToolPage(
     open_pack: Callback<String>,
     open_secret: Callback<String>,
 ) -> impl IntoView {
+    secrets.reload();
     view! {
         <section class="tool-page" aria-label="Tools">
             {move || state.error.get().map(|problem| view! { <p class="run-error tool-error">{problem}</p> })}
@@ -207,7 +216,7 @@ fn ToolOverview(
                                         <tr>
                                             <td><code>{field.name.clone()}</code></td>
                                             <td>{field.typ.clone()}</td>
-                                            <td>{if field.required { "required".to_string() } else { field.default.clone().map(|d| format!("default {d}")).unwrap_or_default() }}</td>
+                                            <td class="nowrap">{if field.required { "required".to_string() } else { field.default.clone().map(|d| format!("default {d}")).unwrap_or_default() }}</td>
                                             {described.then(|| view! { <td>{field.description.clone()}</td> })}
                                         </tr>
                                     }).collect_view()}
@@ -488,8 +497,8 @@ fn ServerView(
                     <span class="server-state">
                         {move || match connection.get() {
                             _ if busy.get() => view! { <StatusLabel status=Status::Running text="Connecting" /> }.into_any(),
-                            Some(c) if c.error.is_none() => view! { <StatusLabel status=Status::Ready text=format!("Connected \u{b7} {}", count(c.tools.len(), "tool", "tools")) /> }.into_any(),
-                            Some(_) => view! { <StatusLabel status=Status::Failed text="Failed" /> }.into_any(),
+                            Some(c) if c.error.is_none() => view! { <span class="server-live"><span class="server-dot connected" aria-hidden="true"></span>{format!("Connected \u{b7} {}", count(c.tools.len(), "tool", "tools"))}</span> }.into_any(),
+                            Some(_) => view! { <span class="server-live failed"><span class="server-dot failed" aria-hidden="true"></span>"Failed"</span> }.into_any(),
                             None => view! { <span class="server-idle"><span class="server-dot" aria-hidden="true"></span>"Not connected yet"</span> }.into_any(),
                         }}
                     </span>
@@ -504,7 +513,7 @@ fn ServerView(
                                 Some(c) if c.error.is_none() => view! {
                                     <div class="server-card connected">
                                         <span class="server-card-head"><span class="server-dot connected" aria-hidden="true"></span><b>"Connected"</b></span>
-                                        <span>{format!("Initialized in {:.1} s \u{b7} {}.", c.millis as f64 / 1000.0, count(c.tools.len(), "tool", "tools"))}</span>
+                                        <span>{if c.millis > 0 { format!("Initialized in {} \u{b7} {}.", duration(c.millis), count(c.tools.len(), "tool", "tools")) } else { format!("{} listed.", count(c.tools.len(), "tool", "tools")) }}</span>
                                     </div>
                                 }
                                 .into_any(),
@@ -558,7 +567,7 @@ fn ServerView(
                                                 <th scope="col">"Tool"</th>
                                                 <th scope="col">"Description"</th>
                                                 <th scope="col"><span class="visually-hidden">"Access"</span></th>
-                                                <th scope="col">"Used by"</th>
+                                                <th scope="col" class="nowrap">"Used by"</th>
                                                 <th scope="col"><span class="visually-hidden">"Try"</span></th>
                                             </tr></thead>
                                             <tbody>
@@ -569,13 +578,13 @@ fn ServerView(
                                                     let open = Selection::Tool(tool.name.clone());
                                                     view! {
                                                         <tr>
-                                                            <td>
+                                                            <td class="nowrap">
                                                                 <button type="button" class="server-tool kind-tool" title=tool.name.clone() on:click=move |_| state.select(open.clone())>
                                                                     <TypeIcon kind=Kind::Tool size=12 />
                                                                     <span>{tool.name.clone()}</span>
                                                                 </button>
                                                             </td>
-                                                            <td>{tool.description.clone()}</td>
+                                                            <td><span class="clamp" title=tool.description.clone()>{tool.description.clone()}</span></td>
                                                             <td class="nowrap">{match tool.read_only { Some(true) => "read-only", Some(false) => "writes", None => "" }}</td>
                                                             <td>
                                                                 {if users.is_empty() && using.is_empty() {
@@ -612,7 +621,7 @@ fn ServerView(
     }
 }
 
-fn secret_badge(secrets: SecretsState, name: &str) -> (&'static str, String) {
+fn secret_badge(secrets: SecretsState, name: &str) -> Option<(&'static str, String)> {
     secrets
         .view
         .get()
@@ -621,7 +630,6 @@ fn secret_badge(secrets: SecretsState, name: &str) -> (&'static str, String) {
         .find(|secret| secret.name == name)
         .and_then(|secret| badges(secret).into_iter().next())
         .map(|badge| (badge.tone, badge.text))
-        .unwrap_or(("missing", "Missing".to_string()))
 }
 
 #[component]
@@ -636,10 +644,7 @@ fn SecretNote(
     view! {
         <span class="secret-ref">
             {long.then(|| view! { <code>{shown.clone()}</code> })}
-            {move || {
-                let (tone, text) = secret_badge(secrets, &name);
-                view! { <span class=format!("secret-badge {tone}")>{text}</span> }
-            }}
+            {move || secret_badge(secrets, &name).map(|(tone, text)| view! { <span class=format!("secret-badge {tone}")>{text}</span> })}
             {long.then(|| view! { <span class="muted">"resolved without writing the value to config"</span> })}
             <button type="button" class="link-button" on:click=move |_| open_secret.run(target.clone())>
                 {if long { "Manage in Settings \u{203a} Secrets" } else { "Secrets" }}
@@ -980,7 +985,7 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
             {move || result.get().map(|outcome| view! {
                 <div class="try-status">
                     <span class=if outcome.is_error { "try-badge error" } else { "try-badge ok" }>{if outcome.is_error { "error" } else { "ok" }}</span>
-                    <span class="muted">{if outcome.millis >= 1000 { format!("{:.1} s", outcome.millis as f64 / 1000.0) } else { format!("{} ms", outcome.millis) }}</span>
+                    <span class="muted">{duration(outcome.millis)}</span>
                 </div>
                 <pre class="tool-json">{outcome.output.clone()}</pre>
             })}
@@ -995,6 +1000,12 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durations_switch_to_seconds_at_one_second() {
+        assert_eq!(duration(38), "38 ms");
+        assert_eq!(duration(1400), "1.4 s");
+    }
 
     #[test]
     fn limits_name_access_and_timeout() {
