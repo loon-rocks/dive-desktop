@@ -131,8 +131,14 @@ graph's `CLAUDE.md` conventions apply. Secret-specific rules:
 6. `graph secret set NAME` with no TTY reads stdin, and `graph secret rm` on an unknown name exits 1 with a rejection, not a panic.
 7. Docs pages exist for the new command, and the drift gate passes.
 
+## Decisions
+
+- Revealing a value in the desktop needs no OS authentication in v1. Adding a LocalAuthentication prompt later touches only the desktop's reveal action.
+- "Save environment value to Keychain" is not in v1.
+
 ## Open questions
 
-1. **Reveal:** should revealing a value in the desktop need OS authentication? The canvas says "macOS may ask for your login password first". keyring reads usually don't prompt for items the app created, so a forced prompt would need LocalAuthentication.
-2. **Item ownership:** the `graph` binary and the unsigned Loon Dive app are different Keychain clients, so macOS asks once ("Always allow") when one reads an item the other wrote, and asks again after each rebuild of an unsigned binary. Without a Developer ID there is no shared access group; is the prompt acceptable for local use?
-3. **Store write in the desktop:** should "Save environment value to Keychain" (Settings › Secrets) exist in v1? It copies a value from the app's own environment, which on macOS is the launchd environment rather than the shell's.
+1. **Keychain prompts across clients and rebuilds:** macOS keys an item's "Always allow" to the reading binary's code signature. Cargo builds are ad-hoc signed, so the signature changes on every build, and each rebuild of `graph` or Loon Dive prompts again. The `graph` CLI already has this today, independently of the desktop. Options:
+   - Accept the prompts.
+   - A self-signed code-signing certificate in your login keychain, created once, that `mise run build` and `mise run install` sign both binaries with. The signature stays stable across rebuilds, so each client asks once and never again. No Apple account is needed.
+   - Write items with an access list that lets any app read them without a prompt. This is no safer than an exported environment variable.
