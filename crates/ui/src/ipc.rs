@@ -1,5 +1,6 @@
-use loon_dive_ipc::AppInfo;
+use loon_dive_ipc::WorkspaceState;
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -8,13 +9,30 @@ extern "C" {
     async fn tauri_invoke(command: &str, args: JsValue) -> Result<JsValue, JsValue>;
 }
 
-async fn invoke<T: DeserializeOwned>(command: &str) -> Result<T, String> {
-    let value = tauri_invoke(command, JsValue::NULL)
+async fn invoke<A: Serialize, T: DeserializeOwned>(command: &str, args: &A) -> Result<T, String> {
+    let args = serde_wasm_bindgen::to_value(args).map_err(|error| error.to_string())?;
+    let value = tauri_invoke(command, args)
         .await
         .map_err(|error| error.as_string().unwrap_or_else(|| format!("{error:?}")))?;
     serde_wasm_bindgen::from_value(value).map_err(|error| error.to_string())
 }
 
-pub async fn app_info() -> Result<AppInfo, String> {
-    invoke("app_info").await
+#[derive(Serialize)]
+struct NoArgs {}
+
+#[derive(Serialize)]
+struct OpenArgs {
+    root: Option<String>,
+}
+
+pub async fn workspace_state() -> Result<WorkspaceState, String> {
+    invoke("workspace_state", &NoArgs {}).await
+}
+
+pub async fn open_workspace(root: Option<String>) -> Result<WorkspaceState, String> {
+    invoke("open_workspace", &OpenArgs { root }).await
+}
+
+pub async fn pick_workspace() -> Result<Option<WorkspaceState>, String> {
+    invoke("pick_workspace", &NoArgs {}).await
 }

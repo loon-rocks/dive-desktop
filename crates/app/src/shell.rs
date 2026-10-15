@@ -1,0 +1,78 @@
+use crate::workspace::{self, Loaded, Remembered};
+use graph_runtime::runtime::{Runtime, RuntimeOptions};
+use loon_dive_ipc::{WorkspaceState, WorkspaceStatus};
+use std::path::PathBuf;
+use tokio::sync::Mutex;
+
+pub struct Shell {
+    data_dir: PathBuf,
+    default_root: PathBuf,
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    root: PathBuf,
+    runtime: Option<Runtime>,
+    status: WorkspaceStatus,
+    remembered: Remembered,
+}
+
+impl Shell {
+    pub fn new(data_dir: PathBuf, default_root: PathBuf) -> Self {
+        let remembered = Remembered::load(&data_dir);
+        let root = remembered.initial_root(&default_root);
+        Self {
+            data_dir,
+            default_root,
+            inner: Mutex::new(Inner {
+                root,
+                runtime: None,
+                status: WorkspaceStatus::Ready,
+                remembered,
+            }),
+        }
+    }
+
+    pub async fn start(&self) -> WorkspaceState {
+        let root = self.inner.lock().await.root.clone();
+        self.open(Some(root)).await
+    }
+
+    pub async fn open(&self, root: Option<PathBuf>) -> WorkspaceState {
+        let root = root.unwrap_or_else(|| self.default_root.clone());
+        let mut inner = self.inner.lock().await;
+        if let Some(previous) = inner.runtime.take() {
+            previous.shutdown().await;
+        }
+        if root == self.default_root {
+            let _ = std::fs::create_dir_all(&root);
+        }
+        if root.is_dir() {
+            let _ = std::env::set_current_dir(&root);
+            inner.remembered.opened(&root, &self.default_root);
+            let _ = inner.remembered.save(&self.data_dir);
+        }
+        let (runtime, status) = match workspace::load(&root, RuntimeOptions::default()) {
+            Loaded::Ready(runtime) => (Some(*runtime), WorkspaceStatus::Ready),
+            Loaded::Failed(problems) => (None, WorkspaceStatus::Failed { problems }),
+        };
+        inner.root = root;
+        inner.runtime = runtime;
+        inner.status = status;
+        self.describe(&inner)
+    }
+
+    pub async fn state(&self) -> WorkspaceState {
+        let inner = self.inner.lock().await;
+        self.describe(&inner)
+    }
+
+    fn describe(&self, inner: &Inner) -> WorkspaceState {
+        workspace::state(
+            &inner.root,
+            &self.default_root,
+            inner.status.clone(),
+            &inner.remembered,
+        )
+    }
+}

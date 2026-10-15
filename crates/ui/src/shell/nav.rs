@@ -1,25 +1,17 @@
-use crate::ipc;
 use crate::section::Section;
 use crate::shell::icons::SectionIcon;
+use crate::shell::switcher::WorkspaceSwitcher;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
+use loon_dive_ipc::WorkspaceState;
 
 #[component]
-pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
-    let version = RwSignal::new(String::new());
-    spawn_local(async move {
-        if let Ok(info) = ipc::app_info().await {
-            version.set(format!("{} {}", info.name, info.version));
-        }
-    });
+pub fn Nav(
+    current: RwSignal<Section>,
+    workspace: RwSignal<Option<WorkspaceState>>,
+) -> impl IntoView {
     view! {
         <nav class="nav" aria-label="Main">
-            <button type="button" class="workspace-button">
-                <span class="labels">
-                    <b>"Workspace"</b>
-                    <span class="path">{move || version.get()}</span>
-                </span>
-            </button>
+            <WorkspaceSwitcher workspace />
             <div class="nav-items">
                 {Section::PRIMARY
                     .into_iter()

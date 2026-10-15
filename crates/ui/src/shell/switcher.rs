@@ -1,0 +1,147 @@
+use crate::ipc;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use loon_dive_ipc::WorkspaceState;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    OpenFolder,
+    Global,
+    Recent {
+        root: String,
+        name: String,
+        display: String,
+    },
+}
+
+pub fn entries(state: &WorkspaceState) -> Vec<Entry> {
+    let mut entries = vec![Entry::OpenFolder];
+    if !state.is_default {
+        entries.push(Entry::Global);
+    }
+    entries.extend(state.recent.iter().map(|recent| Entry::Recent {
+        root: recent.root.clone(),
+        name: recent.name.clone(),
+        display: recent.display.clone(),
+    }));
+    entries
+}
+
+#[component]
+pub fn WorkspaceSwitcher(workspace: RwSignal<Option<WorkspaceState>>) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let choose = move |entry: Entry| {
+        open.set(false);
+        spawn_local(async move {
+            let next = match entry {
+                Entry::OpenFolder => ipc::pick_workspace().await.ok().flatten(),
+                Entry::Global => ipc::open_workspace(None).await.ok(),
+                Entry::Recent { root, .. } => ipc::open_workspace(Some(root)).await.ok(),
+            };
+            if let Some(state) = next {
+                workspace.set(Some(state));
+            }
+        });
+    };
+    view! {
+        <div class="switcher">
+            <button
+                type="button"
+                class="workspace-button"
+                aria-haspopup="menu"
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| open.update(|open| *open = !*open)
+            >
+                <span class="labels">
+                    <b class="name">
+                        {move || workspace.get().map(|state| state.current.name).unwrap_or_default()}
+                    </b>
+                    <span class="path">
+                        {move || workspace.get().map(|state| state.current.display).unwrap_or_default()}
+                    </span>
+                </span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                </svg>
+            </button>
+            <Show when=move || open.get()>
+                <div class="menu-scrim" on:click=move |_| open.set(false)></div>
+                <div class="menu" role="menu">
+                    {move || {
+                        workspace
+                            .get()
+                            .map(|state| entries(&state))
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|entry| menu_item(entry, choose))
+                            .collect_view()
+                    }}
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+fn menu_item(entry: Entry, choose: impl Fn(Entry) + Copy + 'static) -> impl IntoView {
+    let (title, detail, separated) = match &entry {
+        Entry::OpenFolder => ("Open folder…".to_string(), None, false),
+        Entry::Global => (
+            "Global".to_string(),
+            Some("~/.config/graph".to_string()),
+            false,
+        ),
+        Entry::Recent { name, display, .. } => (name.clone(), Some(display.clone()), true),
+    };
+    let hover = detail.clone().unwrap_or_default();
+    view! {
+        <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            class:separated=separated
+            title=hover
+            on:click=move |_| choose(entry.clone())
+        >
+            <span class="menu-title">{title}</span>
+            {detail.map(|detail| view! { <span class="menu-detail">{detail}</span> })}
+        </button>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loon_dive_ipc::{RecentWorkspace, WorkspaceStatus};
+
+    fn recent(name: &str) -> RecentWorkspace {
+        RecentWorkspace {
+            root: format!("/p/{name}"),
+            name: name.to_string(),
+            display: format!("/p/{name}"),
+        }
+    }
+
+    fn state(is_default: bool) -> WorkspaceState {
+        WorkspaceState {
+            current: recent("site"),
+            is_default,
+            status: WorkspaceStatus::Ready,
+            recent: vec![recent("a"), recent("b")],
+        }
+    }
+
+    #[test]
+    fn a_project_offers_the_global_workspace_then_its_recents() {
+        let entries = entries(&state(false));
+        assert_eq!(entries[0], Entry::OpenFolder);
+        assert_eq!(entries[1], Entry::Global);
+        assert_eq!(entries.len(), 4);
+    }
+
+    #[test]
+    fn the_global_workspace_does_not_offer_itself() {
+        let entries = entries(&state(true));
+        assert!(!entries.contains(&Entry::Global));
+        assert_eq!(entries.len(), 3);
+    }
+}

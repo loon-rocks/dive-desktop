@@ -2,7 +2,7 @@
 
 One PR per task, to main. "Verify" always includes `mise run lint` and `mise run test`.
 
-- [ ] **1. Scaffold**
+- [x] **1. Scaffold**
   - Acceptance:
     - A workspace with `crates/app` (Tauri 2.12.3), `crates/ui` (Leptos 0.8.22, CSR, Trunk) and `crates/ipc`.
     - `mise.toml` declares the toolchain and the dev, build, test and lint tasks.
