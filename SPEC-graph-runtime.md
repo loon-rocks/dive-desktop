@@ -17,8 +17,8 @@ Today graph-cli is a binary with no `lib.rs`. These parts move into `graph-runti
 - `load_config` stops calling `eprintln!` and returns its migrate notes instead.
 
 **Config loading**
-- `Runtime::open(Workspace)` takes an explicit project root, or global only, and builds the layer list for `graph_config::load_from`.
-- It never reads the process cwd.
+- `Runtime::open(Workspace)` takes the workspace root and builds the layer list for `graph_config::load_from`.
+- It never changes the process cwd. The embedding app sets the cwd to the workspace root before opening it, since tool and plan path defaults and tool subprocesses resolve against it.
 - `GRAPH_STORAGE` and other env overrides stay CLI behavior: `graph-cli` passes them in as options.
 
 **A chat session type**
@@ -40,7 +40,7 @@ Today graph-cli is a binary with no `lib.rs`. These parts move into `graph-runti
 
 **`packs/` (about 2,700 lines)**
 - Moves whole.
-- Installs and updates stop shelling out to `git` (`packs/git.rs`). They use gix to fetch and tar to unpack (DACI decision 4), so the app works on a Mac without the Command Line Tools.
+- Every git operation in graph's Rust code moves from shelling out to `git` (`packs/git.rs`) to gix: installs and updates (`ls_remote`, `clone_at`) and the author commands (`toplevel`, `uncommitted`, `local_tags`, `export`, `annotated_tag`). Test fixtures that build repos switch to a gix helper too. Neither graph nor Loon Dive needs `git` installed afterwards. Packs' own tools, such as the github pack's, still call `git` themselves.
 
 **Workbench engine**
 
@@ -84,7 +84,7 @@ A `Workbench` session type exposes the wiring recipe from `run_workbench` (mod.r
 
 ## Tech stack
 
-The Rust workspace in `tylerdavis/graph`. New dependencies: `gix` (fetch and checkout over https and ssh, nothing more) and `tar`. Everything else is already in graph-cli's tree. `graph-runtime` must not depend on ratatui, crossterm, tui-textarea, reedline or rmcp's server features. It depends on clap only through the optional feature.
+The Rust workspace in `tylerdavis/graph`. New dependency: `gix`, with only the features these operations need. Everything else is already in graph-cli's tree. `graph-runtime` must not depend on ratatui, crossterm, tui-textarea, reedline or rmcp's server features. It depends on clap only through the optional feature.
 
 ## Commands
 
@@ -106,7 +106,7 @@ crates/graph-runtime/
   src/runtime.rs          Runtime, PipelineHooks, Workspace, open_store
   src/chat.rs             chat session over Conversation and the Store
   src/ops/                engine commands returning typed structs (plan, config, thread, mcp, tool, agent, pack)
-  src/packs/              moved from graph-cli, git shell-out replaced by gix + tar
+  src/packs/              moved from graph-cli, every git call through gix
   src/workbench/          agents/, artifact, tools, runner, sink, effects, fs_tools, WorkbenchEvent
   src/telemetry.rs
   src/cancel.rs
@@ -133,7 +133,7 @@ Additional rules for this crate:
 - **Existing tests:** graph-cli's tests move with their code. Existing `--json` output tests stay in graph-cli and must pass unchanged, which is the check that the typed structs serialize to today's shapes. A test that exercised moved code now lives in `graph-runtime`. Workbench screenshot tests stay in graph-cli and must pass unchanged, which is the check that the TUI's behavior is identical.
 - **New tests in `graph-runtime`:**
   - A chat session over `MemoryStore` with scripted mock providers. It covers creating the thread on the first message, persisting turns, deleting the thread when a turn fails, and a handoff changing the active agent.
-  - Opening a workspace from an explicit root versus global only, using temp dirs for both layers.
+  - Opening a workspace with and without a `./.graph`, using temp dirs for both layers.
   - A cancellation test for each of: a chat turn, a plan run, and a workbench run.
   - A `WorkbenchEvent` sequence test for drafting and saving a tool.
   - A pack install from a local bare repo through gix, covering lock contents and hashes, which must match what the git implementation wrote.
@@ -151,7 +151,7 @@ Additional rules for this crate:
   - Land in small PRs, each leaving the CLI fully working.
 - **Ask first:**
   - Any public API shape the desktop bridge will depend on before the first desktop PR uses it.
-  - New dependencies beyond gix and tar.
+  - New dependencies beyond gix.
   - Moving `mcp_server/`.
   - Merging `dev/desktop` into main.
 - **Never:**
@@ -165,7 +165,7 @@ Additional rules for this crate:
 2. The `cargo tree` check above prints nothing.
 3. `grep -rnE 'println!|eprintln!' crates/graph-runtime/src` prints nothing.
 4. `mise run lint` and `mise run test` pass, and so do the graph-checks dogfood and drift gates.
-5. `cargo run -p graph-runtime --example headless` runs a chat turn with a handoff and drafts, tries and saves a tool, using mock providers, without touching any cwd-relative path.
+5. `cargo run -p graph-runtime --example headless` runs a chat turn with a handoff and drafts, tries and saves a tool, using mock providers, inside a temp workspace.
 6. With `git` absent from PATH, `graph pack add github` installs the pack, and the resulting lock matches the one the git implementation writes.
 7. Each of a chat turn, a plan run and a workbench run can be cancelled mid-tool and returns within 1 second of the tool call ending.
 8. graph's `dev/desktop` branch contains `graph-runtime`, and Loon Dive builds against it.
@@ -177,9 +177,9 @@ Five PRs against graph's `dev/desktop` branch, each leaving the CLI fully workin
 1. Create the crate. Move `Runtime`, `Workspace` and the chat session, and make `chat`/`ask` call them.
 2. `ops/` as typed functions, with the CLI's `Outcome` wrapping them and the clap enums decoupled.
 3. The workbench engine plus `WorkbenchEvent`.
-4. Move `packs/`, then swap in gix + tar.
+4. Move `packs/`, then swap every git call for gix.
 5. Cancellation.
 
 ## Open questions
 
-None. Decided: typed structs, so a result is serialized once (to IPC by the desktop, to `Outcome` by the CLI); gix + tar for pack installs; the desktop pins `dev/desktop`.
+None. Decided: typed structs, so a result is serialized once (to IPC by the desktop, to `Outcome` by the CLI); gix for every git operation; the desktop pins `dev/desktop`.

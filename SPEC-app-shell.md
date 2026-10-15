@@ -11,7 +11,9 @@ A workspace is a project's `./.graph` layered over the global `~/.config/graph`,
 The shell covers:
 
 - The window and left nav: Chats, Agents, Plans, Tools and Packs, with Settings at the bottom. Each section shows a placeholder until its module lands.
-- The workspace switcher: open a project folder, global only, recent projects.
+- The workspace switcher: open a project folder, the default workspace, recent projects.
+- The default workspace: the global config folder, `~/.config/graph`. The app opens it on first launch and when no recent project exists. Config resolves exactly as `graph` run in that folder would, and tools run there instead of in `/`. Which folder is the default may change later; nothing else depends on it.
+- Opening a workspace sets the process working directory to its root, because the engine resolves `./.graph`, tool and plan paths and tool subprocesses against it.
 - The left pane hides with ⌘B and the right pane with ⌥⌘B. Each pane has a toggle button at its inner bottom corner.
 - Theme: System, Light, or Dark. Dark uses the Dimmed palette.
 - The IPC bridge between the Leptos UI and the runtime. Request/response commands, a streamed event channel per run, and interlocutor questions that the UI answers.
@@ -106,7 +108,7 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
 - **`crates/app`:** tests for the bridge and workspace logic against `graph-runtime`.
   - Use the memory store and mock model providers.
   - Use a temp dir as the global layer and another as the project.
-  - The tests cover opening a workspace, global only, invalid config (the error text matches `graph config check`), recents persistence, event ordering through the channel adapter, an interlocutor round trip, and shutdown stopping MCP children.
+  - The tests cover opening a workspace, first launch opening `~/.config/graph` (a temp dir in tests), invalid config (the error text matches `graph config check`), recents persistence, event ordering through the channel adapter, an interlocutor round trip, and shutdown stopping MCP children.
 - **`crates/ui`:** pure state logic (pane toggles, theme resolution, nav selection) lives in plain functions with native unit tests. Component rendering is checked by hand in the first PR. wasm browser tests are added only if a regression justifies them.
 - **Local build:** a manual check after `mise run build`: launch the built app, open a workspace, quit with an MCP server connected.
 - **Isolation:** tests never touch the real `~/.config/graph` or the real data dir.
@@ -133,7 +135,7 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
 ## Success criteria
 
 1. `mise run dev` opens one window on macOS and on Linux. It shows the nav with Chats, Agents, Plans, Tools and Packs, with Settings at the bottom, and selecting each shows its placeholder.
-2. Opening a project folder loads its `./.graph` over the global layer through `graph-runtime`, and the header shows the workspace path. "Global only" loads just `~/.config/graph`. Up to 10 recent workspaces persist in the app data dir, and relaunching reopens the last one.
+2. Opening a project folder loads its `./.graph` over the global layer through `graph-runtime`, and the header shows the workspace path. Every workspace, the default one included, loads exactly the layers `graph` would load when run in that folder, and the process working directory is always the open workspace's root. Up to 10 recent workspaces persist in the app data dir, and relaunching reopens the last one.
 3. A workspace whose config fails to load shows the same error text `graph config check` prints for it, and the app keeps running.
 4. ⌘B and ⌥⌘B toggle the left and right panes, and so do the buttons at each pane's inner bottom corner. Pane state survives a relaunch.
 5. Theme offers System, Light and Dark. Dark uses the Dimmed tokens (ground #22272E, surface #2D333B, ink #E6EDF3). Switching applies without a reload, and System follows the OS setting live.
@@ -144,7 +146,8 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
 
 ## Decisions
 
-- One window, one workspace at a time. Picking another workspace replaces what's on screen; turns still running in the previous workspace finish in the background and persist to their threads.
+- One window, one workspace at a time. Picking another workspace replaces what's on screen. While turns are running, switching asks to stop them first, since their tools would otherwise run in the new workspace's folder.
+- The default workspace is the global config folder, `~/.config/graph`, instead of `/`. It is treated like any other project; config is never handled differently from the CLI.
 - `graph-runtime` is pinned to graph's `dev/desktop` branch, not a release tag, while the app is built locally.
 
 ## Open questions
