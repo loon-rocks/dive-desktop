@@ -1,6 +1,6 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, PlanBrowse, PlanView, RunEvent, SendResult, Settings,
-    ThreadSummary, ThreadView, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, PlanBrowse, PlanView, RunEvent, SendResult,
+    Settings, ThreadSummary, ThreadView, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -180,4 +180,8 @@ struct PlanArgs<'a> {
 
 pub async fn plan_view(identifier: &str) -> Result<PlanView, String> {
     invoke("plan_view", &PlanArgs { identifier }).await
+}
+
+pub async fn config_info() -> Result<ConfigInfo, String> {
+    invoke("config_info", &NoArgs {}).await
 }

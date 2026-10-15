@@ -8,15 +8,16 @@ use crate::ipc;
 use crate::plans::page::{PlanDetail, PlanPage};
 use crate::plans::PlansState;
 use crate::section::Section;
+use crate::settings::SettingsPage;
 use crate::shell::activity::ActivityPanel;
 use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
 use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
-use crate::theme::{self, CHOICES};
+use crate::theme;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{ActivityItem, Settings, ThemeChoice, WorkspaceState, WorkspaceStatus};
+use loon_dive_ipc::{ActivityItem, Settings, WorkspaceState, WorkspaceStatus};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 
@@ -216,39 +217,6 @@ pub fn PaneButton(pane: Pane, shown: bool, on_click: Callback<()>) -> impl IntoV
         >
             <PaneIcon pane />
         </button>
-    }
-}
-
-#[component]
-fn SettingsPage(settings: RwSignal<Settings>, save: Callback<Settings>) -> impl IntoView {
-    let choose = move |choice: ThemeChoice| {
-        let mut next = settings.get_untracked();
-        next.theme = choice;
-        save.run(next);
-    };
-    view! {
-        <section class="settings">
-            <h1>"Settings"</h1>
-            <fieldset class="theme-picker">
-                <legend>"Theme"</legend>
-                <div class="segmented" role="radiogroup" aria-label="Theme">
-                    {CHOICES
-                        .into_iter()
-                        .map(|(choice, label)| view! {
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked=move || (settings.get().theme == choice).to_string()
-                                on:click=move |_| choose(choice)
-                            >
-                                {label}
-                            </button>
-                        })
-                        .collect_view()}
-                </div>
-                <p class="hint">"System follows your Mac's appearance. Dark uses the Dimmed palette."</p>
-            </fieldset>
-        </section>
     }
 }
 

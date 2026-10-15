@@ -5,6 +5,7 @@ mod ds;
 mod ipc;
 mod plans;
 mod section;
+mod settings;
 mod shell;
 mod theme;
 

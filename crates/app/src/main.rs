@@ -3,6 +3,7 @@
 mod agents;
 mod bridge;
 mod chat;
+mod config;
 mod plans;
 mod settings;
 mod shell;
@@ -11,8 +12,8 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, PlanBrowse, PlanView, RunEvent, SendResult, Settings,
-    ThreadSummary, ThreadView, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, PlanBrowse, PlanView, RunEvent, SendResult,
+    Settings, ThreadSummary, ThreadView, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -277,6 +278,12 @@ async fn plan_view(shell: State<'_, Shell>, identifier: String) -> Result<PlanVi
     plans::view(&runtime, &identifier).map_err(|error| format!("{error:#}"))
 }
 
+#[tauri::command]
+async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
+    let runtime = open_runtime(&shell).await?;
+    Ok(config::info(&runtime, &shell.root().await))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -344,6 +351,7 @@ fn main() {
             delete_thread,
             agents,
             agent_infos,
+            config_info,
             plan_browse,
             plan_view,
             send_message,

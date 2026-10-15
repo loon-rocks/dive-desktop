@@ -74,6 +74,10 @@ impl Shell {
         }
     }
 
+    pub async fn root(&self) -> PathBuf {
+        self.inner.lock().await.root.clone()
+    }
+
     pub async fn state(&self) -> WorkspaceState {
         let inner = self.inner.lock().await;
         self.describe(&inner)
