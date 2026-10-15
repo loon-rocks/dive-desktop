@@ -68,7 +68,7 @@ pub fn PackPage(state: PacksState) -> impl IntoView {
                                     "{} · installed · {}{}",
                                     if pack.official { "Official pack, from the graph-packs registry" } else { "Pack" },
                                     pack.layer,
-                                    pack.tag.as_ref().map(|t| format!(" · {t}")).unwrap_or_default()
+                                    pack.tag.as_ref().map(|t| format!(" · {}", t.rsplit('/').next().unwrap_or(t))).unwrap_or_default()
                                 )}
                             </span>
                         </div>

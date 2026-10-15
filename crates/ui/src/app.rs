@@ -1,6 +1,7 @@
 use crate::agents::detail::AgentDetail;
 use crate::agents::page::AgentPage;
 use crate::agents::AgentsState;
+use crate::chats::detail::ChatDetail;
 use crate::chats::page::ChatPage;
 use crate::chats::ChatState;
 use crate::ds::gallery::Gallery;
@@ -227,6 +228,7 @@ pub fn App() -> impl IntoView {
                         Section::Plans => view! { <PlanDetail state=plans agents /> }.into_any(),
                         Section::Tools => view! { <ToolDetail state=tools agents /> }.into_any(),
                         Section::Packs => view! { <PackDetail state=packs /> }.into_any(),
+                        Section::Chats => view! { <ChatDetail state=chats /> }.into_any(),
                         _ => view! { <ActivityPanel /> }.into_any(),
                     }}
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
