@@ -34,7 +34,7 @@ All of them live in `crates/ui/src/ds/`. Each takes a `Kind` (`Agent`, `Plan`, `
 | `TypeIcon` | Filled icon at 12, 14, 15, 16, 17, 20 or 24 px, in the type ink unless told otherwise | — |
 | `TypeTile` | Round tile in the type tint with the icon at 55% of its size. Solid variant: type colour with a white icon | dashed border when draft |
 | `TypeLabel` | Uppercase 11px label in the type ink ("AGENT") | — |
-| `Chip` | Inline reference in text, step lists and "used by": 12px mono name, 12px icon, 4px corners, max 220px | default, selected, draft (dashed + `draft` tag), queued (grey dashed), missing (struck through, amber, warning glyph), disabled |
+| `Chip` | Inline reference in text, step lists and "used by": surface fill with a 1px border, 12px mono name, 12px icon in the type ink, 4px corners, max 220px (the "every treatment" boards' chip; the tint-filled chips on the restyled mock screens are superseded) | default, selected, draft (dashed + `draft` tag), queued (grey dashed), missing (struck through, amber, warning glyph), disabled |
 | `Row` | List row: 15px icon, 13px mono full name, 11px source line, official badge and lock for pack items | default, hover (tint), selected (tint + inset 3px left rule in the type colour), focus, disabled, plus the status trail |
 | `Card` | 240px card, 3px top border, 32px tile, type label, mono name, description, source footer | default, hover, selected, draft, plus the status trail |
 | `DetailHeader` | 40px tile, 16px mono name, one-line "Type · source" that never wraps | user, pack (official + read-only), draft (dashed tile + `draft` tag) |
@@ -57,7 +57,7 @@ Drawing the graph itself belongs to `agents` and `plans`.
 
 ### Gallery
 
-A dev-build-only "Design system" page, reached from ⌘K. It renders every component in every state, side by side in light and Dimmed, laid out like the canvas boards so the two can be compared. Once you approve it, the gallery replaces the canvas boards as the reference for these treatments.
+A "Design system" page that exists only in dev builds, opened from ⌘K. It renders every component in every state, side by side in light and Dimmed, laid out like the canvas boards so the two can be compared. Once you approve it, the gallery replaces the canvas boards as the reference for these treatments.
 
 Out of scope:
 - tool-call and plan-run blocks, which belong to `chats`;
@@ -143,7 +143,11 @@ pub fn Chip(kind: Kind, name: String, #[prop(default)] state: ItemState) -> impl
 4. The shell's existing nav icons and activity panel tool blocks are rebuilt on `TypeIcon` and the shared status styles, so nothing outside `ds/` draws a type treatment.
 5. `mise run lint` and `mise run test` pass, and the release build loads its UI.
 
+## Decisions
+
+- Chips use the "every treatment" boards' style: surface fill with a border, not the tint fill on the mock screens.
+- The gallery exists only in dev builds and opens from ⌘K.
+
 ## Open questions
 
-1. **Chip fill:** the restyled mock screens give chips a tint fill. The "every treatment" boards draw them white with a border. Which should `Chip` use?
-2. **Gallery access:** a dev-only page from ⌘K, as assumed here, or a Settings tab that's also in release builds?
+None.
