@@ -8,11 +8,19 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::AgentInfo;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentTab {
+    Overview,
+    Yaml,
+    Network,
+}
+
 #[derive(Clone, Copy)]
 pub struct AgentsState {
     pub agents: RwSignal<Vec<AgentInfo>>,
     pub selected: RwSignal<Option<String>>,
     pub show_plans: RwSignal<bool>,
+    pub tab: RwSignal<AgentTab>,
 }
 
 impl AgentsState {
@@ -21,6 +29,7 @@ impl AgentsState {
             agents: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
             show_plans: RwSignal::new(false),
+            tab: RwSignal::new(AgentTab::Overview),
         }
     }
 

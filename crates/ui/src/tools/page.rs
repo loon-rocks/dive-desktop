@@ -5,14 +5,15 @@ use super::{
 use crate::agents::AgentsState;
 use crate::ds::button::Button;
 use crate::ds::chip::Chip;
-use crate::ds::icons::{OfficialBadge, TypeIcon};
-use crate::ds::identity::TypeTile;
-use crate::ds::source::Source;
+use crate::ds::fields::{FieldList, FieldRow};
+use crate::ds::icons::{PackName, TypeIcon};
+use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
 use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use crate::ipc;
+use crate::plans::output::{field_item, InputList};
 use crate::plans::shapes;
 use crate::plans::PlansState;
 use crate::settings::secrets::{badges, SecretsState};
@@ -24,24 +25,6 @@ use loon_dive_ipc::{
 };
 
 const SERVER_PREVIEW: usize = 6;
-
-pub fn source(tool: &ToolInfo) -> Source {
-    match tool.group {
-        ToolGroup::User => Source::User {
-            location: tool.path.clone().unwrap_or_else(|| "user tool".to_string()),
-        },
-        ToolGroup::Pack => Source::Pack {
-            name: tool.owner.clone(),
-            official: tool.official,
-        },
-        ToolGroup::Mcp => Source::Label {
-            text: format!("MCP · {}", tool.owner),
-        },
-        ToolGroup::Builtin => Source::Label {
-            text: "Built-in".to_string(),
-        },
-    }
-}
 
 pub fn limits(tool: &ToolInfo) -> String {
     let mut parts = vec![match tool.read_only {
@@ -83,7 +66,7 @@ pub fn ToolPage(
 ) -> impl IntoView {
     secrets.reload();
     view! {
-        <section class="tool-page" aria-label="Tools">
+        <section class="item-page" aria-label="Tools">
             {move || state.error.get().map(|problem| view! { <p class="run-error tool-error">{problem}</p> })}
             {move || match state.selected.get() {
                 Some(Selection::Tool(name)) => match state.find(&name) {
@@ -107,54 +90,40 @@ fn ToolView(
     plans: PlansState,
     open_pack: Callback<String>,
 ) -> impl IntoView {
-    let source = source(&tool);
-    let path = tool.path.clone();
     let yaml = tool.yaml.clone();
-    let has_yaml = yaml.is_some();
     let editable = tool.group == ToolGroup::User;
     let short = tool.short.clone();
     let body = tool.clone();
+    let description = tool.description.clone();
+    let mut tabs = vec![Tab::new(
+        "Overview",
+        Signal::derive(move || state.tab.get() == ToolTab::Overview),
+        Callback::new(move |_| state.tab.set(ToolTab::Overview)),
+    )];
+    if yaml.is_some() {
+        tabs.push(Tab::new(
+            "YAML",
+            Signal::derive(move || state.tab.get() == ToolTab::Yaml),
+            Callback::new(move |_| state.tab.set(ToolTab::Yaml)),
+        ));
+    }
     view! {
-        <header class="tool-head kind-tool">
-            <TypeTile kind=Kind::Tool size=40 />
-            <div class="tool-title">
-                <h1 title=tool.name.clone()>{tool.name.clone()}</h1>
-                <span class="tool-source">
-                    {match &source {
-                        Source::Pack { name, official } => {
-                            let pack = name.clone();
-                            view! {
-                                <span>"Tool \u{b7}"</span>
-                                <button type="button" class="link-button" on:click=move |_| open_pack.run(pack.clone())>{format!("{name} pack")}</button>
-                                {official.then(|| view! { <OfficialBadge /> })}
-                                {(tool.read_only == Some(true)).then(|| view! { <span>"\u{b7} read-only"</span> })}
-                            }
-                            .into_any()
-                        }
-                        Source::User { .. } => view! {
-                            <span>"Tool \u{b7} User \u{b7}"</span>
-                            <span class="mono" title=path.clone()>{path.clone().unwrap_or_default()}</span>
-                        }
-                        .into_any(),
-                        other => view! { <span>{format!("Tool \u{b7} {}", other.label())}</span> }.into_any(),
-                    }}
-                </span>
-            </div>
-            {has_yaml.then(|| view! {
-                <div class="segmented" role="tablist" aria-label="Tool view">
-                    <button type="button" role="tab" aria-selected=move || (state.tab.get() == ToolTab::Overview).to_string() on:click=move |_| state.tab.set(ToolTab::Overview)>"Overview"</button>
-                    <button type="button" role="tab" aria-selected=move || (state.tab.get() == ToolTab::Yaml).to_string() on:click=move |_| state.tab.set(ToolTab::Yaml)>"YAML"</button>
-                </div>
-            })}
+        <ItemHead
+            kind=Kind::Tool
+            name=tool.name.clone()
+            tabs_label="Tool view"
+            description=Signal::derive(move || (state.tab.get() != ToolTab::Overview && !description.is_empty()).then(|| description.clone()))
+            tabs
+        >
             {editable.then(|| view! {
                 <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: Some(short.clone()) }))>
                     "Edit in chat"
                 </Button>
             })}
-        </header>
-        <div class="tool-body">
+        </ItemHead>
+        <div class="item-overview">
             {move || match (state.tab.get(), yaml.clone()) {
-                (ToolTab::Yaml, Some(text)) => view! { <div class="tool-yaml"><Yaml text label="Tool file" /></div> }.into_any(),
+                (ToolTab::Yaml, Some(text)) => view! { <div class="item-overview-body"><Yaml text label="Tool file" /></div> }.into_any(),
                 _ => view! { <ToolOverview tool=body.clone() agents plans open_pack /> }.into_any(),
             }}
         </div>
@@ -168,16 +137,16 @@ fn ToolOverview(
     plans: PlansState,
     open_pack: Callback<String>,
 ) -> impl IntoView {
-    let inputs = shapes::fields(&tool.input_schema);
-    let described = inputs.iter().any(|field| !field.description.is_empty());
+    let inputs = shapes::input_shape(Some(&tool.input_schema), &[], &serde_json::Value::Null);
     let pack = (tool.group == ToolGroup::Pack).then(|| tool.owner.clone());
     let runs = tool.runs.clone();
     let mcp = tool.group == ToolGroup::Mcp;
     let name = tool.name.clone();
     let users_tool = tool.clone();
+    let about = tool.clone();
     view! {
-        <div class="tool-overview">
-            {(!tool.description.is_empty()).then(|| view! { <p class="tool-purpose">{tool.description.clone()}</p> })}
+        <div class="item-overview-body">
+            {(!tool.description.is_empty()).then(|| view! { <p class="item-purpose">{tool.description.clone()}</p> })}
             {pack.map(|pack| {
                 let target = pack.clone();
                 view! {
@@ -196,33 +165,7 @@ fn ToolOverview(
             })}
             <section class="overview-section">
                 <h2 class="page-section">"Inputs"</h2>
-                {if inputs.is_empty() {
-                    view! { <p class="muted">"This tool takes no inputs."</p> }.into_any()
-                } else {
-                    view! {
-                        <div class="tool-table">
-                            <table class="table">
-                                <thead><tr>
-                                    <th scope="col">"Name"</th>
-                                    <th scope="col">"Type"</th>
-                                    <th scope="col"><span class="visually-hidden">"Required"</span></th>
-                                    {described.then(|| view! { <th scope="col">"Description"</th> })}
-                                </tr></thead>
-                                <tbody>
-                                    {inputs.into_iter().map(|field| view! {
-                                        <tr>
-                                            <td><code>{field.name.clone()}</code></td>
-                                            <td>{field.typ.clone()}</td>
-                                            <td class="nowrap">{if field.required { "required".to_string() } else { field.default.clone().map(|d| format!("default {d}")).unwrap_or_default() }}</td>
-                                            {described.then(|| view! { <td>{field.description.clone()}</td> })}
-                                        </tr>
-                                    }).collect_view()}
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                    .into_any()
-                }}
+                <InputList shape=inputs empty="This tool takes no inputs." />
             </section>
             <Outputs tool=tool.clone() plans />
             <section class="overview-section">
@@ -240,8 +183,6 @@ fn ToolOverview(
                         None if mcp => view! {
                             <dt>"kind"</dt>
                             <dd class="mono">"mcp"</dd>
-                            <dt>"server"</dt>
-                            <dd class="mono">{tool.owner.clone()}</dd>
                         }
                         .into_any(),
                         None => ().into_any(),
@@ -267,6 +208,36 @@ fn ToolOverview(
                         .into_any()
                     }
                 }}
+            </section>
+            <section class="overview-section">
+                <h2 class="page-section">"About"</h2>
+                <dl class="detail-facts">
+                    <dt>"identifier"</dt>
+                    <dd class="mono">{about.name.clone()}</dd>
+                    {about.path.clone().map(|path| view! {
+                        <dt>"file"</dt>
+                        <dd class="mono" title=path.clone()>{path.clone()}</dd>
+                    })}
+                    <dt>"source"</dt>
+                    <dd>
+                        {match about.group {
+                            ToolGroup::Pack => {
+                                let pack = about.owner.clone();
+                                let official = about.official;
+                                view! {
+                                    <span class="about-source">
+                                        <button type="button" class="link-button" on:click=move |_| open_pack.run(pack.clone())><PackName name=about.owner.clone() official /></button>
+                                        <span>"pack"</span>
+                                    </span>
+                                }
+                                .into_any()
+                            }
+                            ToolGroup::User => "User".into_any(),
+                            ToolGroup::Mcp => format!("MCP server {}", about.owner).into_any(),
+                            ToolGroup::Builtin => "Built-in".into_any(),
+                        }}
+                    </dd>
+                </dl>
             </section>
         </div>
     }
@@ -305,7 +276,6 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
             shapes::Source::Builtin => "shape-tag builtin",
             _ => "shape-tag unverified",
         };
-        let described = shape.fields.iter().any(|f| !f.description.is_empty());
         let example = example.and_then(|value| serde_json::to_string_pretty(&value).ok());
         let has_example = example.is_some();
         view! {
@@ -328,28 +298,9 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
                     .into_any()
                 } else {
                     view! {
-                        <div class="tool-table">
-                            <table class="table">
-                                <thead><tr>
-                                    <th scope="col">"Name"</th>
-                                    <th scope="col">"Type"</th>
-                                    {described.then(|| view! { <th scope="col">"Description"</th> })}
-                                </tr></thead>
-                                <tbody>
-                                    {shape.fields.iter().map(|field| {
-                                        let readers = field.readers();
-                                        let used = !readers.is_empty();
-                                        view! {
-                                            <tr>
-                                                <td><code class:used=used>{field.name.clone()}</code></td>
-                                                <td>{field.typ.clone()}</td>
-                                                {described.then(|| view! { <td>{field.description.clone()}</td> })}
-                                            </tr>
-                                        }
-                                    }).collect_view()}
-                                </tbody>
-                            </table>
-                        </div>
+                        <FieldList>
+                            {shape.fields.iter().map(|field| view! { <FieldRow field=field_item(field) /> }).collect_view()}
+                        </FieldList>
                     }
                     .into_any()
                 }}

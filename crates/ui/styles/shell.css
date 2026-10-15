@@ -1981,7 +1981,7 @@ body {
   color: var(--ink-2);
 }
 
-.plan-page {
+.item-page {
   align-self: stretch;
   display: flex;
   flex-direction: column;
@@ -1990,7 +1990,7 @@ body {
   background: var(--surface);
 }
 
-.plan-head {
+.item-head {
   display: flex;
   flex: none;
   flex-direction: column;
@@ -1999,14 +1999,15 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-.plan-title {
+.item-title {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
+  min-height: 40px;
 }
 
-.plan-title h1 {
+.item-title h1 {
   flex: none;
   max-width: 50%;
   margin: 0;
@@ -2028,7 +2029,7 @@ body {
   white-space: nowrap;
 }
 
-.plan-title .ds-button {
+.item-title .ds-button {
   flex: none;
   min-height: 36px;
   padding: 0 14px;
@@ -2050,12 +2051,12 @@ body {
   color: var(--ink);
 }
 
-.plan-tabs {
+.item-tabs {
   display: flex;
   gap: 20px;
 }
 
-.plan-tabs button {
+.item-tabs button {
   min-height: 40px;
   padding: 0 2px;
   border: 0;
@@ -2066,17 +2067,17 @@ body {
   cursor: pointer;
 }
 
-.plan-tabs button[aria-selected="true"] {
+.item-tabs button[aria-selected="true"] {
   border-bottom-color: var(--ink);
   color: var(--ink);
   font-weight: 600;
 }
 
-.plan-tabs button:disabled {
+.item-tabs button:disabled {
   cursor: not-allowed;
 }
 
-.plan-tabs button span {
+.item-tabs button span {
   font-size: 12px;
 }
 
@@ -2642,7 +2643,7 @@ button.shape-row:not(:disabled):hover {
   background: var(--raised);
 }
 
-.plan-description {
+.item-description {
   max-width: 820px;
   margin: -2px 0 0;
   display: -webkit-box;
@@ -2654,21 +2655,21 @@ button.shape-row:not(:disabled):hover {
   -webkit-line-clamp: 2;
 }
 
-.plan-overview {
+.item-overview {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 20px 24px 40px;
 }
 
-.plan-overview-body {
+.item-overview-body {
   display: flex;
   flex-direction: column;
   gap: 24px;
   max-width: 820px;
 }
 
-.plan-purpose {
+.item-purpose {
   margin: 0;
   font-size: 14px;
   line-height: 22px;
@@ -2849,4 +2850,17 @@ button.shape-row:not(:disabled):hover {
 
 .run-ask p {
   margin: 0;
+}
+
+.net-bar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 8px 16px 0;
+}
+
+.about-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

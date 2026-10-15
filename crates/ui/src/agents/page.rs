@@ -1,27 +1,56 @@
+use super::detail::kind_of;
 use super::network::NetworkView;
-use super::AgentsState;
+use super::{AgentTab, AgentsState};
 use crate::ds::button::{Button, Variant};
-use crate::ds::identity::Avatar;
+use crate::ds::fields::{FieldItem, FieldList, FieldRow};
+use crate::ds::icons::{OfficialBadge, TypeIcon};
+use crate::ds::page::{ItemHead, Tab};
+use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{DraftKind, DraftStart, Origin};
+use loon_dive_ipc::{AgentInfo, DraftKind, DraftStart, Origin};
+
+pub fn describe(
+    name: &str,
+    agents: &[AgentInfo],
+    plans: &[loon_dive_ipc::PlanItem],
+    tools: &[loon_dive_ipc::ToolInfo],
+) -> String {
+    if let Some(plan) = name.strip_prefix("plan__") {
+        return plans
+            .iter()
+            .find(|p| p.identifier == plan)
+            .map(|p| p.description.clone())
+            .unwrap_or_default();
+    }
+    let agent = name.strip_prefix("agent__").unwrap_or(name);
+    if let Some(found) = agents.iter().find(|a| a.name == agent) {
+        return found.description.clone();
+    }
+    tools
+        .iter()
+        .find(|t| t.name == name)
+        .map(|t| t.description.clone())
+        .unwrap_or_default()
+}
 
 #[component]
 pub fn AgentPage(
     state: AgentsState,
     plans: crate::plans::PlansState,
+    tools: crate::tools::ToolsState,
     start_thread: Callback<String>,
     start_draft: Callback<DraftStart>,
 ) -> impl IntoView {
     view! {
-        <section class="net-page" aria-label="Agents">
+        <section class="item-page" aria-label="Agents">
             {move || match state.current() {
                 None => {
                     let any = !state.agents.get().is_empty();
                     view! {
                         <div class="placeholder">
                             <h1>"Agents"</h1>
-                            <span>{if any { "Pick an agent on the left to see its network." } else { "No agents in this workspace yet." }}</span>
+                            <span>{if any { "Pick an agent on the left." } else { "No agents in this workspace yet." }}</span>
                         </div>
                     }
                     .into_any()
@@ -30,50 +59,196 @@ pub fn AgentPage(
                     let name = agent.name.clone();
                     let edit_name = agent.name.clone();
                     let editable = agent.origin == Origin::User;
-                    let all = state.agents.get();
-                    let open = state.selected;
+                    let description = agent.description.clone();
+                    let tab = state.tab;
+                    let pick = move |wanted: AgentTab| Tab::new(
+                        match wanted {
+                            AgentTab::Overview => "Overview",
+                            AgentTab::Yaml => "YAML",
+                            AgentTab::Network => "Network",
+                        },
+                        Signal::derive(move || tab.get() == wanted),
+                        Callback::new(move |_| tab.set(wanted)),
+                    );
+                    let body = agent.clone();
                     view! {
-                        <header class="net-head">
-                            <Avatar kind=Kind::Agent />
-                            <h1 title=agent.name.clone()>{agent.name.clone()}<span class="net-head-rest">" and its network"</span></h1>
-                            <button
-                                type="button"
-                                class="toggle-button"
-                                aria-pressed=move || state.show_plans.get().to_string()
-                                on:click=move |_| state.show_plans.update(|shown| *shown = !*shown)
-                            >
-                                <span class="toggle-box" aria-hidden="true"></span>
-                                "Show plans"
-                            </button>
+                        <ItemHead
+                            kind=Kind::Agent
+                            name=agent.name.clone()
+                            tabs_label="Agent view"
+                            description=Signal::derive(move || (tab.get() != AgentTab::Overview && !description.is_empty()).then(|| description.clone()))
+                            tabs=vec![pick(AgentTab::Overview), pick(AgentTab::Yaml), pick(AgentTab::Network)]
+                        >
+                            <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
                             {editable.then(|| view! {
                                 <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: Some(edit_name.clone()) }))>
-                                    "Change in chat"
+                                    "Edit"
                                 </Button>
                             })}
-                            <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>
-                                {format!("New thread with {}", agent.name)}
-                            </Button>
-                        </header>
-                        <div class="net-canvas">
-                            <NetworkView
-                                root=agent.name.clone()
-                                agents=all
-                                plans=plans.browse.get().plans
-                                with_plans=state.show_plans.get()
-                                on_open=Callback::new(move |(kind, name): (Kind, String)| match kind {
-                                    Kind::Plan => {
-                                        if let Some(crate::ds::link::Opener(open_item)) = crate::ds::link::opener() {
-                                            open_item.run((kind, name));
-                                        }
-                                    }
-                                    _ => open.set(Some(name)),
-                                })
-                            />
-                        </div>
+                        </ItemHead>
+                        {move || match tab.get() {
+                            AgentTab::Overview => view! { <AgentOverview agent=body.clone() state plans tools /> }.into_any(),
+                            AgentTab::Yaml => view! {
+                                <div class="item-overview">
+                                    <div class="item-overview-body"><Yaml text=body.yaml.clone() label="Agent file" /></div>
+                                </div>
+                            }
+                            .into_any(),
+                            AgentTab::Network => {
+                                let open = state.selected;
+                                view! {
+                                    <div class="net-bar">
+                                        <button
+                                            type="button"
+                                            class="toggle-button"
+                                            aria-pressed=move || state.show_plans.get().to_string()
+                                            on:click=move |_| state.show_plans.update(|shown| *shown = !*shown)
+                                        >
+                                            <span class="toggle-box" aria-hidden="true"></span>
+                                            "Show plans"
+                                        </button>
+                                    </div>
+                                    <div class="net-canvas">
+                                        <NetworkView
+                                            root=body.name.clone()
+                                            agents=state.agents.get()
+                                            plans=plans.browse.get().plans
+                                            with_plans=state.show_plans.get()
+                                            on_open=Callback::new(move |(kind, name): (Kind, String)| match kind {
+                                                Kind::Plan => {
+                                                    if let Some(crate::ds::link::Opener(open_item)) = crate::ds::link::opener() {
+                                                        open_item.run((kind, name));
+                                                    }
+                                                }
+                                                _ => open.set(Some(name)),
+                                            })
+                                        />
+                                    </div>
+                                }
+                                .into_any()
+                            }
+                        }}
                     }
                     .into_any()
                 }
             }}
         </section>
+    }
+}
+
+#[component]
+fn AgentOverview(
+    agent: AgentInfo,
+    state: AgentsState,
+    plans: crate::plans::PlansState,
+    tools: crate::tools::ToolsState,
+) -> impl IntoView {
+    let list = move |names: Vec<String>, empty: &'static str| {
+        move || {
+            if names.is_empty() {
+                return view! { <p class="shape-note">{empty}</p> }.into_any();
+            }
+            let agents = state.agents.get();
+            let all_plans = plans.browse.get().plans;
+            let catalog = tools.catalog.get();
+            let rows = names
+                .iter()
+                .map(|name| {
+                    let kind = if agents.iter().any(|a| &a.name == name) {
+                        Kind::Agent
+                    } else {
+                        kind_of(name)
+                    };
+                    let item = FieldItem {
+                        name: name.clone(),
+                        description: describe(name, &agents, &all_plans, &catalog.tools),
+                        ..FieldItem::default()
+                    };
+                    view! { <FieldRow field=item lead=view! { <TypeIcon kind size=12 /> }.into_any() /> }
+                })
+                .collect_view();
+            view! { <FieldList>{rows}</FieldList> }.into_any()
+        }
+    };
+    let about = agent.clone();
+    view! {
+        <div class="item-overview">
+            <div class="item-overview-body">
+                {(!agent.description.is_empty()).then(|| view! { <p class="item-purpose">{agent.description.clone()}</p> })}
+                <section class="overview-section">
+                    <h2 class="page-section">"Tools"</h2>
+                    {list(agent.tools.clone(), "This agent calls no tools.")}
+                </section>
+                <section class="overview-section">
+                    <h2 class="page-section">"Subagents"</h2>
+                    {list(agent.subagents.clone(), "No subagents.")}
+                </section>
+                <section class="overview-section">
+                    <h2 class="page-section">"Handoffs"</h2>
+                    {list(agent.handoffs.clone(), "No handoffs.")}
+                </section>
+                {(!agent.system_prompt.trim().is_empty()).then(|| view! {
+                    <section class="overview-section">
+                        <h2 class="page-section">"System prompt"</h2>
+                        <pre class="prompt">{agent.system_prompt.trim_end().to_string()}</pre>
+                    </section>
+                })}
+                <section class="overview-section">
+                    <h2 class="page-section">"About"</h2>
+                    <dl class="detail-facts">
+                        <dt>"identifier"</dt>
+                        <dd class="mono">{about.name.clone()}</dd>
+                        <dt>"model"</dt>
+                        <dd class="mono">{about.model.clone()}</dd>
+                        {about.path.clone().map(|path| {
+                            let shown = if about.origin == Origin::User { about.source.clone() } else { path.clone() };
+                            view! {
+                                <dt>"file"</dt>
+                                <dd class="mono" title=path>{shown}</dd>
+                            }
+                        })}
+                        <dt>"source"</dt>
+                        <dd>
+                            {match about.origin {
+                                Origin::User => "User".into_any(),
+                                Origin::Builtin => "Built-in".into_any(),
+                                Origin::Pack => view! {
+                                    <span class="about-source">{about.source.clone()}{about.official.then(|| view! { <OfficialBadge /> })}</span>
+                                }
+                                .into_any(),
+                            }}
+                        </dd>
+                    </dl>
+                </section>
+            </div>
+        </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descriptions_come_from_the_named_item() {
+        let plan = loon_dive_ipc::PlanItem {
+            identifier: "release".into(),
+            name: "Release".into(),
+            description: "Cuts a release".into(),
+            steps: 1,
+            origin: Origin::User,
+            source: String::new(),
+            official: false,
+            mode: String::new(),
+            agent_steps: Vec::new(),
+            output_schema: None,
+            step_items: Vec::new(),
+            output: serde_json::Value::Null,
+        };
+        assert_eq!(
+            describe("plan__release", &[], &[plan], &[]),
+            "Cuts a release"
+        );
+        assert_eq!(describe("missing", &[], &[], &[]), "");
     }
 }

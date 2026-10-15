@@ -10,6 +10,7 @@ use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::icons::TypeIcon;
 use crate::ds::identity::TypeTile;
+use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::{classes, ItemState, Status};
 use crate::ds::status::StatusLabel;
 use crate::ds::yaml;
@@ -80,7 +81,7 @@ pub fn PlanPage(
 ) -> impl IntoView {
     let validated = RwSignal::new(None::<String>);
     view! {
-        <section class="plan-page" aria-label="Plans">
+        <section class="item-page" aria-label="Plans">
             {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
             {move || match state.view.get() {
                 None => view! {
@@ -110,42 +111,39 @@ fn plan_view(
     let description = view.item.description.clone();
     let body = view.clone();
     view! {
-        <header class="plan-head">
-            <div class="plan-title">
-                <TypeTile kind=Kind::Plan size=32 />
-                <h1 title=view.item.name.clone()>{view.item.name.clone()}</h1>
-                <span class="ds-spacer"></span>
-                {move || (validated.get().as_deref() == Some(shown_id.as_str())).then(|| {
-                    let ok = state.view.get().map(|v| v.ok).unwrap_or(false);
-                    if ok {
-                        view! { <StatusLabel status=Status::Ready text="valid" /> }.into_any()
-                    } else {
-                        view! { <StatusLabel status=Status::Failed text="not valid" /> }.into_any()
-                    }
-                })}
-                <Button variant=Variant::Primary on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
-                {editable.then(|| view! {
-                    <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: Some(edit_id.clone()) }))>
-                        "Edit"
-                    </Button>
-                })}
-                <Button on_click=Callback::new(move |_| {
-                    validated.set(Some(check_id.clone()));
-                    state.open(check_id.clone());
-                })>
-                    "Validate"
-                </Button>
-            </div>
-            {move || (state.tab.get() != PlanTab::Overview && !description.is_empty()).then(|| view! {
-                <p class="plan-description" title=description.clone()>{description.clone()}</p>
+        <ItemHead
+            kind=Kind::Plan
+            name=view.item.name.clone()
+            tabs_label="Plan view"
+            description=Signal::derive(move || (state.tab.get() != PlanTab::Overview && !description.is_empty()).then(|| description.clone()))
+            tabs=vec![
+                Tab::new("Overview", Signal::derive(move || state.tab.get() == PlanTab::Overview), Callback::new(move |_| state.tab.set(PlanTab::Overview))),
+                Tab::new("YAML", Signal::derive(move || state.tab.get() == PlanTab::Yaml), Callback::new(move |_| state.tab.set(PlanTab::Yaml))),
+                Tab::later("Graph"),
+                Tab::later("Runs"),
+            ]
+        >
+            {move || (validated.get().as_deref() == Some(shown_id.as_str())).then(|| {
+                let ok = state.view.get().map(|v| v.ok).unwrap_or(false);
+                if ok {
+                    view! { <StatusLabel status=Status::Ready text="valid" /> }.into_any()
+                } else {
+                    view! { <StatusLabel status=Status::Failed text="not valid" /> }.into_any()
+                }
             })}
-            <div class="plan-tabs" role="tablist" aria-label="Plan view">
-                <button type="button" role="tab" aria-selected=move || (state.tab.get() == PlanTab::Overview).to_string() on:click=move |_| state.tab.set(PlanTab::Overview)>"Overview"</button>
-                <button type="button" role="tab" aria-selected=move || (state.tab.get() == PlanTab::Yaml).to_string() on:click=move |_| state.tab.set(PlanTab::Yaml)>"YAML"</button>
-                <button type="button" role="tab" aria-selected="false" aria-disabled="true" disabled>"Graph "<span>"\u{b7} later"</span></button>
-                <button type="button" role="tab" aria-selected="false" aria-disabled="true" disabled>"Runs "<span>"\u{b7} later"</span></button>
-            </div>
-        </header>
+            <Button variant=Variant::Primary on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
+            {editable.then(|| view! {
+                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: Some(edit_id.clone()) }))>
+                    "Edit"
+                </Button>
+            })}
+            <Button on_click=Callback::new(move |_| {
+                validated.set(Some(check_id.clone()));
+                state.open(check_id.clone());
+            })>
+                "Validate"
+            </Button>
+        </ItemHead>
         {(!view.problems.is_empty()).then(|| view! {
             <ul class="problem-list plan-notice">
                 {view.problems.iter().map(|p| view! { <li>{p.clone()}</li> }).collect_view()}
@@ -389,12 +387,12 @@ fn Overview(state: PlansState, tools: crate::tools::ToolsState, view: PlanView) 
         )
     };
     view! {
-        <div class="plan-overview">
-            <div class="plan-overview-body">
-                {(!description.is_empty()).then(|| view! { <p class="plan-purpose">{description.clone()}</p> })}
+        <div class="item-overview">
+            <div class="item-overview-body">
+                {(!description.is_empty()).then(|| view! { <p class="item-purpose">{description.clone()}</p> })}
                 <section class="overview-section">
                     <h2 class="page-section">"Inputs"</h2>
-                    <InputList shape=inputs on_reader=on_reader(state) />
+                    <InputList shape=inputs />
                 </section>
                 <section class="overview-section">
                     <h2 class="page-section">"Output"</h2>

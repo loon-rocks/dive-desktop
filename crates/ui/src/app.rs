@@ -290,6 +290,7 @@ pub fn App() -> impl IntoView {
                         <AgentPage
                             state=agents
                             plans
+                            tools
                             start_draft
                             start_thread=Callback::new(move |name: String| {
                                 chats.new_chat();
@@ -323,6 +324,7 @@ pub fn App() -> impl IntoView {
                         Section::Agents => view! {
                             <AgentDetail
                                 state=agents
+                                plans
                                 chats
                                 open_thread=Callback::new(move |id: String| {
                                     chats.open(id);

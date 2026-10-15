@@ -1,5 +1,5 @@
 use super::{count, matches, Selection, ToolsState};
-use crate::ds::icons::{OfficialBadge, TypeIcon};
+use crate::ds::icons::{PackName, TypeIcon};
 use crate::ds::Kind;
 use leptos::prelude::*;
 use loon_dive_ipc::{DraftKind, DraftStart, ToolGroup, ToolInfo};
@@ -160,15 +160,16 @@ pub fn ToolList(
                 <div class="add-menu">
                     <button
                         type="button"
-                        class="add-button"
+                        class="icon-button"
+                        aria-label="Add a tool"
+                        title="Add a tool"
                         aria-haspopup="menu"
                         aria-expanded=move || menu.get().to_string()
                         on:click=move |_| menu.update(|open| *open = !*open)
                     >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                             <path d="M12 5v14M5 12h14" />
                         </svg>
-                        "Add"
                     </button>
                     <Show when=move || menu.get()>
                         <div class="add-menu-scrim" on:click=move |_| close()></div>
@@ -239,8 +240,7 @@ pub fn ToolList(
                         let expanded = open.clone();
                         view! {
                             <button type="button" class="side-row side-pack" aria-expanded=move || expanded().to_string() on:click=toggle>
-                                <span class="side-name">{pack.clone()}</span>
-                                {official.then(|| view! { <OfficialBadge /> })}
+                                <span class="side-name"><PackName name=pack.clone() official /></span>
                                 <span class="side-count">{count(total, "tool", "tools")}</span>
                             </button>
                             {move || open().then(|| {

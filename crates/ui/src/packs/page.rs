@@ -1,6 +1,6 @@
 use super::{requirement_lines, unmet, PackTab, PacksState};
 use crate::ds::button::{Button, Variant};
-use crate::ds::icons::{OfficialBadge, TypeIcon};
+use crate::ds::icons::{PackName, TypeIcon};
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
 use crate::ds::Kind;
@@ -216,8 +216,7 @@ pub fn PackPage(state: PacksState) -> impl IntoView {
                                 <div class="pack-card-icon">{pack_icon(22)}</div>
                                 <div class="pack-card-body">
                                     <span class="pack-card-name">
-                                        <b>{entry.name.clone()}</b>
-                                        {entry.official.then(|| view! { <OfficialBadge /> })}
+                                        <b><PackName name=entry.name.clone() official=entry.official /></b>
                                         <span class=format!("pack-badge {}", entry.badge_class)>{entry.badge.clone()}</span>
                                         {entry.update.clone().map(|v| view! { <span class="pack-badge testing">{format!("Update to {v}")}</span> })}
                                         {entry.unmet.then(|| view! {
@@ -653,7 +652,7 @@ pub fn PackDetail(
         Some(view! {
             <section class="pack-detail" aria-label="Pack detail">
                 <div class="pack-detail-head">
-                    <h2>{pack.name.clone()}{pack.official.then(|| view! { <OfficialBadge /> })}</h2>
+                    <h2><PackName name=pack.name.clone() official=pack.official /></h2>
                     {(!pack.description.is_empty()).then(|| view! { <p>{pack.description.clone()}</p> })}
                     <span class="pack-origin">{origin}</span>
                 </div>

@@ -80,6 +80,12 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             if let Some(shown) = shot.show_plans {
                 targets.agents.show_plans.set(shown);
             }
+            targets.agents.tab.set(match shot.step.as_deref() {
+                Some("yaml") => crate::agents::AgentTab::Yaml,
+                Some("network") => crate::agents::AgentTab::Network,
+                _ if shot.show_plans.is_some() => crate::agents::AgentTab::Network,
+                _ => crate::agents::AgentTab::Overview,
+            });
         }
         ShotSection::Plans => {
             match select {

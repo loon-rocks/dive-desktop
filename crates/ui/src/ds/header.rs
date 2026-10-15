@@ -1,4 +1,4 @@
-use super::icons::OfficialBadge;
+use super::icons::PackName;
 use super::identity::TypeTile;
 use super::source::Source;
 use super::tag::Tag;
@@ -18,8 +18,12 @@ pub fn DetailHeader(kind: Kind, #[prop(into)] name: String, source: Source) -> i
                 </span>
                 <span class="ds-source">
                     <span>{format!("{} ·", kind.label())}</span>
-                    <span class="ds-source-label">{source.label()}</span>
-                    {source.official().then(|| view! { <OfficialBadge /> })}
+                    {match &source {
+                        Source::Pack { name, official } => view! {
+                            <span class="ds-source-label"><PackName name=name.clone() official=*official />" pack"</span>
+                        }.into_any(),
+                        _ => view! { <span class="ds-source-label">{source.label()}</span> }.into_any(),
+                    }}
                     {source.read_only().then(|| view! { <span>"· read-only"</span> })}
                 </span>
             </span>

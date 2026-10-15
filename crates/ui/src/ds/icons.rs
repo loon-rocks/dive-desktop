@@ -97,6 +97,16 @@ pub fn OfficialBadge() -> impl IntoView {
 }
 
 #[component]
+pub fn PackName(#[prop(into)] name: String, official: bool) -> impl IntoView {
+    view! {
+        <span class="ds-pack-name">
+            <span class="ds-pack-name-text" title=name.clone()>{name.clone()}</span>
+            {official.then(|| view! { <OfficialBadge /> })}
+        </span>
+    }
+}
+
+#[component]
 pub fn LockIcon() -> impl IntoView {
     view! {
         <svg class="ds-lock" role="img" aria-label="Read-only" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">

@@ -1,11 +1,9 @@
 use super::AgentsState;
 use crate::chats::ChatState;
 use crate::ds::chip::Chip;
-use crate::ds::identity::TypeTile;
-use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentInfo, Origin, ThreadSummary};
+use loon_dive_ipc::{AgentInfo, ThreadSummary};
 
 pub fn kind_of(tool: &str) -> Kind {
     if tool.starts_with("plan__") {
@@ -17,14 +15,6 @@ pub fn kind_of(tool: &str) -> Kind {
     }
 }
 
-pub fn origin_label(agent: &AgentInfo) -> String {
-    match agent.origin {
-        Origin::User => "Agent \u{b7} User".to_string(),
-        Origin::Pack => format!("Agent \u{b7} {}", agent.source),
-        Origin::Builtin => "Agent \u{b7} Built-in".to_string(),
-    }
-}
-
 pub fn threads_with(name: &str, threads: &[ThreadSummary]) -> Vec<ThreadSummary> {
     threads
         .iter()
@@ -33,98 +23,79 @@ pub fn threads_with(name: &str, threads: &[ThreadSummary]) -> Vec<ThreadSummary>
         .collect()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum View {
-    Overview,
-    Yaml,
+pub fn agents_reaching(name: &str, agents: &[AgentInfo]) -> Vec<String> {
+    let call = format!("agent__{name}");
+    agents
+        .iter()
+        .filter(|agent| {
+            agent.name != name
+                && (agent.handoffs.iter().any(|h| h == name)
+                    || agent.subagents.iter().any(|s| s == name)
+                    || agent.tools.contains(&call))
+        })
+        .map(|agent| agent.name.clone())
+        .collect()
+}
+
+pub fn plans_calling(name: &str, plans: &[loon_dive_ipc::PlanItem]) -> Vec<String> {
+    let call = format!("agent__{name}");
+    plans
+        .iter()
+        .filter(|plan| plan.step_items.iter().any(|step| step.tool == call))
+        .map(|plan| plan.identifier.clone())
+        .collect()
 }
 
 #[component]
 pub fn AgentDetail(
     state: AgentsState,
+    plans: crate::plans::PlansState,
     chats: ChatState,
     open_thread: Callback<String>,
 ) -> impl IntoView {
-    let tab = RwSignal::new(View::Overview);
     view! {
         {move || state.current().map(|agent| {
             let threads = threads_with(&agent.name, &chats.threads.get());
+            let reaching = agents_reaching(&agent.name, &state.agents.get());
+            let callers = plans_calling(&agent.name, &plans.browse.get().plans);
             view! {
-                <section class="detail-panel agent-detail" aria-label="Agent detail">
-                    <div class="detail-head">
-                        <TypeTile kind=Kind::Agent size=40 />
-                        <span class="detail-head-text">
-                            <h2 class="detail-title" title=agent.name.clone()>{agent.name.clone()}</h2>
-                            <span class="detail-sub">{origin_label(&agent)}</span>
-                        </span>
-                        <div class="segmented" role="tablist" aria-label="Detail view">
-                            <button type="button" role="tab" aria-selected=move || (tab.get() == View::Overview).to_string() on:click=move |_| tab.set(View::Overview)>"Overview"</button>
-                            <button type="button" role="tab" aria-selected=move || (tab.get() == View::Yaml).to_string() on:click=move |_| tab.set(View::Yaml)>"YAML"</button>
-                        </div>
+                <section class="detail-panel agent-detail" aria-label="Agent usage">
+                    <div class="step-detail-head">
+                        <span class="detail-sub">"Used by"</span>
+                        <h2 class="detail-title">{agent.name.clone()}</h2>
                     </div>
-                    {move || match tab.get() {
-                        View::Yaml => view! { <Yaml text=agent.yaml.clone() /> }.into_any(),
-                        View::Overview => {
-                            let agent = agent.clone();
-                            let threads = threads.clone();
-                            view! {
-                                {(!agent.description.is_empty()).then(|| view! { <p class="detail-description">{agent.description.clone()}</p> })}
-                                <dl class="detail-facts">
-                                    {agent.path.clone().map(|_| view! {
-                                        <dt>"file"</dt>
-                                        <dd class="mono" title=agent.path.clone().unwrap_or_default()>{agent.source.clone()}</dd>
-                                    })}
-                                    <dt>"model"</dt>
-                                    <dd class="mono">{agent.model.clone()}</dd>
-                                    <dt>"tools"</dt>
-                                    <dd class="chips">
-                                        {if agent.tools.is_empty() {
-                                            view! { <span class="muted">"none"</span> }.into_any()
-                                        } else {
-                                            agent.tools.iter().map(|tool| view! { <Chip kind=kind_of(tool) name=tool.clone() /> }).collect_view().into_any()
-                                        }}
-                                    </dd>
-                                    <dt>"handoffs"</dt>
-                                    <dd class="chips">{chips(&agent.handoffs)}</dd>
-                                    <dt>"subagents"</dt>
-                                    <dd class="chips">{chips(&agent.subagents)}</dd>
-                                    <dt>"threads"</dt>
-                                    <dd class="thread-links">
-                                        {if threads.is_empty() {
-                                            view! { <span class="muted">"none"</span> }.into_any()
-                                        } else {
-                                            threads.into_iter().map(|thread| {
-                                                let id = thread.id.clone();
-                                                view! {
-                                                    <button type="button" class="link-button" on:click=move |_| open_thread.run(id.clone())>{thread.title.clone()}</button>
-                                                }
-                                            }).collect_view().into_any()
-                                        }}
-                                    </dd>
-                                </dl>
-                                {(!agent.system_prompt.trim().is_empty()).then(|| view! {
-                                    <section class="detail-block">
-                                        <h3>"System prompt"</h3>
-                                        <pre class="prompt">{agent.system_prompt.trim_end().to_string()}</pre>
-                                    </section>
-                                })}
-                            }
-                            .into_any()
-                        }
-                    }}
+                    <dl class="detail-facts">
+                        <dt>"agents"</dt>
+                        <dd class="chips">{chips(&reaching, Kind::Agent)}</dd>
+                        <dt>"plans"</dt>
+                        <dd class="chips">{chips(&callers, Kind::Plan)}</dd>
+                        <dt>"threads"</dt>
+                        <dd class="thread-links">
+                            {if threads.is_empty() {
+                                view! { <span class="muted">"none"</span> }.into_any()
+                            } else {
+                                threads.into_iter().map(|thread| {
+                                    let id = thread.id.clone();
+                                    view! {
+                                        <button type="button" class="link-button" on:click=move |_| open_thread.run(id.clone())>{thread.title.clone()}</button>
+                                    }
+                                }).collect_view().into_any()
+                            }}
+                        </dd>
+                    </dl>
                 </section>
             }
         })}
     }
 }
 
-fn chips(names: &[String]) -> AnyView {
+fn chips(names: &[String], kind: Kind) -> AnyView {
     if names.is_empty() {
         return view! { <span class="muted">"none"</span> }.into_any();
     }
     names
         .iter()
-        .map(|name| view! { <Chip kind=Kind::Agent name=name.clone() /> })
+        .map(|name| view! { <Chip kind name=name.clone() /> })
         .collect_view()
         .into_any()
 }
@@ -132,6 +103,36 @@ fn chips(names: &[String]) -> AnyView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loon_dive_ipc::Origin;
+
+    #[test]
+    fn agents_reach_an_agent_by_handoff_subagent_or_tool() {
+        let agent = |name: &str, handoffs: &[&str], subagents: &[&str], tools: &[&str]| AgentInfo {
+            name: name.into(),
+            description: String::new(),
+            model: "chat".into(),
+            tools: tools.iter().map(|s| s.to_string()).collect(),
+            subagents: subagents.iter().map(|s| s.to_string()).collect(),
+            handoffs: handoffs.iter().map(|s| s.to_string()).collect(),
+            origin: Origin::User,
+            source: String::new(),
+            official: false,
+            path: None,
+            yaml: String::new(),
+            system_prompt: String::new(),
+        };
+        let agents = vec![
+            agent("triage", &["release_notes"], &[], &[]),
+            agent("lead", &[], &["release_notes"], &[]),
+            agent("planner", &[], &[], &["agent__release_notes"]),
+            agent("chat", &[], &[], &[]),
+            agent("release_notes", &["release_notes"], &[], &[]),
+        ];
+        assert_eq!(
+            agents_reaching("release_notes", &agents),
+            ["triage", "lead", "planner"]
+        );
+    }
 
     #[test]
     fn tool_names_pick_their_chip_kind() {

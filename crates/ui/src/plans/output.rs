@@ -1,4 +1,5 @@
 use super::shapes::{Field, OutRow, OutValue, Reader, Shape, Source, Use};
+use crate::ds::fields::{FieldItem, FieldList, FieldRow};
 use leptos::prelude::*;
 use std::collections::HashMap;
 
@@ -337,34 +338,36 @@ pub fn OutputSection(
     }
 }
 
+pub fn field_item(field: &Field) -> FieldItem {
+    FieldItem {
+        name: field.name.clone(),
+        typ: field.typ.clone(),
+        required: field.required,
+        default: field.default.clone(),
+        description: field.description.clone(),
+        muted: false,
+    }
+}
+
 #[component]
-pub fn InputList(shape: Shape, on_reader: Callback<Reader>) -> impl IntoView {
+pub fn InputList(
+    shape: Shape,
+    #[prop(optional)] on_reader: Option<Callback<Reader>>,
+    #[prop(default = "This plan takes no inputs.")] empty: &'static str,
+) -> impl IntoView {
     if shape.fields.is_empty() {
-        return view! { <p class="shape-note">"This plan takes no inputs."</p> }.into_any();
+        return view! { <p class="shape-note">{empty}</p> }.into_any();
     }
     view! {
-        <div class="shape-tree">
+        <FieldList>
             {shape.fields.into_iter().map(|field| {
-                let used = !field.readers().is_empty();
-                view! {
-                    <div class="input-field">
-                        <div class="shape-row leaf">
-                            <span class="shape-chevron" aria-hidden="true"></span>
-                            <span class="shape-name-type">
-                                <span class="shape-name" class:used=used>{field.name.clone()}</span>
-                                <span class="shape-type">{field.typ.clone()}</span>
-                                {field.required.then(|| view! { <span class="input-badge required">"required"</span> })}
-                                {field.default.clone().map(|d| view! { <span class="input-badge">{format!("default {d}")}</span> })}
-                            </span>
-                            {chips(everywhere(&field), on_reader)}
-                        </div>
-                        {(!field.description.is_empty()).then(|| view! {
-                            <p class="input-description">{field.description.clone()}</p>
-                        })}
-                    </div>
+                let item = field_item(&field);
+                match on_reader {
+                    Some(on_reader) => view! { <FieldRow field=item>{chips(everywhere(&field), on_reader)}</FieldRow> }.into_any(),
+                    None => view! { <FieldRow field=item /> }.into_any(),
                 }
             }).collect_view()}
-        </div>
+        </FieldList>
     }
     .into_any()
 }
@@ -382,7 +385,7 @@ pub fn OutputMap(rows: Vec<OutRow>, mode: String, on_ref: Callback<String>) -> i
     view! {
         <p class="shape-note">{finish_note(&mode)}</p>
         {(!rows.is_empty()).then(|| view! {
-            <div class="shape-tree">
+            <FieldList>
                 {rows.into_iter().map(|row| {
                     let value = match row.value {
                         OutValue::Ref(reference) => {
@@ -395,28 +398,18 @@ pub fn OutputMap(rows: Vec<OutRow>, mode: String, on_ref: Callback<String>) -> i
                         }
                         OutValue::Literal(text) => view! { <code class="output-literal">{text}</code> }.into_any(),
                         OutValue::Template(refs) => view! {
-                            <span class="shape-refs">
-                                <span class="shape-use">"text with"</span>
-                                {refs.into_iter().map(|reference| {
-                                    let target = reference.clone();
-                                    view! { <button type="button" class="shape-ref" title=reference.clone() on:click=move |_| on_ref.run(target.clone())>{reference.clone()}</button> }
-                                }).collect_view()}
-                            </span>
+                            <span class="shape-use">"text with"</span>
+                            {refs.into_iter().map(|reference| {
+                                let target = reference.clone();
+                                view! { <button type="button" class="shape-ref" title=reference.clone() on:click=move |_| on_ref.run(target.clone())>{reference.clone()}</button> }
+                            }).collect_view()}
                         }
                         .into_any(),
                     };
-                    view! {
-                        <div class="shape-row leaf">
-                            <span class="shape-chevron" aria-hidden="true"></span>
-                            <span class="shape-name-type">
-                                <span class="shape-name used">{row.name.clone()}</span>
-                                <span class="shape-type">{row.typ.clone()}</span>
-                            </span>
-                            <span class="shape-refs">{value}</span>
-                        </div>
-                    }
+                    let item = FieldItem { name: row.name.clone(), typ: row.typ.clone(), ..FieldItem::default() };
+                    view! { <FieldRow field=item>{value}</FieldRow> }
                 }).collect_view()}
-            </div>
+            </FieldList>
         })}
     }
 }
