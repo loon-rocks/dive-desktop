@@ -1,13 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bridge;
 mod settings;
 mod shell;
 mod workspace;
 
-use loon_dive_ipc::{Settings, WorkspaceState};
+use bridge::interlocutor::Asks;
+use bridge::runs::Runs;
+use loon_dive_ipc::{ActivityItem, RunEvent, Settings, WorkspaceState};
 use shell::Shell;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -70,6 +73,65 @@ fn update_settings(
     Ok(settings)
 }
 
+fn publish_activity(app: &tauri::AppHandle, runs: &Runs) {
+    let _ = app.emit("activity", runs.snapshot());
+}
+
+#[tauri::command]
+fn activity(runs: State<'_, Arc<Runs>>) -> Vec<ActivityItem> {
+    runs.snapshot()
+}
+
+#[tauri::command]
+fn answer(asks: State<'_, Arc<Asks>>, id: u64, value: Option<serde_json::Value>) -> bool {
+    asks.answer(id, value)
+}
+
+#[tauri::command]
+async fn smoke_run(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
+    asks: State<'_, Arc<Asks>>,
+    message: String,
+    channel: tauri::ipc::Channel<RunEvent>,
+) -> Result<(), String> {
+    if !cfg!(debug_assertions) {
+        return Err("smoke runs exist only in dev builds".to_string());
+    }
+    let runtime = shell
+        .runtime()
+        .await
+        .ok_or("this workspace's config doesn't load")?;
+    let runs = runs.inner().clone();
+    let id = runs.start("Smoke run");
+    publish_activity(&app, &runs);
+    let emit: bridge::Emit = Arc::new(move |event| {
+        let _ = channel.send(event);
+    });
+    let on_wait: bridge::interlocutor::OnWait = {
+        let app = app.clone();
+        let runs = runs.clone();
+        Arc::new(move |waiting| {
+            runs.waiting(id, waiting);
+            publish_activity(&app, &runs);
+        })
+    };
+    let store: Arc<dyn graph_core::Store> = Arc::new(graph_store::MemoryStore::new());
+    let result = bridge::turn::chat_turn(
+        &runtime,
+        store,
+        &message,
+        emit,
+        asks.inner().clone(),
+        on_wait,
+    )
+    .await;
+    runs.finish(id);
+    publish_activity(&app, &runs);
+    result
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -86,12 +148,17 @@ fn main() {
             let shell = Shell::new(data_dir, workspace::default_root());
             tauri::async_runtime::block_on(shell.start());
             app.manage(shell);
+            app.manage(Arc::new(Runs::default()));
+            app.manage(Arc::new(Asks::default()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             workspace_state,
             app_settings,
             update_settings,
+            activity,
+            answer,
+            smoke_run,
             open_workspace,
             pick_workspace
         ])

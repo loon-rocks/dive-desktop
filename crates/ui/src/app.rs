@@ -1,12 +1,13 @@
 use crate::ipc;
 use crate::section::Section;
+use crate::shell::activity::ActivityPanel;
 use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
 use crate::shell::panes::{self, Pane};
 use crate::theme::{self, CHOICES};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{Settings, ThemeChoice, WorkspaceState, WorkspaceStatus};
+use loon_dive_ipc::{ActivityItem, Settings, ThemeChoice, WorkspaceState, WorkspaceStatus};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 
@@ -17,6 +18,7 @@ pub fn App() -> impl IntoView {
     let settings = RwSignal::new(Settings::default());
     let os_dark = RwSignal::new(false);
     let ready = RwSignal::new(false);
+    let activity = RwSignal::new(Vec::<ActivityItem>::new());
 
     spawn_local(async move {
         if let Ok(state) = ipc::workspace_state().await {
@@ -28,6 +30,15 @@ pub fn App() -> impl IntoView {
             settings.set(saved);
         }
         request_animation_frame(move || ready.set(true));
+    });
+    spawn_local(async move {
+        if let Ok(items) = ipc::activity().await {
+            activity.set(items);
+        }
+        ipc::listen("activity", move |items: Vec<ActivityItem>| {
+            activity.set(items)
+        })
+        .await;
     });
     watch_os_theme(os_dark);
 
@@ -69,7 +80,7 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="shell" class:ready=move || ready.get()>
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
@@ -95,9 +106,7 @@ pub fn App() -> impl IntoView {
             </main>
             <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
                 <aside class="detail" aria-label="Detail panel">
-                    <div class="placeholder">
-                        <span>"Details for what you select appear here."</span>
-                    </div>
+                    <ActivityPanel />
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </aside>
             </div>

@@ -26,7 +26,7 @@ One PR per task, to main. "Verify" always includes `mise run lint` and `mise run
     - Live: open `~/Development/graph`.
   - Files: `crates/app/src/{shell.rs,workspace.rs,commands.rs}`, `crates/ipc/src/workspace.rs`, `crates/ui/src/shell/{header.rs,switcher.rs}`, `crates/app/Cargo.toml`
 
-- [ ] **3. Panes and theme**
+- [x] **3. Panes and theme**
   - Acceptance:
     - ⌘B and ⌥⌘B, and the toggle buttons at each pane's inner bottom corner, hide and show the left and right panes. Pane state survives a relaunch.
     - Theme offers System, Light and Dark. Dark uses the Dimmed tokens; System follows the OS live; switching needs no reload.

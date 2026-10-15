@@ -1,0 +1,266 @@
+use super::interlocutor::{Asks, OnWait, UiInterlocutor};
+use super::sink::ChannelSink;
+use super::Emit;
+use graph_core::Store;
+use graph_runtime::chat::ChatStart;
+use graph_runtime::runtime::{PipelineHooks, Runtime};
+use std::sync::Arc;
+
+pub async fn chat_turn(
+    runtime: &Runtime,
+    store: Arc<dyn Store>,
+    message: &str,
+    emit: Emit,
+    asks: Arc<Asks>,
+    on_wait: OnWait,
+) -> Result<(), String> {
+    let hooks = PipelineHooks {
+        interlocutor: Some(Arc::new(UiInterlocutor::new(emit.clone(), asks, on_wait))),
+        ..Default::default()
+    };
+    let sink = Arc::new(ChannelSink::new(emit));
+    let mut chat = ChatStart::resolve(runtime, store, None, None)
+        .await
+        .map_err(|error| format!("{error:#}"))?
+        .open(runtime, sink, hooks, Some("chat".to_string()))
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    chat.send(message)
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use futures::StreamExt;
+    use graph_config::{ModelChoice, ModelRoles};
+    use graph_core::pipeline::{AskOutcome, AskRequest, Interlocutor};
+    use graph_llm::types::{
+        ChatRequest, ChatResponse, EventStream, StopReason, StreamEvent, Usage,
+    };
+    use graph_llm::{ChatProvider, LlmError, ModelRouter};
+    use graph_runtime::packs::InstalledPacks;
+    use graph_runtime::runtime::RuntimeOptions;
+    use loon_dive_ipc::RunEvent;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    struct Streaming;
+
+    #[async_trait]
+    impl ChatProvider for Streaming {
+        async fn chat(&self, _: ChatRequest) -> Result<ChatResponse, LlmError> {
+            Err(LlmError::Unsupported("stream only".to_string()))
+        }
+
+        async fn chat_stream(&self, _: ChatRequest) -> Result<EventStream, LlmError> {
+            let done = ChatResponse {
+                content: Some("Hello there".to_string()),
+                tool_calls: Vec::new(),
+                thinking: Vec::new(),
+                structured: None,
+                stop_reason: StopReason::EndTurn,
+                usage: Usage::default(),
+            };
+            Ok(futures::stream::iter(vec![
+                Ok(StreamEvent::TextDelta("Hello ".to_string())),
+                Ok(StreamEvent::TextDelta("there".to_string())),
+                Ok(StreamEvent::Completed(done)),
+            ])
+            .boxed())
+        }
+    }
+
+    fn runtime() -> Runtime {
+        let mut config = graph_config::Config::default();
+        config.tools.paths = Vec::new();
+        config.plans.paths = Vec::new();
+        let provider: Arc<dyn ChatProvider> = Arc::new(Streaming);
+        let router = ModelRouter::with_providers(
+            HashMap::from([("scripted".to_string(), provider)]),
+            ModelRoles::from([(
+                "default",
+                ModelChoice {
+                    provider: "scripted".to_string(),
+                    model: "scripted".to_string(),
+                    temperature: None,
+                    description: None,
+                    fallbacks: Vec::new(),
+                    context_window: None,
+                },
+            )]),
+        );
+        let options = RuntimeOptions {
+            storage_backend: Some("memory".to_string()),
+            capture_content: false,
+        };
+        Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap()
+    }
+
+    fn collector() -> (Emit, Arc<Mutex<Vec<RunEvent>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        (
+            Arc::new(move |event| sink.lock().unwrap().push(event)),
+            events,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_turn_streams_its_events_in_emission_order() {
+        let runtime = runtime();
+        let store = runtime.store().unwrap();
+        let (emit, events) = collector();
+        chat_turn(
+            &runtime,
+            store,
+            "hi",
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+        )
+        .await
+        .unwrap();
+        let events = events.lock().unwrap().clone();
+        assert!(matches!(events.first(), Some(RunEvent::Started { name, .. }) if name == "chat"));
+        let text: String = events
+            .iter()
+            .filter_map(|event| match event {
+                RunEvent::TextDelta { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(text, "Hello there");
+        let finished = events
+            .iter()
+            .position(|event| {
+                matches!(
+                    event,
+                    RunEvent::Finished {
+                        is_error: false,
+                        ..
+                    }
+                )
+            })
+            .expect("the run finishes");
+        let last_delta = events
+            .iter()
+            .rposition(|event| matches!(event, RunEvent::TextDelta { .. }))
+            .unwrap();
+        assert!(last_delta < finished);
+    }
+
+    fn request() -> AskRequest {
+        AskRequest {
+            path: graph_core::pipeline::StepPath::top("E0"),
+            call_stack: Vec::new(),
+            prompt: "Which repo?".to_string(),
+            schema: serde_json::json!({"type": "object", "properties": {"repo": {"type": "string"}}}),
+            default: None,
+        }
+    }
+
+    async fn ask_and_reply(reply: Option<serde_json::Value>) -> (AskOutcome, Vec<bool>) {
+        let asks = Arc::new(Asks::default());
+        let waits = Arc::new(Mutex::new(Vec::new()));
+        let seen = waits.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let emit: Emit = Arc::new(move |event| {
+            let _ = tx.send(event);
+        });
+        let interlocutor = UiInterlocutor::new(
+            emit,
+            asks.clone(),
+            Arc::new(move |waiting| seen.lock().unwrap().push(waiting)),
+        );
+        let answerer = tokio::spawn(async move {
+            while let Some(event) = rx.recv().await {
+                if let RunEvent::Ask { id, prompt, .. } = event {
+                    assert_eq!(prompt, "Which repo?");
+                    assert!(asks.answer(id, reply.clone()));
+                    assert!(!asks.answer(id, reply), "an answer is delivered once");
+                    break;
+                }
+            }
+        });
+        let outcome = interlocutor.ask(request()).await;
+        answerer.await.unwrap();
+        let waits = waits.lock().unwrap().clone();
+        (outcome, waits)
+    }
+
+    #[tokio::test]
+    async fn an_answered_question_resumes_with_the_value() {
+        let (outcome, waits) = ask_and_reply(Some(serde_json::json!({"repo": "graph"}))).await;
+        match outcome {
+            AskOutcome::Answered(value) => assert_eq!(value["repo"], "graph"),
+            other => panic!("expected an answer, got {other:?}"),
+        }
+        assert_eq!(waits, vec![true, false]);
+    }
+
+    #[tokio::test]
+    async fn a_declined_question_resumes_as_declined() {
+        let (outcome, _) = ask_and_reply(None).await;
+        assert!(matches!(outcome, AskOutcome::Declined));
+    }
+
+    #[tokio::test]
+    async fn concurrent_runs_keep_their_events_apart() {
+        let runtime = Arc::new(runtime());
+        let (first, first_events) = collector();
+        let (second, second_events) = collector();
+        let a = {
+            let runtime = runtime.clone();
+            tokio::spawn(async move {
+                let store = runtime.store().unwrap();
+                chat_turn(
+                    &runtime,
+                    store,
+                    "one",
+                    first,
+                    Arc::new(Asks::default()),
+                    Arc::new(|_| {}),
+                )
+                .await
+            })
+        };
+        let b = {
+            let runtime = runtime.clone();
+            tokio::spawn(async move {
+                let store = runtime.store().unwrap();
+                chat_turn(
+                    &runtime,
+                    store,
+                    "two",
+                    second,
+                    Arc::new(Asks::default()),
+                    Arc::new(|_| {}),
+                )
+                .await
+            })
+        };
+        a.await.unwrap().unwrap();
+        b.await.unwrap().unwrap();
+        for events in [first_events, second_events] {
+            let events = events.lock().unwrap();
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(e, RunEvent::Started { .. }))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(e, RunEvent::Finished { .. }))
+                    .count(),
+                1
+            );
+        }
+    }
+}

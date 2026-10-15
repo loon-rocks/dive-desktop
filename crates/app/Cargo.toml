@@ -15,9 +15,14 @@ tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2"
 graph-runtime = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
 graph-config = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
-tokio = { version = "1", features = ["sync"] }
+graph-core = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
+graph-store = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
+graph-llm = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
+async-trait = "0.1"
+tokio = { version = "1", features = ["sync", "macros", "rt"] }
 anyhow = "1"
 dirs = "5"
 
 [dev-dependencies]
 tempfile = "3"
+futures = "0.3"

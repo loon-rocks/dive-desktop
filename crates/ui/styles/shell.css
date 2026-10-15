@@ -262,9 +262,9 @@ body {
   width: 360px;
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+  flex-direction: column;
+  padding: 16px 16px 72px;
+  overflow-y: auto;
   background: var(--ground);
   border-left: 1px solid var(--border);
 }
@@ -407,4 +407,170 @@ body {
   .shell.ready .main .pane-button {
     animation: none;
   }
+}
+
+.activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.activity-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.activity.waiting {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.activity.waiting .activity-dot {
+  background: var(--danger);
+}
+
+.activity-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.activity-panel h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.smoke {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.smoke-row {
+  display: flex;
+  gap: 6px;
+}
+
+.activity-panel input,
+.question input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.activity-panel button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.activity-panel button.primary,
+.smoke button {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.activity-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.transcript p {
+  margin: 0;
+}
+
+.line-text {
+  white-space: pre-wrap;
+}
+
+.line-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--tool);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.line-tool code {
+  font-family: var(--font-mono);
+  color: var(--tool-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line-tool[data-state="failed"] span {
+  color: var(--danger);
+}
+
+.line-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.question-prompt {
+  margin: 0;
+  font-weight: 500;
+}
+
+.question-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.question-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.run-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
 }

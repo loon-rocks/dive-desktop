@@ -2,6 +2,7 @@ use crate::workspace::{self, Loaded, Remembered};
 use graph_runtime::runtime::{Runtime, RuntimeOptions};
 use loon_dive_ipc::{WorkspaceState, WorkspaceStatus};
 use std::path::PathBuf;
+use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub struct Shell {
@@ -12,7 +13,7 @@ pub struct Shell {
 
 struct Inner {
     root: PathBuf,
-    runtime: Option<Runtime>,
+    runtime: Option<Arc<Runtime>>,
     status: WorkspaceStatus,
     remembered: Remembered,
 }
@@ -53,13 +54,17 @@ impl Shell {
             let _ = inner.remembered.save(&self.data_dir);
         }
         let (runtime, status) = match workspace::load(&root, RuntimeOptions::default()) {
-            Loaded::Ready(runtime) => (Some(*runtime), WorkspaceStatus::Ready),
+            Loaded::Ready(runtime) => (Some(Arc::from(runtime)), WorkspaceStatus::Ready),
             Loaded::Failed(problems) => (None, WorkspaceStatus::Failed { problems }),
         };
         inner.root = root;
         inner.runtime = runtime;
         inner.status = status;
         self.describe(&inner)
+    }
+
+    pub async fn runtime(&self) -> Option<Arc<Runtime>> {
+        self.inner.lock().await.runtime.clone()
     }
 
     pub async fn state(&self) -> WorkspaceState {

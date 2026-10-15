@@ -1,15 +1,17 @@
 use crate::app::PaneButton;
 use crate::section::Section;
+use crate::shell::activity::ActivityIndicator;
 use crate::shell::icons::SectionIcon;
 use crate::shell::panes::Pane;
 use crate::shell::switcher::WorkspaceSwitcher;
 use leptos::prelude::*;
-use loon_dive_ipc::WorkspaceState;
+use loon_dive_ipc::{ActivityItem, WorkspaceState};
 
 #[component]
 pub fn Nav(
     current: RwSignal<Section>,
     workspace: RwSignal<Option<WorkspaceState>>,
+    activity: RwSignal<Vec<ActivityItem>>,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -22,6 +24,7 @@ pub fn Nav(
                     .collect_view()}
             </div>
             <div class="nav-spacer"></div>
+            <ActivityIndicator items=activity />
             <NavItem section=Section::Settings current />
             <PaneButton pane=Pane::Left shown=true on_click=on_hide />
         </nav>

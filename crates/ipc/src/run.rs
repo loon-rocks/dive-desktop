@@ -1,0 +1,105 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RunEvent {
+    Started {
+        name: String,
+        session_id: Option<String>,
+    },
+    TextDelta {
+        text: String,
+    },
+    SolverDelta {
+        text: String,
+    },
+    Handoff {
+        from: String,
+        to: String,
+        back: bool,
+    },
+    ToolStarted {
+        name: String,
+        args: Value,
+    },
+    ToolFinished {
+        name: String,
+        millis: u64,
+        is_error: bool,
+    },
+    StepStarted {
+        call_stack: Vec<String>,
+        path: String,
+        tool: String,
+        input: Value,
+    },
+    StepFinished {
+        call_stack: Vec<String>,
+        path: String,
+        tool: String,
+        result: Value,
+        is_error: bool,
+        millis: u64,
+    },
+    Planning,
+    Synthesizing,
+    Usage {
+        summary: String,
+    },
+    Ask {
+        id: u64,
+        prompt: String,
+        schema: Value,
+        default: Option<Value>,
+    },
+    Finished {
+        output: Value,
+        is_error: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RunState {
+    Running,
+    WaitingOnUser,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityItem {
+    pub id: u64,
+    pub label: String,
+    pub state: RunState,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_events_are_tagged_by_kind() {
+        let event = RunEvent::Ask {
+            id: 7,
+            prompt: "Which repo?".to_string(),
+            schema: serde_json::json!({"type": "object"}),
+            default: None,
+        };
+        let text = serde_json::to_string(&event).unwrap();
+        assert!(text.starts_with(r#"{"kind":"ask""#), "{text}");
+        assert_eq!(serde_json::from_str::<RunEvent>(&text).unwrap(), event);
+        let planning = serde_json::to_string(&RunEvent::Planning).unwrap();
+        assert_eq!(planning, r#"{"kind":"planning"}"#);
+    }
+
+    #[test]
+    fn activity_items_round_trip() {
+        let item = ActivityItem {
+            id: 1,
+            label: "Smoke run".to_string(),
+            state: RunState::WaitingOnUser,
+        };
+        let text = serde_json::to_string(&item).unwrap();
+        assert_eq!(serde_json::from_str::<ActivityItem>(&text).unwrap(), item);
+    }
+}
