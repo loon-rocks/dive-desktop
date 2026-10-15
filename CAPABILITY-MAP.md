@@ -10,7 +10,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) |
 | `drafting-engine` | graph | Network outline tools, agent_drafter → plan_drafter handoff, a draft pane holding several items, test runs of unsaved networks, forward references | `graph-runtime` | — |
 | `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) |
-| `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | — |
+| `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) |
 | `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — |
 | `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | — |
 | `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | — |

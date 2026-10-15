@@ -3,3 +3,4 @@
 /crates/app/gen/
 node_modules/
 .DS_Store
+.claude/
