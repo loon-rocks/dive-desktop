@@ -16,6 +16,7 @@ pub fn App() -> impl IntoView {
     let workspace = RwSignal::new(None::<WorkspaceState>);
     let settings = RwSignal::new(Settings::default());
     let os_dark = RwSignal::new(false);
+    let ready = RwSignal::new(false);
 
     spawn_local(async move {
         if let Ok(state) = ipc::workspace_state().await {
@@ -26,6 +27,7 @@ pub fn App() -> impl IntoView {
         if let Ok(saved) = ipc::app_settings().await {
             settings.set(saved);
         }
+        request_animation_frame(move || ready.set(true));
     });
     watch_os_theme(os_dark);
 
@@ -65,10 +67,10 @@ pub fn App() -> impl IntoView {
     };
 
     view! {
-        <div class="shell">
-            <Show when=left>
+        <div class="shell" class:ready=move || ready.get()>
+            <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
                 <Nav current workspace on_hide=Callback::new(move |_| toggle(Pane::Left)) />
-            </Show>
+            </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
@@ -91,14 +93,14 @@ pub fn App() -> impl IntoView {
                     <PaneButton pane=Pane::Right shown=false on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </Show>
             </main>
-            <Show when=right>
+            <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
                 <aside class="detail" aria-label="Detail panel">
                     <div class="placeholder">
                         <span>"Details for what you select appear here."</span>
                     </div>
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </aside>
-            </Show>
+            </div>
         </div>
     }
 }

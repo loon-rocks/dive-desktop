@@ -20,7 +20,8 @@ body {
 
 .nav {
   position: relative;
-  flex: 0 0 232px;
+  flex: none;
+  width: 232px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -257,7 +258,8 @@ body {
 
 .detail {
   position: relative;
-  flex: 0 0 360px;
+  flex: none;
+  width: 360px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -352,4 +354,57 @@ body {
   margin: 8px 0 0;
   font-size: 13px;
   color: var(--muted);
+}
+
+.pane-slot {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+}
+
+.pane-slot.left {
+  justify-content: flex-end;
+  width: 232px;
+}
+
+.pane-slot.right {
+  justify-content: flex-start;
+  width: 360px;
+}
+
+.pane-slot.collapsed {
+  width: 0;
+}
+
+.pane-slot.collapsed > * {
+  opacity: 0;
+}
+
+.shell.ready .pane-slot {
+  transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.shell.ready .pane-slot > * {
+  transition: opacity 120ms ease-out;
+}
+
+.shell.ready .main .pane-button {
+  animation: pane-button-in 120ms ease-out 180ms backwards;
+}
+
+@keyframes pane-button-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell.ready .pane-slot,
+  .shell.ready .pane-slot > * {
+    transition: none;
+  }
+
+  .shell.ready .main .pane-button {
+    animation: none;
+  }
 }
