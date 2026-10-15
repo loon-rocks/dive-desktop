@@ -1,4 +1,5 @@
 mod app;
+mod ds;
 mod ipc;
 mod section;
 mod shell;

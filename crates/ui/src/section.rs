@@ -7,6 +7,7 @@ pub enum Section {
     Tools,
     Packs,
     Settings,
+    DesignSystem,
 }
 
 impl Section {
@@ -26,6 +27,7 @@ impl Section {
             Section::Tools => "Tools",
             Section::Packs => "Packs",
             Section::Settings => "Settings",
+            Section::DesignSystem => "Design system",
         }
     }
 
@@ -37,6 +39,7 @@ impl Section {
             Section::Tools => "User tools, pack tools, MCP servers and built-ins.",
             Section::Packs => "Installed packs and the graph-packs registry.",
             Section::Settings => "Models, providers, secrets and config layers.",
+            Section::DesignSystem => "Every component in every state, light and Dimmed.",
         }
     }
 }

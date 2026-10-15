@@ -1,3 +1,4 @@
+use crate::ds::gallery::Gallery;
 use crate::ipc;
 use crate::section::Section;
 use crate::shell::activity::ActivityPanel;
@@ -31,6 +32,13 @@ pub fn App() -> impl IntoView {
                 action: Callback::new(move |_| current.set(section)),
             }),
     );
+    if cfg!(debug_assertions) {
+        palette.register([PaletteEntry {
+            label: Section::DesignSystem.label().to_string(),
+            detail: "Dev builds".to_string(),
+            action: Callback::new(move |_| current.set(Section::DesignSystem)),
+        }]);
+    }
 
     spawn_local(async move {
         if let Ok(state) = ipc::workspace_state().await {
@@ -108,6 +116,7 @@ pub fn App() -> impl IntoView {
             <main class="main">
                 {move || match (problems(), current.get()) {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
+                    (None, Section::DesignSystem) => view! { <Gallery /> }.into_any(),
                     (None, Section::Settings) => view! {
                         <SettingsPage settings save=Callback::new(save) />
                     }

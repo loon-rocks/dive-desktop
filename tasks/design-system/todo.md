@@ -2,7 +2,7 @@
 
 One PR per task, to main, each from its own worktree. "Verify" always includes `mise run lint`, `mise run test` and the release launch check.
 
-- [ ] **1. Foundations**
+- [x] **1. Foundations**
   - Acceptance:
     - `ds::Kind` and `ItemState`, with the state → class mapping.
     - The status, queued, edge and node tokens, each with a Dimmed value.

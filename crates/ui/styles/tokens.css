@@ -12,7 +12,8 @@
   font-display: swap;
 }
 
-:root {
+:root,
+[data-theme="light"] {
   color-scheme: light;
   --font-sans: "Geist", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
@@ -44,9 +45,31 @@
   --tool: #b0367c;
   --tool-tint: #fae9f2;
   --tool-ink: #962c68;
+
+  --testing-bg: #e6ebfa;
+  --testing-fg: #1e3a94;
+  --testing-border: #8ea2e0;
+  --testing-track: #c9d3f2;
+  --ready-bg: #e3f1e6;
+  --ready-fg: #1f5129;
+  --ready-border: #9cc7a5;
+  --failed-bg: #fbeae6;
+  --failed-fg: #a3341f;
+  --failed-border: #d98c7c;
+  --failed-surface: #fff8f6;
+  --missing-bg: #fbf0d9;
+  --missing-fg: #7a4e00;
+  --missing-border: #c99a3c;
+  --missing-surface: #fffbf2;
+  --neutral-bg: #eceae4;
+  --neutral-fg: #3a3935;
+  --queued-border: #c9c6be;
+  --subagent: #a85410;
+  --edge-uses: #8a877e;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-theme="dark"] {
   color-scheme: dark;
   --ground: #22272e;
   --surface: #2d333b;
@@ -74,4 +97,24 @@
   --tool: #cf5599;
   --tool-tint: #4d3a4e;
   --tool-ink: #f2a6cf;
+  --testing-bg: #35415d;
+  --testing-fg: #a8bbf7;
+  --testing-border: #415590;
+  --testing-track: #415590;
+  --ready-bg: #374e47;
+  --ready-fg: #8fd3a0;
+  --ready-border: #45775a;
+  --failed-bg: #513f41;
+  --failed-fg: #f29c8a;
+  --failed-border: #86524a;
+  --failed-surface: #513f41;
+  --missing-bg: #4f493c;
+  --missing-fg: #e8c072;
+  --missing-border: #826a3c;
+  --missing-surface: #4f493c;
+  --neutral-bg: #3c434d;
+  --neutral-fg: #c5ced8;
+  --queued-border: #59626f;
+  --subagent: #e08a45;
+  --edge-uses: #7c8794;
 }
