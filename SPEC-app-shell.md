@@ -4,7 +4,7 @@ Module `app-shell` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Depends on `grap
 
 ## Objective
 
-A desktop app for macOS and Linux that opens a graph workspace, runs `graph-runtime` in-process in the Tauri core, and provides the frame every v1 section renders into. When it is done, every later desktop module adds a section to a working, signed, self-updating app instead of building infrastructure.
+A desktop app for macOS and Linux that opens a graph workspace, runs `graph-runtime` in-process in the Tauri core, and provides the frame every v1 section renders into. When it is done, every later desktop module adds a section to a working app instead of building infrastructure.
 
 A workspace is a project's `./.graph` layered over the global `~/.config/graph`, or the global layer alone: the same files the CLI reads and writes. The app never keeps its own copy of graph's config or data.
 
@@ -16,7 +16,7 @@ The shell covers:
 - Theme: System, Light, or Dark. Dark uses the Dimmed palette.
 - The IPC bridge between the Leptos UI and the runtime. Request/response commands, a streamed event channel per run, and interlocutor questions that the UI answers.
 - An activity indicator for running turns, a turn waiting on the user, and pack updates. The shell provides the slot and the turn states; `packs` adds update notices.
-- Packaging: a signed and notarized dmg (macOS arm64), an AppImage (Linux x86_64), and an in-app updater.
+- Local builds: `mise run build` produces an unsigned app bundle for the machine it runs on. Signing, notarization, an updater and published releases are out of v1.
 
 Not in this module: the ⌘K command palette contents (each section registers its own entries later; the shell ships the empty palette), the design-system components beyond the colour and spacing tokens the frame itself uses, and any section's content.
 
@@ -27,7 +27,7 @@ Design reference: canvas boards "Information architecture" (Main), "Chats · bui
 | Piece | Choice |
 |---|---|
 | Language | Rust stable, same toolchain as graph's CI (1.94) |
-| Desktop | Tauri 2.12.3 with tauri-plugin-dialog (folder picker), tauri-plugin-updater, tauri-plugin-window-state |
+| Desktop | Tauri 2.12.3 with tauri-plugin-dialog (folder picker), tauri-plugin-window-state |
 | UI | Leptos 0.8.22, client-side rendering, compiled to wasm32 by Trunk |
 | Engine | `graph-runtime`, pinned by git tag on `github.com/tylerdavis/graph` (a branch rev until the first tag that contains it) |
 | Tooling | mise, matching graph's task names |
@@ -38,10 +38,9 @@ The UI talks to Tauri through `wasm-bindgen` bindings to `window.__TAURI__.core`
 
 ```bash
 mise run dev       # cargo tauri dev (Trunk serves the UI, the core reloads on change)
-mise run build     # cargo tauri build: dmg on macOS, AppImage on Linux
+mise run build     # cargo tauri build --no-bundle on Linux; an unsigned Loon Dive.app on macOS
 mise run test      # cargo test --workspace
-mise run lint      # cargo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p graph-desktop-ui --target wasm32-unknown-unknown -D warnings
-mise run release   # tag, build, sign, and publish the updater manifest (see Open questions)
+mise run lint      # cargo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p loon-dive-ui --target wasm32-unknown-unknown -D warnings
 ```
 
 ## Project structure
@@ -49,21 +48,21 @@ mise run release   # tag, build, sign, and publish the updater manifest (see Ope
 ```
 Cargo.toml                 workspace
 mise.toml                  toolchain and tasks
-crates/app/                Tauri core binary (graph-desktop)
+crates/app/                Tauri core binary (loon-dive)
   tauri.conf.json
   capabilities/            Tauri permission sets, one file per window
   icons/
   src/main.rs              builder, plugins, state, shutdown
   src/workspace.rs         open/close a workspace, recents
   src/bridge/              Tauri commands and the EventSink / Interlocutor adapters
-crates/ui/                 Leptos app (graph-desktop-ui), wasm32
+crates/ui/                 Leptos app (loon-dive-ui), wasm32
   index.html, Trunk.toml
   src/app.rs               root component, routing between sections
   src/shell/               nav, panes, workspace switcher, activity, palette frame
   src/theme.rs             theme state and token switching
   src/ipc.rs               typed wrappers over invoke/listen/Channel
   styles/tokens.css        light and Dimmed colour tokens, 4px radius, spacing
-crates/ipc/                serde types shared by app and ui (graph-desktop-ipc); no tokio, builds for wasm32
+crates/ipc/                serde types shared by app and ui (loon-dive-ipc); no tokio, builds for wasm32
 CAPABILITY-MAP.md, SPEC-*.md
 ```
 
@@ -109,7 +108,7 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
   - Use a temp dir as the global layer and another as the project.
   - The tests cover opening a workspace, global only, invalid config (the error text matches `graph config check`), recents persistence, event ordering through the channel adapter, an interlocutor round trip, and shutdown stopping MCP children.
 - **`crates/ui`:** pure state logic (pane toggles, theme resolution, nav selection) lives in plain functions with native unit tests. Component rendering is checked by hand in the first PR. wasm browser tests are added only if a regression justifies them.
-- **Packaging:** a manual checklist per release on macOS arm64 and Linux x86_64. Covers install, launch, opening a workspace, quitting with an MCP server connected, and updating to the next build.
+- **Local build:** a manual check after `mise run build`: launch the built app, open a workspace, quit with an MCP server connected.
 - **Isolation:** tests never touch the real `~/.config/graph` or the real data dir.
 
 ## Boundaries
@@ -124,12 +123,10 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
   - New Tauri permissions or capabilities.
   - Moving the `graph-runtime` pin.
   - CI configuration.
-  - Signing identities, the updater endpoint and its key.
   - Any change needed in the graph repo.
 - **Never:**
   - Shell out to the `graph` binary for anything `graph-runtime` provides.
   - Load remote URLs in the webview.
-  - Commit signing keys, certificates or updater private keys.
   - Write to the user's real graph config or data in tests.
   - Reimplement config layering or file formats in the app.
 
@@ -142,13 +139,9 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
 5. Theme offers System, Light and Dark. Dark uses the Dimmed tokens (ground #22272E, surface #2D333B, ink #E6EDF3). Switching applies without a reload, and System follows the OS setting live.
 6. A streamed run delivers runtime events to the UI in emission order over a per-run channel. An interlocutor question raised in the runtime appears in the UI, and the answer resumes the run.
 7. Quitting while an MCP server is connected leaves no child process behind, checked with `ps` after quit.
-8. `mise run build` produces a signed and notarized arm64 dmg and an x86_64 AppImage. An installed build finds a newer build at the updater endpoint, installs it and relaunches.
+8. `mise run build` produces an app that launches from Finder on macOS, named Loon Dive, with bundle identifier `cool.davis.loondive`.
 9. `mise run lint` and `mise run test` pass.
 
 ## Open questions
 
-1. **CI:** do Forgejo Actions runners exist on code.home.davis.cool, and is one of them a Mac? Signing and notarizing need macOS. Without a Mac runner, release builds run locally through `mise run release`.
-2. **Release and updater hosting:** the updater endpoint and the downloads must be publicly reachable. The options are a Forgejo release here, GitHub releases on a public repo, or a static host.
-3. **Apple Developer ID:** is a Developer ID Application certificate available for signing and notarization?
-4. **Identity:** the app name ("graph"?) and the bundle identifier.
-5. **Windows:** single window with one workspace at a time in v1, or a window per workspace? This spec assumes a single window.
+1. **Windows:** single window with one workspace at a time in v1, or a window per workspace? This spec assumes a single window.

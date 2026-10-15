@@ -134,5 +134,5 @@ graph's `CLAUDE.md` conventions apply. Secret-specific rules:
 ## Open questions
 
 1. **Reveal:** should revealing a value in the desktop need OS authentication? The canvas says "macOS may ask for your login password first". keyring reads usually don't prompt for items the app created, so a forced prompt would need LocalAuthentication.
-2. **Item ownership:** items written by the `graph` binary and by the desktop app have different code signatures, so macOS may prompt when one reads the other's item. The fix is either a shared keychain access group, which needs both signed with the same team, or the desktop writing through `graph-runtime` inside its own process and accepting a one-time "Always allow" prompt.
+2. **Item ownership:** the `graph` binary and the unsigned Loon Dive app are different Keychain clients, so macOS asks once ("Always allow") when one reads an item the other wrote, and asks again after each rebuild of an unsigned binary. Without a Developer ID there is no shared access group; is the prompt acceptable for local use?
 3. **Store write in the desktop:** should "Save environment value to Keychain" (Settings › Secrets) exist in v1? It copies a value from the app's own environment, which on macOS is the launchd environment rather than the shell's.

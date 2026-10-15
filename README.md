@@ -1,4 +1,4 @@
-# graph desktop
+# Loon Dive
 
 A desktop app for [graph](https://github.com/tylerdavis/graph): chat with your agents, draft and test agent networks, browse plans, manage tools, MCP servers and packs. It runs the graph engine in-process over the same files the `graph` CLI reads.
 
