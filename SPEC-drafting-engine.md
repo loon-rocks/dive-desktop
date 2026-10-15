@@ -55,8 +55,9 @@ The `agents` module adds network drafting on top. Chats gains drafting mode:
 - The workbench TUI keeps working, with screenshot tests updated where the pane now lists several drafts.
 - Docs describe outlines, the draft list and test runs.
 
+Test runs use each agent's own `model` role, never a cheaper one: a test on another model says nothing about how the agent behaves.
+
 ## Decide
 
 1. **Agent:** a new `network_drafter`, or extend `agent_drafter` to handle networks?
 2. **Save:** should saving drafted plans and tools go with the network all at once, or be saved first as each one is drafted? This spec assumes all at once.
-3. **Test runs:** should they use the real model, or a cheaper role? This spec assumes the agents' own `model` roles.
