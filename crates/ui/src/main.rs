@@ -1,4 +1,5 @@
 mod app;
+mod chats;
 mod ds;
 mod ipc;
 mod section;

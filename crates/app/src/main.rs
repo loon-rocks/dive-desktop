@@ -1,13 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
+mod chat;
 mod settings;
 mod shell;
 mod workspace;
 
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
-use loon_dive_ipc::{ActivityItem, RunEvent, Settings, WorkspaceState};
+use loon_dive_ipc::{
+    ActivityItem, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary, ThreadView,
+    WorkspaceState,
+};
 use shell::Shell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,26 +143,22 @@ fn answer(asks: State<'_, Arc<Asks>>, id: u64, value: Option<serde_json::Value>)
     asks.answer(id, value)
 }
 
-#[tauri::command]
-async fn smoke_run(
-    app: tauri::AppHandle,
-    shell: State<'_, Shell>,
-    runs: State<'_, Arc<Runs>>,
-    asks: State<'_, Arc<Asks>>,
-    message: String,
+struct Started {
+    id: u64,
+    emit: bridge::Emit,
+    on_wait: bridge::interlocutor::OnWait,
+    cancel: graph_runtime::cancel::CancelHandle,
+}
+
+fn start_run(
+    app: &tauri::AppHandle,
+    runs: &Arc<Runs>,
+    label: &str,
     channel: tauri::ipc::Channel<RunEvent>,
-) -> Result<(), String> {
-    if !cfg!(debug_assertions) {
-        return Err("smoke runs exist only in dev builds".to_string());
-    }
-    let runtime = shell
-        .runtime()
-        .await
-        .ok_or("this workspace's config doesn't load")?;
-    let runs = runs.inner().clone();
+) -> Started {
     let cancel = graph_runtime::cancel::CancelHandle::new();
-    let id = runs.start("Smoke run", cancel.clone());
-    publish_activity(&app, &runs);
+    let id = runs.start(label, cancel.clone());
+    publish_activity(app, runs);
     let _ = channel.send(RunEvent::Accepted { run_id: id });
     let emit: bridge::Emit = Arc::new(move |event| {
         let _ = channel.send(event);
@@ -171,19 +171,123 @@ async fn smoke_run(
             publish_activity(&app, &runs);
         })
     };
+    Started {
+        id,
+        emit,
+        on_wait,
+        cancel,
+    }
+}
+
+fn finish_run(app: &tauri::AppHandle, runs: &Arc<Runs>, id: u64) {
+    runs.finish(id);
+    publish_activity(app, runs);
+}
+
+async fn open_runtime(shell: &Shell) -> Result<Arc<graph_runtime::runtime::Runtime>, String> {
+    shell
+        .runtime()
+        .await
+        .ok_or_else(|| "this workspace's config doesn't load".to_string())
+}
+
+#[tauri::command]
+async fn smoke_run(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
+    asks: State<'_, Arc<Asks>>,
+    message: String,
+    channel: tauri::ipc::Channel<RunEvent>,
+) -> Result<(), String> {
+    if !cfg!(debug_assertions) {
+        return Err("smoke runs exist only in dev builds".to_string());
+    }
+    let runtime = open_runtime(&shell).await?;
+    let runs = runs.inner().clone();
+    let run = start_run(&app, &runs, "Smoke run", channel);
     let store: Arc<dyn graph_core::Store> = Arc::new(graph_store::MemoryStore::new());
     let result = bridge::turn::chat_turn(
         &runtime,
         store,
         &message,
-        emit,
+        run.emit,
         asks.inner().clone(),
-        on_wait,
-        cancel,
+        run.on_wait,
+        run.cancel,
     )
     .await;
-    runs.finish(id);
-    publish_activity(&app, &runs);
+    finish_run(&app, &runs, run.id);
+    result.map(|_| ())
+}
+
+#[tauri::command]
+async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> {
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    let listed = graph_runtime::ops::thread::list(store.as_ref())
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(listed.threads.iter().map(chat::summary).collect())
+}
+
+#[tauri::command]
+async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, String> {
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    let detail = graph_runtime::ops::thread::show(store.as_ref(), &id)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(chat::view(&detail))
+}
+
+#[tauri::command]
+async fn delete_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    graph_runtime::ops::thread::delete(store.as_ref(), &id)
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn agents(shell: State<'_, Shell>) -> Result<Vec<AgentSummary>, String> {
+    let runtime = open_runtime(&shell).await?;
+    Ok(chat::agents(&runtime))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+async fn send_message(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
+    asks: State<'_, Arc<Asks>>,
+    thread: Option<String>,
+    agent: Option<String>,
+    message: String,
+    channel: tauri::ipc::Channel<RunEvent>,
+) -> Result<SendResult, String> {
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    let runs = runs.inner().clone();
+    let run = start_run(&app, &runs, "Chat", channel);
+    let result = bridge::turn::send(
+        &runtime,
+        store,
+        bridge::turn::Target {
+            thread,
+            agent: agent.as_deref(),
+        },
+        &message,
+        run.emit,
+        asks.inner().clone(),
+        run.on_wait,
+        run.cancel,
+    )
+    .await;
+    finish_run(&app, &runs, run.id);
     result
 }
 
@@ -215,6 +319,11 @@ fn main() {
             answer,
             stop_run,
             smoke_run,
+            threads,
+            thread,
+            delete_thread,
+            agents,
+            send_message,
             open_workspace,
             pick_workspace
         ])

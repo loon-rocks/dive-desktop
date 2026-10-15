@@ -5,7 +5,13 @@ use graph_core::Store;
 use graph_runtime::cancel::CancelHandle;
 use graph_runtime::chat::ChatStart;
 use graph_runtime::runtime::{PipelineHooks, Runtime};
+use loon_dive_ipc::SendResult;
 use std::sync::Arc;
+
+pub struct Target<'a> {
+    pub thread: Option<String>,
+    pub agent: Option<&'a str>,
+}
 
 pub async fn chat_turn(
     runtime: &Runtime,
@@ -15,23 +21,54 @@ pub async fn chat_turn(
     asks: Arc<Asks>,
     on_wait: OnWait,
     cancel: CancelHandle,
-) -> Result<(), String> {
+) -> Result<SendResult, String> {
+    send(
+        runtime,
+        store,
+        Target {
+            thread: None,
+            agent: None,
+        },
+        message,
+        emit,
+        asks,
+        on_wait,
+        cancel,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn send(
+    runtime: &Runtime,
+    store: Arc<dyn Store>,
+    target: Target<'_>,
+    message: &str,
+    emit: Emit,
+    asks: Arc<Asks>,
+    on_wait: OnWait,
+    cancel: CancelHandle,
+) -> Result<SendResult, String> {
     let hooks = PipelineHooks {
         interlocutor: Some(Arc::new(UiInterlocutor::new(emit.clone(), asks, on_wait))),
         cancel: Some(cancel),
         ..Default::default()
     };
     let sink = Arc::new(ChannelSink::new(emit));
-    let mut chat = ChatStart::resolve(runtime, store, None, None)
+    let mut chat = ChatStart::resolve(runtime, store, target.agent, target.thread.map(Some))
         .await
         .map_err(|error| format!("{error:#}"))?
         .open(runtime, sink, hooks, Some("chat".to_string()))
         .await
         .map_err(|error| format!("{error:#}"))?;
-    chat.send(message)
+    let report = chat
+        .send(message)
         .await
-        .map(|_| ())
-        .map_err(|error| format!("{error:#}"))
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(SendResult {
+        thread_id: chat.thread().map(|meta| meta.id.clone()),
+        active: report.turn.active,
+    })
 }
 
 #[cfg(test)]

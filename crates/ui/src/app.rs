@@ -1,3 +1,5 @@
+use crate::chats::page::ChatPage;
+use crate::chats::ChatState;
 use crate::ds::gallery::Gallery;
 use crate::ipc;
 use crate::section::Section;
@@ -22,6 +24,14 @@ pub fn App() -> impl IntoView {
     let ready = RwSignal::new(false);
     let activity = RwSignal::new(Vec::<ActivityItem>::new());
     let palette = Palette::new();
+    let chats = ChatState::new();
+    Effect::new(move |previous: Option<Option<String>>| {
+        let root = workspace.get().map(|state| state.current.root);
+        if root.is_some() && previous.flatten() != root {
+            chats.reload();
+        }
+        root
+    });
     palette.register(
         Section::PRIMARY
             .into_iter()
@@ -111,12 +121,13 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="shell" class:ready=move || ready.get()>
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace activity on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity chats on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
                     (None, Section::DesignSystem) => view! { <Gallery /> }.into_any(),
+                    (None, Section::Chats) => view! { <ChatPage state=chats /> }.into_any(),
                     (None, Section::Settings) => view! {
                         <SettingsPage settings save=Callback::new(save) />
                     }

@@ -132,7 +132,7 @@ fn render_line(line: Line) -> impl IntoView {
 }
 
 #[component]
-fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
+pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
     let values = RwSignal::new(
         question
             .fields

@@ -1,4 +1,7 @@
-use loon_dive_ipc::{ActivityItem, RunEvent, Settings, WorkspaceState};
+use loon_dive_ipc::{
+    ActivityItem, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary, ThreadView,
+    WorkspaceState,
+};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -90,7 +93,11 @@ pub async fn listen<T: DeserializeOwned + 'static>(event: &str, on_payload: impl
     handler.forget();
 }
 
-pub async fn smoke_run(message: &str, on_event: impl Fn(RunEvent) + 'static) -> Result<(), String> {
+async fn invoke_streaming<T: DeserializeOwned>(
+    command: &str,
+    args: js_sys::Object,
+    on_event: impl Fn(RunEvent) + 'static,
+) -> Result<T, String> {
     let channel = Channel::new();
     let handler = Closure::<dyn FnMut(JsValue)>::new(move |message: JsValue| {
         if let Ok(event) = serde_wasm_bindgen::from_value::<RunEvent>(message) {
@@ -98,19 +105,55 @@ pub async fn smoke_run(message: &str, on_event: impl Fn(RunEvent) + 'static) -> 
         }
     });
     channel.set_onmessage(handler.as_ref().unchecked_ref());
-    let args = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(
-        &args,
-        &JsValue::from_str("message"),
-        &JsValue::from_str(message),
-    );
     let _ = js_sys::Reflect::set(&args, &JsValue::from_str("channel"), &channel);
-    let result = tauri_invoke("smoke_run", args.into())
-        .await
-        .map(|_| ())
-        .map_err(describe);
+    let result = tauri_invoke(command, args.into()).await.map_err(describe);
     handler.forget();
-    result
+    serde_wasm_bindgen::from_value(result?).map_err(|error| error.to_string())
+}
+
+fn set(args: &js_sys::Object, key: &str, value: Option<&str>) {
+    let value = value.map(JsValue::from_str).unwrap_or(JsValue::NULL);
+    let _ = js_sys::Reflect::set(args, &JsValue::from_str(key), &value);
+}
+
+pub async fn smoke_run(message: &str, on_event: impl Fn(RunEvent) + 'static) -> Result<(), String> {
+    let args = js_sys::Object::new();
+    set(&args, "message", Some(message));
+    invoke_streaming::<()>("smoke_run", args, on_event).await
+}
+
+pub async fn send_message(
+    thread: Option<&str>,
+    agent: Option<&str>,
+    message: &str,
+    on_event: impl Fn(RunEvent) + 'static,
+) -> Result<SendResult, String> {
+    let args = js_sys::Object::new();
+    set(&args, "thread", thread);
+    set(&args, "agent", agent);
+    set(&args, "message", Some(message));
+    invoke_streaming("send_message", args, on_event).await
+}
+
+#[derive(Serialize)]
+struct IdArgs<'a> {
+    id: &'a str,
+}
+
+pub async fn threads() -> Result<Vec<ThreadSummary>, String> {
+    invoke("threads", &NoArgs {}).await
+}
+
+pub async fn thread(id: &str) -> Result<ThreadView, String> {
+    invoke("thread", &IdArgs { id }).await
+}
+
+pub async fn delete_thread(id: &str) -> Result<(), String> {
+    invoke("delete_thread", &IdArgs { id }).await
+}
+
+pub async fn agents() -> Result<Vec<AgentSummary>, String> {
+    invoke("agents", &NoArgs {}).await
 }
 
 #[derive(Serialize)]

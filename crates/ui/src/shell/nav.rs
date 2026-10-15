@@ -1,4 +1,6 @@
 use crate::app::PaneButton;
+use crate::chats::list::ThreadList;
+use crate::chats::ChatState;
 use crate::section::Section;
 use crate::shell::activity::ActivityIndicator;
 use crate::shell::icons::SectionIcon;
@@ -12,6 +14,7 @@ pub fn Nav(
     current: RwSignal<Section>,
     workspace: RwSignal<Option<WorkspaceState>>,
     activity: RwSignal<Vec<ActivityItem>>,
+    chats: ChatState,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -23,7 +26,12 @@ pub fn Nav(
                     .map(|section| view! { <NavItem section current /> })
                     .collect_view()}
             </div>
-            <div class="nav-spacer"></div>
+            <Show
+                when=move || current.get() == Section::Chats
+                fallback=|| view! { <div class="nav-spacer"></div> }
+            >
+                <ThreadList state=chats />
+            </Show>
             <ActivityIndicator items=activity />
             <NavItem section=Section::Settings current />
             <PaneButton pane=Pane::Left shown=true on_click=on_hide />
