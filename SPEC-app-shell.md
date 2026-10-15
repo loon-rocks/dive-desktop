@@ -29,7 +29,7 @@ Design reference: canvas boards "Information architecture" (Main), "Chats · bui
 | Language | Rust stable, same toolchain as graph's CI (1.94) |
 | Desktop | Tauri 2.12.3 with tauri-plugin-dialog (folder picker), tauri-plugin-window-state |
 | UI | Leptos 0.8.22, client-side rendering, compiled to wasm32 by Trunk |
-| Engine | `graph-runtime`, pinned by git tag on `github.com/tylerdavis/graph` (a branch rev until the first tag that contains it) |
+| Engine | `graph-runtime`, a git dependency on the `dev/desktop` branch of `github.com/tylerdavis/graph`; `Cargo.lock` holds the exact commit and `cargo update -p graph-runtime` moves it |
 | Tooling | mise, matching graph's task names |
 
 The UI talks to Tauri through `wasm-bindgen` bindings to `window.__TAURI__.core` (`withGlobalTauri: true`), with no JS bundler.
@@ -142,6 +142,11 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
 8. `mise run build` produces an app that launches from Finder on macOS, named Loon Dive, with bundle identifier `cool.davis.loondive`.
 9. `mise run lint` and `mise run test` pass.
 
+## Decisions
+
+- One window, one workspace at a time. Picking another workspace replaces what's on screen; turns still running in the previous workspace finish in the background and persist to their threads.
+- `graph-runtime` is pinned to graph's `dev/desktop` branch, not a release tag, while the app is built locally.
+
 ## Open questions
 
-1. **Windows:** single window with one workspace at a time in v1, or a window per workspace? This spec assumes a single window.
+None.

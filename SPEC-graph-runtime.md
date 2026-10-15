@@ -153,7 +153,7 @@ Additional rules for this crate:
   - Any public API shape the desktop bridge will depend on before the first desktop PR uses it.
   - New dependencies beyond gix and tar.
   - Moving `mcp_server/`.
-  - Cutting a graph release for the desktop pin.
+  - Merging `dev/desktop` into main.
 - **Never:**
   - Change CLI behavior, output or exit codes as part of the extraction.
   - Move terminal-only code (TUI, REPL, `TtySink`, `TtyInterlocutor`) into `graph-runtime`.
@@ -168,11 +168,11 @@ Additional rules for this crate:
 5. `cargo run -p graph-runtime --example headless` runs a chat turn with a handoff and drafts, tries and saves a tool, using mock providers, without touching any cwd-relative path.
 6. With `git` absent from PATH, `graph pack add github` installs the pack, and the resulting lock matches the one the git implementation writes.
 7. Each of a chat turn, a plan run and a workbench run can be cancelled mid-tool and returns within 1 second of the tool call ending.
-8. A tagged graph release contains `graph-runtime`, so the desktop app can pin it.
+8. graph's `dev/desktop` branch contains `graph-runtime`, and Loon Dive builds against it.
 
 ## Plan sketch
 
-Five PRs, each leaving main releasable. The order follows the spike: slice 1 is days 1–3.
+Five PRs against graph's `dev/desktop` branch, each leaving the CLI fully working. The desktop app pins that branch (not a release tag), and `dev/desktop` merges into main once the extraction is stable. The order follows the spike: slice 1 is days 1–3.
 
 1. Create the crate. Move `Runtime`, `Workspace` and the chat session, and make `chat`/`ask` call them.
 2. `ops/` as typed functions, with the CLI's `Outcome` wrapping them and the clap enums decoupled.
@@ -182,4 +182,4 @@ Five PRs, each leaving main releasable. The order follows the spike: slice 1 is 
 
 ## Open questions
 
-1. **Release cadence:** a minor release per desktop milestone, or a desktop-only tag scheme?
+None. Decided: typed structs, so a result is serialized once (to IPC by the desktop, to `Outcome` by the CLI); gix + tar for pack installs; the desktop pins `dev/desktop`.
