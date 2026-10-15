@@ -24,8 +24,16 @@ Chat with any agent in the open workspace the way `graph chat` does, in the app.
 - **Delete:** removes a thread.
 - **Workspace switch:** the thread list and agents reload when the workspace changes.
 
+- **Drafting mode:** built on graph-runtime's `Workbench` (graph #191).
+  - **Entry points:** the pencil in the thread list (front desk); "Draft a new agent / plan / tool"; "Change in chat" on user agents and plans; "Edit in chat" on user tools.
+  - **Conversation:** the workbench agents' turns stream in, with tool lines, and handoff notes as the drafters pass the conversation.
+  - **Approvals:** the drafter's test-run and save approvals show as Approve / Decline.
+  - **Draft pane:** the right pane shows the draft's header, validity, test result and YAML, with Save and Discard. Saving reloads Agents, Plans and Tools.
+  - **Closing:** a draft closes with "Close draft", or automatically when the workspace changes.
+
 Out of v1 here:
-- **Drafting inside chat**, such as front_desk, agent_drafter and the draft pane. That needs the workbench engine in graph-runtime (graph-runtime tasks 8–9) and `drafting-engine`.
+- **Several drafts at once and network drafting:** they belong to `drafting-engine`.
+- **Cancelling a draft turn:** the workbench takes no cancel handle yet.
 - **Thread search and filter.**
 - **Markdown rendering:** text renders as plain pre-wrapped text.
 
@@ -43,6 +51,11 @@ Out of v1 here:
 2. Tool calls, handoffs and subagent runs from CLI-created threads render as described.
 3. Stop ends a running turn, and the thread keeps only what was persisted before.
 4. Lint, tests and the release launch probe pass.
+
+## Verified (drafting)
+
+- A live probe drafted a real tool through the desktop core: set, test (approval), save (approval), and the file appeared in the scratch workspace's `.graph/tools`.
+- Event translation and approvals are unit-tested.
 
 ## Verified
 

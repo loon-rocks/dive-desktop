@@ -27,6 +27,7 @@ pub fn Nav(
     plans: PlansState,
     tools: ToolsState,
     packs: PacksState,
+    start_draft: Callback<loon_dive_ipc::DraftStart>,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -39,7 +40,7 @@ pub fn Nav(
                     .collect_view()}
             </div>
             {move || match current.get() {
-                Section::Chats => view! { <ThreadList state=chats /> }.into_any(),
+                Section::Chats => view! { <ThreadList state=chats start_draft /> }.into_any(),
                 Section::Agents => view! { <AgentList state=agents /> }.into_any(),
                 Section::Plans => view! { <PlanList state=plans /> }.into_any(),
                 Section::Tools => view! { <ToolList state=tools /> }.into_any(),

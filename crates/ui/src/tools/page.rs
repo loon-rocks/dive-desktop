@@ -33,13 +33,21 @@ pub fn source(tool: &ToolInfo) -> Source {
 }
 
 #[component]
-pub fn ToolPage(state: ToolsState) -> impl IntoView {
+pub fn ToolPage(
+    state: ToolsState,
+    start_draft: Callback<loon_dive_ipc::DraftStart>,
+) -> impl IntoView {
     view! {
         <section class="page" aria-label="Tools">
+            <div class="page-toolbar">
+                <Button variant=Variant::Ghost on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Tool), name: None }))>
+                    "Draft a new tool"
+                </Button>
+            </div>
             {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
             {move || match state.selected.get() {
                 Some(Selection::Tool(name)) => match state.find(&name) {
-                    Some(tool) => view! { <ToolView tool /> }.into_any(),
+                    Some(tool) => view! { <ToolView tool start_draft /> }.into_any(),
                     None => view! { <div class="placeholder"><span>"That tool is no longer in the catalog."</span></div> }.into_any(),
                 },
                 Some(Selection::Server(name)) => view! { <ServerView state name /> }.into_any(),
@@ -51,7 +59,7 @@ pub fn ToolPage(state: ToolsState) -> impl IntoView {
 }
 
 #[component]
-fn ToolView(tool: ToolInfo) -> impl IntoView {
+fn ToolView(tool: ToolInfo, start_draft: Callback<loon_dive_ipc::DraftStart>) -> impl IntoView {
     let fields = ask::fields(&tool.input_schema);
     let values = RwSignal::new(
         fields
@@ -88,6 +96,14 @@ fn ToolView(tool: ToolInfo) -> impl IntoView {
         <header class="page-head">
             <DetailHeader kind=Kind::Tool name=tool.name.clone() source=source(&tool) />
             {if read_only { view! { <Tag text="read-only" /> }.into_any() } else { ().into_any() }}
+            {(tool.group == ToolGroup::User).then(|| {
+                let short = tool.short.clone();
+                view! {
+                    <Button on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Tool), name: Some(short.clone()) }))>
+                        "Edit in chat"
+                    </Button>
+                }
+            })}
         </header>
         <p class="page-description">{tool.description.clone()}</p>
         <h2 class="page-section">"Inputs"</h2>

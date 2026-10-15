@@ -4,6 +4,7 @@ mod agents;
 mod bridge;
 mod chat;
 mod config;
+mod draft;
 mod packs;
 mod plans;
 mod secrets;
@@ -15,9 +16,10 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackChange,
-    PackInfo, PlanBrowse, PlanView, Registry, RunEvent, SecretsView, SendResult, Settings,
-    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
+    McpConnection, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, Registry, RunEvent,
+    SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -432,6 +434,92 @@ async fn remove_pack(
     change_pack(&shell, PackAction::Remove, name, global).await
 }
 
+#[derive(Default)]
+struct Drafts {
+    session: tokio::sync::Mutex<Option<draft::DraftSession>>,
+}
+
+impl Drafts {
+    async fn current(
+        &self,
+    ) -> Result<
+        (
+            Arc<graph_runtime::workbench::Workbench>,
+            Arc<draft::Approvals>,
+        ),
+        String,
+    > {
+        self.session
+            .lock()
+            .await
+            .as_ref()
+            .map(|session| (session.workbench.clone(), session.approvals.clone()))
+            .ok_or_else(|| "no draft is open".to_string())
+    }
+}
+
+#[tauri::command]
+async fn draft_open(
+    shell: State<'_, Shell>,
+    drafts: State<'_, Drafts>,
+    start: DraftStart,
+    channel: tauri::ipc::Channel<DraftEvent>,
+) -> Result<DraftOpened, String> {
+    let runtime = open_runtime(&shell).await?;
+    let emit: draft::Emit = Arc::new(move |event| {
+        let _ = channel.send(event);
+    });
+    let mut slot = drafts.session.lock().await;
+    slot.take();
+    let (session, opened) = draft::open(&runtime, &start, shell.root().await, emit)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    *slot = Some(session);
+    Ok(opened)
+}
+
+#[tauri::command]
+async fn draft_send(drafts: State<'_, Drafts>, message: String) -> Result<String, String> {
+    let (workbench, _) = drafts.current().await?;
+    workbench.send_message(message).await
+}
+
+#[tauri::command]
+async fn draft_save(shell: State<'_, Shell>, drafts: State<'_, Drafts>) -> Result<String, String> {
+    let (workbench, _) = drafts.current().await?;
+    let saved = if workbench.artifact().is_some() {
+        workbench.save_artifact().await
+    } else {
+        workbench.save_plan()
+    }?;
+    let root = shell.root().await;
+    shell.open(Some(root)).await;
+    Ok(saved)
+}
+
+#[tauri::command]
+async fn draft_discard(drafts: State<'_, Drafts>) -> Result<Option<String>, String> {
+    let (workbench, _) = drafts.current().await?;
+    Ok(workbench.discard_artifact())
+}
+
+#[tauri::command]
+async fn draft_answer(
+    drafts: State<'_, Drafts>,
+    id: u64,
+    approve: bool,
+    value: Option<serde_json::Value>,
+) -> Result<bool, String> {
+    let (_, approvals) = drafts.current().await?;
+    Ok(approvals.answer(id, approve, value))
+}
+
+#[tauri::command]
+async fn draft_close(drafts: State<'_, Drafts>) -> Result<(), String> {
+    drafts.session.lock().await.take();
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -483,6 +571,7 @@ fn main() {
             tauri::async_runtime::block_on(shell.start());
             app.manage(shell);
             app.manage(Arc::new(Runs::default()));
+            app.manage(Drafts::default());
             app.manage(Arc::new(Asks::default()));
             Ok(())
         })
@@ -516,6 +605,12 @@ fn main() {
             plan_browse,
             plan_view,
             send_message,
+            draft_open,
+            draft_send,
+            draft_save,
+            draft_discard,
+            draft_answer,
+            draft_close,
             open_workspace,
             pick_workspace
         ])

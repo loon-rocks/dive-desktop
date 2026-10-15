@@ -1,4 +1,5 @@
 pub mod detail;
+pub mod draft;
 pub mod list;
 pub mod page;
 

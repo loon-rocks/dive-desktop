@@ -23,9 +23,18 @@ pub fn source(agent: &AgentInfo) -> Source {
 }
 
 #[component]
-pub fn AgentPage(state: AgentsState, start_thread: Callback<String>) -> impl IntoView {
+pub fn AgentPage(
+    state: AgentsState,
+    start_thread: Callback<String>,
+    start_draft: Callback<loon_dive_ipc::DraftStart>,
+) -> impl IntoView {
     view! {
         <section class="page" aria-label="Agents">
+            <div class="page-toolbar">
+                <Button variant=Variant::Ghost on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Agent), name: None }))>
+                    "Draft a new agent"
+                </Button>
+            </div>
             {move || match state.current() {
                 None => view! {
                     <div class="placeholder"><h1>"Agents"</h1><span>"No agents in this workspace."</span></div>
@@ -33,10 +42,17 @@ pub fn AgentPage(state: AgentsState, start_thread: Callback<String>) -> impl Int
                 .into_any(),
                 Some(agent) => {
                     let name = agent.name.clone();
+                    let edit_name = agent.name.clone();
+                    let editable = agent.origin == Origin::User;
                     let all = state.agents.get();
                     view! {
                         <header class="page-head">
                             <DetailHeader kind=Kind::Agent name=agent.name.clone() source=source(&agent) />
+                            {editable.then(|| view! {
+                                <Button on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Agent), name: Some(edit_name.clone()) }))>
+                                    "Change in chat"
+                                </Button>
+                            })}
                             <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>
                                 {format!("New thread with {}", agent.name)}
                             </Button>

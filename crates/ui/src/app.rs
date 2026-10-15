@@ -2,6 +2,7 @@ use crate::agents::detail::AgentDetail;
 use crate::agents::page::AgentPage;
 use crate::agents::AgentsState;
 use crate::chats::detail::ChatDetail;
+use crate::chats::draft::{DraftPage, DraftPane, DraftState};
 use crate::chats::page::ChatPage;
 use crate::chats::ChatState;
 use crate::ds::gallery::Gallery;
@@ -40,9 +41,22 @@ pub fn App() -> impl IntoView {
     let plans = PlansState::new();
     let tools = ToolsState::new();
     let packs = PacksState::new();
+    let drafts = DraftState::new();
+    let start_draft = Callback::new(move |start: loon_dive_ipc::DraftStart| {
+        drafts.start(start);
+        current.set(Section::Chats);
+    });
+    let refresh_items = Callback::new(move |_: ()| {
+        agents.reload();
+        plans.reload();
+        tools.reload();
+    });
     Effect::new(move |previous: Option<Option<String>>| {
         let root = workspace.get().map(|state| state.current.root);
         if root.is_some() && previous.flatten() != root {
+            if drafts.open.get_untracked() {
+                drafts.close();
+            }
             chats.reload();
             agents.reload();
             plans.reload();
@@ -189,15 +203,19 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="shell" class:ready=move || ready.get()>
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace activity chats agents plans tools packs on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity chats agents plans tools packs start_draft on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
                     (None, Section::DesignSystem) => view! { <Gallery /> }.into_any(),
-                    (None, Section::Chats) => view! { <ChatPage state=chats /> }.into_any(),
-                    (None, Section::Plans) => view! { <PlanPage state=plans /> }.into_any(),
-                    (None, Section::Tools) => view! { <ToolPage state=tools /> }.into_any(),
+                    (None, Section::Chats) => if drafts.open.get() {
+                        view! { <DraftPage state=drafts /> }.into_any()
+                    } else {
+                        view! { <ChatPage state=chats /> }.into_any()
+                    },
+                    (None, Section::Plans) => view! { <PlanPage state=plans start_draft /> }.into_any(),
+                    (None, Section::Tools) => view! { <ToolPage state=tools start_draft /> }.into_any(),
                     (None, Section::Packs) => view! {
                         <PackPage
                             state=packs
@@ -214,6 +232,7 @@ pub fn App() -> impl IntoView {
                     (None, Section::Agents) => view! {
                         <AgentPage
                             state=agents
+                            start_draft
                             start_thread=Callback::new(move |name: String| {
                                 chats.new_chat();
                                 chats.agent.set(name);
@@ -241,7 +260,11 @@ pub fn App() -> impl IntoView {
                         Section::Plans => view! { <PlanDetail state=plans agents /> }.into_any(),
                         Section::Tools => view! { <ToolDetail state=tools agents /> }.into_any(),
                         Section::Packs => view! { <PackDetail state=packs /> }.into_any(),
-                        Section::Chats => view! { <ChatDetail state=chats /> }.into_any(),
+                        Section::Chats => if drafts.open.get() {
+                            view! { <DraftPane state=drafts refresh=refresh_items /> }.into_any()
+                        } else {
+                            view! { <ChatDetail state=chats /> }.into_any()
+                        },
                         _ => view! { <ActivityPanel /> }.into_any(),
                     }}
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />

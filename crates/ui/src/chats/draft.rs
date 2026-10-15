@@ -1,0 +1,405 @@
+use crate::ds::button::{Button, Variant};
+use crate::ds::chip::Chip;
+use crate::ds::header::DetailHeader;
+use crate::ds::identity::Avatar;
+use crate::ds::source::Source;
+use crate::ds::state::Status;
+use crate::ds::status::StatusLabel;
+use crate::ds::Kind;
+use crate::ipc;
+use crate::shell::ask;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use loon_dive_ipc::{DraftEvent, DraftItem, DraftKind, DraftStart};
+use serde_json::Value;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DraftLine {
+    User(String),
+    Agent { author: String, text: String },
+    Tool { name: String, state: Option<bool> },
+    Note(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Approval {
+    pub id: u64,
+    pub tool: String,
+    pub schema: Value,
+    pub default: Option<Value>,
+}
+
+#[derive(Clone, Copy)]
+pub struct DraftState {
+    pub open: RwSignal<bool>,
+    pub active: RwSignal<String>,
+    pub item: RwSignal<Option<DraftItem>>,
+    pub lines: RwSignal<Vec<DraftLine>>,
+    pub live: RwSignal<String>,
+    pub busy: RwSignal<bool>,
+    pub approval: RwSignal<Option<Approval>>,
+    pub draft: RwSignal<String>,
+    pub error: RwSignal<Option<String>>,
+}
+
+pub fn kind_of(kind: DraftKind) -> Kind {
+    match kind {
+        DraftKind::Agent => Kind::Agent,
+        DraftKind::Plan => Kind::Plan,
+        DraftKind::Tool => Kind::Tool,
+    }
+}
+
+pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
+    match event {
+        DraftEvent::ToolStarted { name } => lines.push(DraftLine::Tool {
+            name: name.clone(),
+            state: None,
+        }),
+        DraftEvent::ToolFinished { name, is_error } => {
+            if let Some(DraftLine::Tool { state, .. }) = lines
+                .iter_mut()
+                .rev()
+                .find(|line| matches!(line, DraftLine::Tool { name: n, state: None } if n == name))
+            {
+                *state = Some(!*is_error);
+            }
+        }
+        DraftEvent::ActiveAgent { name, note } => lines.push(DraftLine::Note(match note {
+            Some(note) => format!("now with {name}: {note}"),
+            None => format!("now with {name}"),
+        })),
+        DraftEvent::Notice { text } => lines.push(DraftLine::Note(text.clone())),
+        DraftEvent::Saved { message, .. } => lines.push(DraftLine::Note(message.clone())),
+        _ => {}
+    }
+}
+
+impl DraftState {
+    pub fn new() -> Self {
+        Self {
+            open: RwSignal::new(false),
+            active: RwSignal::new(String::new()),
+            item: RwSignal::new(None),
+            lines: RwSignal::new(Vec::new()),
+            live: RwSignal::new(String::new()),
+            busy: RwSignal::new(false),
+            approval: RwSignal::new(None),
+            draft: RwSignal::new(String::new()),
+            error: RwSignal::new(None),
+        }
+    }
+
+    pub fn start(self, start: DraftStart) {
+        self.lines.set(Vec::new());
+        self.live.set(String::new());
+        self.item.set(None);
+        self.error.set(None);
+        self.approval.set(None);
+        self.open.set(true);
+        self.busy.set(true);
+        spawn_local(async move {
+            let result = ipc::draft_open(&start, move |event| self.on_event(event)).await;
+            match result {
+                Ok(opened) => {
+                    self.active.set(opened.active);
+                    self.item.set(opened.item);
+                }
+                Err(problem) => self.error.set(Some(problem)),
+            }
+            self.busy.set(false);
+        });
+    }
+
+    fn on_event(self, event: DraftEvent) {
+        match &event {
+            DraftEvent::Delta { text } => self.live.update(|live| live.push_str(text)),
+            DraftEvent::Item { item } => self.item.set(item.clone()),
+            DraftEvent::ActiveAgent { name, .. } => self.active.set(name.clone()),
+            DraftEvent::Ask {
+                id,
+                tool,
+                schema,
+                default,
+            } => self.approval.set(Some(Approval {
+                id: *id,
+                tool: tool.clone(),
+                schema: schema.clone(),
+                default: default.clone(),
+            })),
+            _ => {}
+        }
+        self.lines.update(|lines| apply(lines, &event));
+    }
+
+    pub fn send(self) {
+        let text = self.draft.get_untracked().trim().to_string();
+        if text.is_empty() || self.busy.get_untracked() {
+            return;
+        }
+        self.draft.set(String::new());
+        self.lines
+            .update(|lines| lines.push(DraftLine::User(text.clone())));
+        self.busy.set(true);
+        self.error.set(None);
+        spawn_local(async move {
+            let result = ipc::draft_send(&text).await;
+            let streamed = self.live.get_untracked();
+            self.live.set(String::new());
+            match result {
+                Ok(reply) => {
+                    let text = if reply.trim().is_empty() {
+                        streamed
+                    } else {
+                        reply
+                    };
+                    if !text.trim().is_empty() {
+                        let author = self.active.get_untracked();
+                        self.lines
+                            .update(|lines| lines.push(DraftLine::Agent { author, text }));
+                    }
+                }
+                Err(problem) => self.error.set(Some(problem)),
+            }
+            self.busy.set(false);
+        });
+    }
+
+    pub fn answer(self, approve: bool, value: Option<Value>) {
+        if let Some(approval) = self.approval.get_untracked() {
+            self.approval.set(None);
+            spawn_local(async move {
+                let _ = ipc::draft_answer(approval.id, approve, value).await;
+            });
+        }
+    }
+
+    pub fn close(self) {
+        self.open.set(false);
+        spawn_local(async move {
+            let _ = ipc::draft_close().await;
+        });
+    }
+}
+
+#[component]
+pub fn DraftPage(state: DraftState) -> impl IntoView {
+    view! {
+        <section class="chat" aria-label="Draft">
+            <header class="chat-head">
+                <h1>"Draft"</h1>
+                {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
+                <span class="ds-spacer"></span>
+                <Button variant=Variant::Ghost on_click=Callback::new(move |_| state.close())>"Close draft"</Button>
+            </header>
+            <div class="chat-scroll">
+                <div class="chat-entries">
+                    {move || state.lines.get().into_iter().map(|line| match line {
+                        DraftLine::User(text) => view! { <div class="msg-user">{text}</div> }.into_any(),
+                        DraftLine::Agent { author, text } => view! {
+                            <div class="msg-agent">
+                                <Avatar kind=Kind::Agent />
+                                <div class="msg-body"><b class="msg-author">{author}</b><p class="msg-text">{text}</p></div>
+                            </div>
+                        }
+                        .into_any(),
+                        DraftLine::Tool { name, state } => {
+                            let (status, label) = match state {
+                                None => (Status::Running, "running"),
+                                Some(true) => (Status::Done, "done"),
+                                Some(false) => (Status::Failed, "failed"),
+                            };
+                            view! { <div class="msg-tool"><Chip kind=Kind::Tool name /><StatusLabel status text=label /></div> }.into_any()
+                        }
+                        DraftLine::Note(text) => view! { <p class="msg-meta">{text}</p> }.into_any(),
+                    }).collect_view()}
+                    {move || {
+                        let live = state.live.get();
+                        (!live.is_empty()).then(|| view! {
+                            <div class="msg-agent live">
+                                <Avatar kind=Kind::Agent />
+                                <div class="msg-body"><b class="msg-author">{state.active.get()}</b><p class="msg-text">{live}</p></div>
+                            </div>
+                        })
+                    }}
+                    {move || state.approval.get().map(|approval| view! { <ApprovalForm state approval /> })}
+                    {move || state.busy.get().then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
+                    {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
+                </div>
+            </div>
+            <form class="composer" on:submit=move |event| { event.prevent_default(); state.send(); }>
+                <textarea
+                    rows="3"
+                    placeholder=move || format!("Message {}", state.active.get())
+                    aria-label="Message"
+                    prop:value=move || state.draft.get()
+                    on:input=move |event| state.draft.set(event_target_value(&event))
+                    on:keydown=move |event| {
+                        if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
+                            event.prevent_default();
+                            state.send();
+                        }
+                    }
+                ></textarea>
+                <div class="composer-actions">
+                    <span class="composer-hint">"The draft pane on the right shows what's being built"</span>
+                    <Button variant=Variant::Primary on_click=Callback::new(move |_| state.send())>"Send"</Button>
+                </div>
+            </form>
+        </section>
+    }
+}
+
+#[component]
+fn ApprovalForm(state: DraftState, approval: Approval) -> impl IntoView {
+    let fields = ask::fields(&approval.schema);
+    let values = RwSignal::new(
+        fields
+            .iter()
+            .map(|f| (f.name.clone(), String::new()))
+            .collect::<Vec<_>>(),
+    );
+    let has_fields = !fields.is_empty() && approval.default.is_none();
+    let submit_fields = fields.clone();
+    let approve = Callback::new(move |_: ()| {
+        if has_fields {
+            if let Ok(value) = ask::answer(&submit_fields, &values.get_untracked()) {
+                state.answer(true, Some(value));
+            }
+        } else {
+            state.answer(true, None);
+        }
+    });
+    view! {
+        <div class="question">
+            <p class="question-prompt">{format!("{} wants your go-ahead", approval.tool)}</p>
+            {approval.default.clone().map(|default| view! { <pre class="yaml">{serde_json::to_string_pretty(&default).unwrap_or_default()}</pre> })}
+            {has_fields.then(|| fields.into_iter().map(|field| {
+                let key = field.name.clone();
+                view! {
+                    <label class="question-field">
+                        <span>{field.title.clone()}</span>
+                        <input on:input=move |event| {
+                            let text = event_target_value(&event);
+                            values.update(|values| if let Some(entry) = values.iter_mut().find(|(n, _)| *n == key) { entry.1 = text; });
+                        } />
+                    </label>
+                }
+            }).collect_view())}
+            <div class="question-actions">
+                <Button variant=Variant::Primary on_click=approve>"Approve"</Button>
+                <Button on_click=Callback::new(move |_| state.answer(false, None))>"Decline"</Button>
+            </div>
+        </div>
+    }
+}
+
+#[component]
+pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
+    let saving = RwSignal::new(false);
+    let save = Callback::new(move |_: ()| {
+        saving.set(true);
+        spawn_local(async move {
+            match ipc::draft_save().await {
+                Ok(message) => {
+                    state
+                        .lines
+                        .update(|lines| lines.push(DraftLine::Note(message)));
+                    refresh.run(());
+                }
+                Err(problem) => state.error.set(Some(problem)),
+            }
+            saving.set(false);
+        });
+    });
+    let discard = Callback::new(move |_: ()| {
+        spawn_local(async move {
+            if let Ok(Some(message)) = ipc::draft_discard().await {
+                state
+                    .lines
+                    .update(|lines| lines.push(DraftLine::Note(message)));
+            }
+        });
+    });
+    view! {
+        <section class="detail-panel" aria-label="Draft pane">
+            <h2>"Draft pane"</h2>
+            {move || match state.item.get() {
+                None => view! { <p class="muted">"Nothing drafted yet. Describe what you want to build."</p> }.into_any(),
+                Some(item) => {
+                    let kind = kind_of(item.kind);
+                    let name = item
+                        .yaml
+                        .lines()
+                        .find_map(|line| line.strip_prefix("name: ").or_else(|| line.strip_prefix("identifier: ")))
+                        .unwrap_or("untitled")
+                        .trim()
+                        .to_string();
+                    view! {
+                        <DetailHeader kind name source=Source::NotSaved />
+                        <div class="row-actions">
+                            {if item.problems.is_empty() {
+                                view! { <StatusLabel status=Status::Ready text="valid" /> }.into_any()
+                            } else {
+                                view! { <StatusLabel status=Status::Failed text=format!("{} problems", item.problems.len()) /> }.into_any()
+                            }}
+                            {item.tested.then(|| view! { <StatusLabel status=Status::Done text="tested" /> })}
+                        </div>
+                        {(!item.problems.is_empty()).then(|| view! {
+                            <ul class="problem-list">{item.problems.iter().map(|p| view! { <li>{p.clone()}</li> }).collect_view()}</ul>
+                        })}
+                        {item.last_run.clone().map(|run| view! {
+                            <h2>"Last test"</h2>
+                            <pre class="yaml">{serde_json::to_string_pretty(&run).unwrap_or_default()}</pre>
+                        })}
+                        <h2>"YAML"</h2>
+                        <pre class="yaml">{item.yaml.clone()}</pre>
+                        <div class="row-actions">
+                            <Button variant=Variant::Primary on_click=save disabled=saving.get_untracked()>"Save"</Button>
+                            <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>
+                        </div>
+                    }
+                    .into_any()
+                }
+            }}
+        </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_lines_resolve_and_handoffs_leave_notes() {
+        let mut lines = Vec::new();
+        apply(
+            &mut lines,
+            &DraftEvent::ToolStarted {
+                name: "workbench__try_artifact".into(),
+            },
+        );
+        apply(
+            &mut lines,
+            &DraftEvent::ToolFinished {
+                name: "workbench__try_artifact".into(),
+                is_error: false,
+            },
+        );
+        apply(
+            &mut lines,
+            &DraftEvent::ActiveAgent {
+                name: "tool_drafter".into(),
+                note: None,
+            },
+        );
+        assert_eq!(
+            lines[0],
+            DraftLine::Tool {
+                name: "workbench__try_artifact".into(),
+                state: Some(true)
+            }
+        );
+        assert_eq!(lines[1], DraftLine::Note("now with tool_drafter".into()));
+    }
+}

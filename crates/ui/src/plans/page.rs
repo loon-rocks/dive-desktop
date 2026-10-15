@@ -1,6 +1,7 @@
 use super::PlansState;
 use crate::agents::detail::kind_of;
 use crate::agents::AgentsState;
+use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::header::DetailHeader;
 use crate::ds::source::Source;
@@ -42,9 +43,17 @@ pub fn used_by(plan: &str, agents: &[loon_dive_ipc::AgentInfo]) -> Vec<String> {
 }
 
 #[component]
-pub fn PlanPage(state: PlansState) -> impl IntoView {
+pub fn PlanPage(
+    state: PlansState,
+    start_draft: Callback<loon_dive_ipc::DraftStart>,
+) -> impl IntoView {
     view! {
         <section class="page" aria-label="Plans">
+            <div class="page-toolbar">
+                <Button variant=Variant::Ghost on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Plan), name: None }))>
+                    "Draft a new plan"
+                </Button>
+            </div>
             {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
             {move || match state.view.get() {
                 None => view! {
@@ -54,6 +63,14 @@ pub fn PlanPage(state: PlansState) -> impl IntoView {
                 Some(view) => view! {
                     <header class="page-head">
                         <DetailHeader kind=Kind::Plan name=view.item.identifier.clone() source=source(&view.item) />
+                        {(view.item.origin == Origin::User).then(|| {
+                            let id = view.item.identifier.clone();
+                            view! {
+                                <Button on_click=Callback::new(move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: Some(loon_dive_ipc::DraftKind::Plan), name: Some(id.clone()) }))>
+                                    "Change in chat"
+                                </Button>
+                            }
+                        })}
                         {if view.ok {
                             view! { <StatusLabel status=Status::Ready text="valid" /> }.into_any()
                         } else {
