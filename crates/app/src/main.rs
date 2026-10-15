@@ -4,6 +4,7 @@ mod agents;
 mod bridge;
 mod chat;
 mod config;
+mod packs;
 mod plans;
 mod settings;
 mod shell;
@@ -13,9 +14,9 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PlanBrowse,
-    PlanView, RunEvent, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
-    WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackInfo,
+    PlanBrowse, PlanView, RunEvent, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog,
+    TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -334,6 +335,12 @@ async fn remove_mcp_server(shell: State<'_, Shell>, name: String) -> Result<Tool
     tools::catalog(&runtime, &root).map_err(|error| format!("{error:#}"))
 }
 
+#[tauri::command]
+async fn installed_packs(shell: State<'_, Shell>) -> Result<Vec<PackInfo>, String> {
+    let runtime = open_runtime(&shell).await?;
+    Ok(packs::installed(&runtime))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -402,6 +409,7 @@ fn main() {
             agents,
             agent_infos,
             config_info,
+            installed_packs,
             tool_catalog,
             mcp_connect,
             try_tool,

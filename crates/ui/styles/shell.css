@@ -1257,3 +1257,30 @@ body {
   border-color: var(--failed-border);
   color: var(--failed-fg);
 }
+
+.pack-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.requirements {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.requirements li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ready-fg);
+}
+
+.requirements li.unmet {
+  color: var(--missing-fg);
+}

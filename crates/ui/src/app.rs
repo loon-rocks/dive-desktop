@@ -5,6 +5,8 @@ use crate::chats::page::ChatPage;
 use crate::chats::ChatState;
 use crate::ds::gallery::Gallery;
 use crate::ipc;
+use crate::packs::page::{PackDetail, PackPage};
+use crate::packs::PacksState;
 use crate::plans::page::{PlanDetail, PlanPage};
 use crate::plans::PlansState;
 use crate::section::Section;
@@ -36,6 +38,7 @@ pub fn App() -> impl IntoView {
     let agents = AgentsState::new();
     let plans = PlansState::new();
     let tools = ToolsState::new();
+    let packs = PacksState::new();
     Effect::new(move |previous: Option<Option<String>>| {
         let root = workspace.get().map(|state| state.current.root);
         if root.is_some() && previous.flatten() != root {
@@ -43,6 +46,7 @@ pub fn App() -> impl IntoView {
             agents.reload();
             plans.reload();
             tools.reload();
+            packs.reload();
         }
         root
     });
@@ -183,7 +187,7 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="shell" class:ready=move || ready.get()>
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace activity chats agents plans tools on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity chats agents plans tools packs on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
@@ -192,6 +196,7 @@ pub fn App() -> impl IntoView {
                     (None, Section::Chats) => view! { <ChatPage state=chats /> }.into_any(),
                     (None, Section::Plans) => view! { <PlanPage state=plans /> }.into_any(),
                     (None, Section::Tools) => view! { <ToolPage state=tools /> }.into_any(),
+                    (None, Section::Packs) => view! { <PackPage state=packs /> }.into_any(),
                     (None, Section::Agents) => view! {
                         <AgentPage
                             state=agents
@@ -205,13 +210,6 @@ pub fn App() -> impl IntoView {
                     .into_any(),
                     (None, Section::Settings) => view! {
                         <SettingsPage settings save=Callback::new(save) />
-                    }
-                    .into_any(),
-                    (None, section) => view! {
-                        <div class="placeholder">
-                            <h1>{section.label()}</h1>
-                            <span>{section.summary()}</span>
-                        </div>
                     }
                     .into_any(),
                 }}
@@ -228,6 +226,7 @@ pub fn App() -> impl IntoView {
                         Section::Agents => view! { <AgentDetail state=agents /> }.into_any(),
                         Section::Plans => view! { <PlanDetail state=plans agents /> }.into_any(),
                         Section::Tools => view! { <ToolDetail state=tools agents /> }.into_any(),
+                        Section::Packs => view! { <PackDetail state=packs /> }.into_any(),
                         _ => view! { <ActivityPanel /> }.into_any(),
                     }}
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />

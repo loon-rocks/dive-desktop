@@ -3,6 +3,8 @@ use crate::agents::AgentsState;
 use crate::app::PaneButton;
 use crate::chats::list::ThreadList;
 use crate::chats::ChatState;
+use crate::packs::page::PackList;
+use crate::packs::PacksState;
 use crate::plans::list::PlanList;
 use crate::plans::PlansState;
 use crate::section::Section;
@@ -24,6 +26,7 @@ pub fn Nav(
     agents: AgentsState,
     plans: PlansState,
     tools: ToolsState,
+    packs: PacksState,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -40,6 +43,7 @@ pub fn Nav(
                 Section::Agents => view! { <AgentList state=agents /> }.into_any(),
                 Section::Plans => view! { <PlanList state=plans /> }.into_any(),
                 Section::Tools => view! { <ToolList state=tools /> }.into_any(),
+                Section::Packs => view! { <PackList state=packs /> }.into_any(),
                 _ => view! { <div class="nav-spacer"></div> }.into_any(),
             }}
             <ActivityIndicator items=activity />
