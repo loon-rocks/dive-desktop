@@ -2596,15 +2596,16 @@ button.shape-row:not(:disabled):hover {
   color: var(--ink-2);
 }
 
-.shape-whole {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.shape-whole-row:not(:last-child) {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--row-divider);
+  padding-bottom: 4px;
 }
 
-.shape-whole .shape-refs {
-  max-width: none;
+.shape-whole-name {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
 }
 
 .shape-note {

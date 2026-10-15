@@ -298,11 +298,15 @@ pub fn OutputSection(
             {(!plans.is_empty()).then(|| view! {
                 <p class="shape-note">"Read in "{plans.join(", ")}</p>
             })}
-            {(!shape.whole.is_empty()).then(|| view! {
-                <div class="shape-whole"><span class="shape-use">"whole output"</span>{chips(merged(&shape.whole), on_reader)}</div>
-            })}
-            {(!shape.fields.is_empty()).then(|| view! {
+            {(!shape.whole.is_empty() || !shape.fields.is_empty()).then(|| view! {
                 <div class="shape-tree">
+                    {(!shape.whole.is_empty()).then(|| view! {
+                        <div class="shape-row leaf shape-whole-row">
+                            <span class="shape-chevron" aria-hidden="true"></span>
+                            <span class="shape-name-type"><span class="shape-whole-name">"whole output"</span></span>
+                            {chips(merged(&shape.whole), on_reader)}
+                        </div>
+                    })}
                     {shape.fields.clone().into_iter().map(|field| {
                             let path = field.name.clone();
                             row(field, 0, path, &expand, on_reader)
