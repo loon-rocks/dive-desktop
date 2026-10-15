@@ -13,7 +13,7 @@ One PR per task, to main. "Verify" always includes `mise run lint` and `mise run
     - Unit tests for nav selection.
   - Files: `Cargo.toml`, `mise.toml`, `crates/app/{Cargo.toml,tauri.conf.json,capabilities/main.json,src/main.rs}`, `crates/ui/{Cargo.toml,index.html,Trunk.toml,src/app.rs,src/shell/nav.rs,styles/tokens.css}`, `crates/ipc/{Cargo.toml,src/lib.rs}`
 
-- [ ] **2. Workspace**
+- [x] **2. Workspace**
   - Acceptance:
     - `graph-runtime` is a git dependency on graph's `dev/desktop` branch.
     - `Shell` opens a workspace: it sets the cwd, runs `Runtime::open`, and emits `workspace-changed`.

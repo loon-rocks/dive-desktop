@@ -1,39 +1,174 @@
 use crate::ipc;
 use crate::section::Section;
+use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
+use crate::shell::panes::{self, Pane};
+use crate::theme::{self, CHOICES};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{WorkspaceState, WorkspaceStatus};
+use loon_dive_ipc::{Settings, ThemeChoice, WorkspaceState, WorkspaceStatus};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
 
 #[component]
 pub fn App() -> impl IntoView {
     let current = RwSignal::new(Section::default());
     let workspace = RwSignal::new(None::<WorkspaceState>);
+    let settings = RwSignal::new(Settings::default());
+    let os_dark = RwSignal::new(false);
+
     spawn_local(async move {
         if let Ok(state) = ipc::workspace_state().await {
             workspace.set(Some(state));
         }
     });
+    spawn_local(async move {
+        if let Ok(saved) = ipc::app_settings().await {
+            settings.set(saved);
+        }
+    });
+    watch_os_theme(os_dark);
+
+    Effect::new(move |_| {
+        let resolved = theme::resolve(settings.get().theme, os_dark.get());
+        if let Some(root) = document().document_element() {
+            let _ = root.set_attribute("data-theme", resolved.attribute());
+        }
+    });
+
+    let save = move |next: Settings| {
+        settings.set(next.clone());
+        spawn_local(async move {
+            let _ = ipc::update_settings(&next).await;
+        });
+    };
+    let toggle = move |pane: Pane| save(panes::toggle(&settings.get_untracked(), pane));
+
+    let _shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
+        if let Some(pane) = panes::shortcut(
+            event.meta_key(),
+            event.alt_key(),
+            event.shift_key(),
+            event.ctrl_key(),
+            &event.code(),
+        ) {
+            event.prevent_default();
+            toggle(pane);
+        }
+    });
+
+    let left = move || settings.get().left_pane;
+    let right = move || settings.get().right_pane;
     let problems = move || match workspace.get().map(|state| state.status) {
         Some(WorkspaceStatus::Failed { problems }) => Some(problems),
         _ => None,
     };
+
     view! {
         <div class="shell">
-            <Nav current workspace />
+            <Show when=left>
+                <Nav current workspace on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+            </Show>
             <main class="main">
-                {move || match problems() {
-                    Some(problems) => view! { <ConfigProblems problems /> }.into_any(),
-                    None => view! {
+                {move || match (problems(), current.get()) {
+                    (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
+                    (None, Section::Settings) => view! {
+                        <SettingsPage settings save=Callback::new(save) />
+                    }
+                    .into_any(),
+                    (None, section) => view! {
                         <div class="placeholder">
-                            <h1>{move || current.get().label()}</h1>
-                            <span>{move || current.get().summary()}</span>
+                            <h1>{section.label()}</h1>
+                            <span>{section.summary()}</span>
                         </div>
                     }
                     .into_any(),
                 }}
+                <Show when=move || !left()>
+                    <PaneButton pane=Pane::Left shown=false on_click=Callback::new(move |_| toggle(Pane::Left)) />
+                </Show>
+                <Show when=move || !right()>
+                    <PaneButton pane=Pane::Right shown=false on_click=Callback::new(move |_| toggle(Pane::Right)) />
+                </Show>
             </main>
+            <Show when=right>
+                <aside class="detail" aria-label="Detail panel">
+                    <div class="placeholder">
+                        <span>"Details for what you select appear here."</span>
+                    </div>
+                    <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
+                </aside>
+            </Show>
         </div>
+    }
+}
+
+fn watch_os_theme(os_dark: RwSignal<bool>) {
+    let Ok(Some(query)) = window().match_media("(prefers-color-scheme: dark)") else {
+        return;
+    };
+    os_dark.set(query.matches());
+    let watched = query.clone();
+    let on_change = Closure::<dyn FnMut()>::new(move || os_dark.set(watched.matches()));
+    query.set_onchange(Some(on_change.as_ref().unchecked_ref()));
+    on_change.forget();
+}
+
+#[component]
+pub fn PaneButton(pane: Pane, shown: bool, on_click: Callback<()>) -> impl IntoView {
+    let (label, shortcut) = match pane {
+        Pane::Left => ("left sidebar", "⌘B"),
+        Pane::Right => ("detail panel", "⌥⌘B"),
+    };
+    let verb = if shown { "Hide" } else { "Show" };
+    let side = match pane {
+        Pane::Left => "pane-button left",
+        Pane::Right => "pane-button right",
+    };
+    view! {
+        <button
+            type="button"
+            class=side
+            aria-label=format!("{verb} {label}")
+            aria-expanded=shown.to_string()
+            title=format!("{verb} {label} ({shortcut})")
+            on:click=move |_| on_click.run(())
+        >
+            <PaneIcon pane />
+        </button>
+    }
+}
+
+#[component]
+fn SettingsPage(settings: RwSignal<Settings>, save: Callback<Settings>) -> impl IntoView {
+    let choose = move |choice: ThemeChoice| {
+        let mut next = settings.get_untracked();
+        next.theme = choice;
+        save.run(next);
+    };
+    view! {
+        <section class="settings">
+            <h1>"Settings"</h1>
+            <fieldset class="theme-picker">
+                <legend>"Theme"</legend>
+                <div class="segmented" role="radiogroup" aria-label="Theme">
+                    {CHOICES
+                        .into_iter()
+                        .map(|(choice, label)| view! {
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked=move || (settings.get().theme == choice).to_string()
+                                on:click=move |_| choose(choice)
+                            >
+                                {label}
+                            </button>
+                        })
+                        .collect_view()}
+                </div>
+                <p class="hint">"System follows your Mac's appearance. Dark uses the Dimmed palette."</p>
+            </fieldset>
+        </section>
     }
 }
 

@@ -2,6 +2,7 @@ mod app;
 mod ipc;
 mod section;
 mod shell;
+mod theme;
 
 fn main() {
     console_error_panic_hook::set_once();

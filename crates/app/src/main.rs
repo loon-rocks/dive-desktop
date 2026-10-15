@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod settings;
 mod shell;
 mod workspace;
 
-use loon_dive_ipc::WorkspaceState;
+use loon_dive_ipc::{Settings, WorkspaceState};
 use shell::Shell;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -46,11 +48,41 @@ async fn pick_workspace(
     Ok(Some(state))
 }
 
+struct AppSettings {
+    data_dir: PathBuf,
+    current: Mutex<Settings>,
+}
+
+#[tauri::command]
+fn app_settings(state: State<'_, AppSettings>) -> Settings {
+    state.current.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn update_settings(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppSettings>,
+    settings: Settings,
+) -> Result<Settings, String> {
+    settings::save(&state.data_dir, &settings).map_err(|error| error.to_string())?;
+    let _ = window.set_theme(settings::window_theme(settings.theme));
+    *state.current.lock().unwrap() = settings.clone();
+    Ok(settings)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            let current = settings::load(&data_dir);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_theme(settings::window_theme(current.theme));
+            }
+            app.manage(AppSettings {
+                data_dir: data_dir.clone(),
+                current: Mutex::new(current),
+            });
             let shell = Shell::new(data_dir, workspace::default_root());
             tauri::async_runtime::block_on(shell.start());
             app.manage(shell);
@@ -58,6 +90,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             workspace_state,
+            app_settings,
+            update_settings,
             open_workspace,
             pick_workspace
         ])

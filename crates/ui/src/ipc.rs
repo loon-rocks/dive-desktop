@@ -1,4 +1,4 @@
-use loon_dive_ipc::WorkspaceState;
+use loon_dive_ipc::{Settings, WorkspaceState};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -35,4 +35,17 @@ pub async fn open_workspace(root: Option<String>) -> Result<WorkspaceState, Stri
 
 pub async fn pick_workspace() -> Result<Option<WorkspaceState>, String> {
     invoke("pick_workspace", &NoArgs {}).await
+}
+
+#[derive(Serialize)]
+struct SettingsArgs<'a> {
+    settings: &'a Settings,
+}
+
+pub async fn app_settings() -> Result<Settings, String> {
+    invoke("app_settings", &NoArgs {}).await
+}
+
+pub async fn update_settings(settings: &Settings) -> Result<Settings, String> {
+    invoke("update_settings", &SettingsArgs { settings }).await
 }

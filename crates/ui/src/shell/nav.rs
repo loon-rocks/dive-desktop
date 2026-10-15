@@ -1,5 +1,7 @@
+use crate::app::PaneButton;
 use crate::section::Section;
 use crate::shell::icons::SectionIcon;
+use crate::shell::panes::Pane;
 use crate::shell::switcher::WorkspaceSwitcher;
 use leptos::prelude::*;
 use loon_dive_ipc::WorkspaceState;
@@ -8,6 +10,7 @@ use loon_dive_ipc::WorkspaceState;
 pub fn Nav(
     current: RwSignal<Section>,
     workspace: RwSignal<Option<WorkspaceState>>,
+    on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
         <nav class="nav" aria-label="Main">
@@ -20,6 +23,7 @@ pub fn Nav(
             </div>
             <div class="nav-spacer"></div>
             <NavItem section=Section::Settings current />
+            <PaneButton pane=Pane::Left shown=true on_click=on_hide />
         </nav>
     }
 }
