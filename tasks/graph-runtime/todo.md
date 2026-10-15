@@ -2,7 +2,7 @@
 
 Each task is one PR against graph's `dev/desktop` branch, built in a worktree and reviewed with `graph plan run graph_review_core --input base=dev/desktop` before it is opened. "Verify" always includes `mise run lint` and `mise run test`. Move tasks touch more than 5 files, but every move is a `git mv` with import fixes only.
 
-- [ ] **1. Create `graph-runtime` and move `Runtime` into it**
+- [x] **1. Create `graph-runtime` and move `Runtime` into it**
   - Acceptance:
     - `crates/graph-runtime` holds `Runtime`, `PipelineHooks`, `open_store` and the thread helpers. `graph-cli/src/runtime.rs` is gone.
     - A `Workspace` (a root path) builds the layer list for `load_from`: the global config plus `<root>/.graph/config.toml` when present.
@@ -15,7 +15,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
     - The spec's `cargo tree` check prints nothing.
   - Files: workspace `Cargo.toml`, `crates/graph-runtime/{Cargo.toml,src/lib.rs,src/runtime.rs}`, `crates/graph-cli/{Cargo.toml,src/main.rs}`, import fixes in graph-cli callers, `CLAUDE.md`
 
-- [ ] **2. Chat session**
+- [x] **2. Chat session**
   - Acceptance:
     - A `ChatSession` covers the `chat_cmd` flow:
       - opens or resumes a thread;
