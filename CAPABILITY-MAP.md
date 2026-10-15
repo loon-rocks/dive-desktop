@@ -4,19 +4,19 @@ Loon Dive, the desktop app for [graph](https://github.com/tylerdavis/graph): eve
 
 Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). The UI reference is the "graph desktop v1" design canvas. Each module spec links the boards it implements.
 
-| Module id | Repo | Responsibility | Depends on | Spec |
-|---|---|---|---|---|
-| `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) |
-| `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) |
-| `drafting-engine` | graph | Network outline tools, agent_drafter → plan_drafter handoff, a draft pane holding several items, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) |
-| `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) |
-| `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) |
-| `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — |
-| `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | [SPEC-tools.md](SPEC-tools.md) |
-| `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | [SPEC-packs.md](SPEC-packs.md) |
-| `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) |
-| `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) |
-| `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) |
+| Module id | Repo | Responsibility | Depends on | Spec | Status |
+|---|---|---|---|---|---|
+| `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) | done except task 7 (gix), in progress |
+| `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) | done (graph #184, #188, #190) |
+| `drafting-engine` | graph | Network outline tools, agent_drafter → plan_drafter handoff, a draft pane holding several items, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) | spec only; 3 decisions open |
+| `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) | done |
+| `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) | done; gallery awaiting Tyler's review |
+| `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — | v1 done, incl. single-item drafting |
+| `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | [SPEC-tools.md](SPEC-tools.md) | v1 done |
+| `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | [SPEC-packs.md](SPEC-packs.md) | v1 done |
+| `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
+| `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting waits on drafting-engine |
+| `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
 
 Build order: `graph-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
 

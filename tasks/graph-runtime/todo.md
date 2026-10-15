@@ -33,7 +33,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
   - Files: `graph-runtime/src/chat.rs`, `graph-runtime/examples/headless.rs`, `graph-cli/src/commands/{chat_cmd,ask}.rs`
   - Checkpoint: the spike's days 1–3 exit, after which Loon Dive's `app-shell` starts.
 
-- [ ] **3. Cancellation**
+- [x] **3. Cancellation**
   - Acceptance:
     - A `CancelHandle` stops a chat turn, a plan run or a workbench run. It aborts through an `ExecutionGate` at the next tool boundary and drops the in-flight model call.
     - A cancelled chat turn persists nothing new.
@@ -41,7 +41,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
   - Verify: tests that cancel each of the three run kinds mid-tool, using a slow mock tool, and assert the call returns within 1 s of the tool ending and the store is unchanged.
   - Files: `graph-runtime/src/cancel.rs`, `graph-runtime/src/chat.rs`, `graph-runtime/src/runtime.rs`, the cancel-gate tests
 
-- [ ] **4. Typed ops: threads, plans, config**
+- [x] **4. Typed ops: threads, plans, config**
   - Acceptance:
     - `ops::thread` (list, show, rm), `ops::plan` (list, show, validate, migrate) and `ops::config` (show, path, check, migrate, init) return typed structs.
     - The graph-cli commands render text and build `Outcome` from them.
@@ -49,12 +49,12 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
   - Verify: `cli_contract.rs` and every `--json` test pass unchanged.
   - Files: `graph-runtime/src/ops/{mod,thread,plan,config}.rs`, `graph-cli/src/commands/{thread_cmd,plan_cmd,plan_edit,config_cmd}.rs`, `graph-cli/src/cli.rs`
 
-- [ ] **5. Typed ops: tools, agents, MCP**
+- [x] **5. Typed ops: tools, agents, MCP**
   - Acceptance: `ops::tool`, `ops::agent` and `ops::mcp` (list, tools, test) return typed structs, and the CLI and MCP server use them.
   - Verify: `mcp_server.rs` tests and the `--json` tests pass unchanged.
   - Files: `graph-runtime/src/ops/{tool,agent,mcp}.rs`, `graph-cli/src/commands/{tool_cmd,agent_cmd,mcp_cmd}.rs`
 
-- [ ] **6. Move `packs/` and type the pack ops**
+- [x] **6. Move `packs/` and type the pack ops**
   - Acceptance:
     - `graph-cli/src/packs/` moves to `graph-runtime/src/packs/` with no logic change.
     - `ops::pack` (add, update, remove, list, plus the major-version flow) returns typed structs and a `PackError` enum.
@@ -84,7 +84,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
     - `graph pack check` and `graph pack release` work in a container without `git`.
   - Files: `graph-runtime/src/packs/git.rs`, `graph-runtime/src/packs/author.rs`, `graph-cli/src/commands/pack_cmd/{author,tests}.rs`, `graph-cli/tests/pack_author.rs`, the gix test helper
 
-- [ ] **8. `WorkbenchEvent` (inside graph-cli)**
+- [x] **8. `WorkbenchEvent` (inside graph-cli)**
   - Acceptance:
     - The workbench engine files (`tools`, `artifact`, `runner`, `chat`, `effects`) send a neutral `WorkbenchEvent` over an `UnboundedSender<WorkbenchEvent>`.
     - `app.rs` maps it to one `Msg::Workbench` variant.
@@ -94,7 +94,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
     - `rg 'use super::app|crate::workbench::app' crates/graph-cli/src/workbench/{tools,artifact,runner,chat,effects}.rs` is empty.
   - Files: `workbench/{event.rs (new),tools,artifact,runner,chat,effects,app}.rs`
 
-- [ ] **9. Move the workbench engine and add `Workbench`**
+- [x] **9. Move the workbench engine and add `Workbench`**
   - Acceptance:
     - `agents/`, `artifact`, `tools`, `runner`, `chat` (as `sink`), `effects`, `fs_tools`, `event` and their prompts move to `graph-runtime/src/workbench/`.
     - A `Workbench` constructor takes `Runtime`, `Start`, the workspace root and an event sender, replacing the wiring in `run_workbench`.
@@ -105,7 +105,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
     - `graph wb` live.
   - Files: `git mv` of the engine files, `graph-runtime/src/workbench/mod.rs`, `graph-cli/src/workbench/mod.rs`, `examples/headless.rs`
 
-- [ ] **10. Move telemetry**
+- [x] **10. Move telemetry**
   - Acceptance:
     - `telemetry.rs` moves to `graph-runtime`.
     - The process-global exporter's init and shutdown stay with the embedding binary, which `graph-cli`'s `main` calls as before.
