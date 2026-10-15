@@ -1,3 +1,8 @@
+use crate::ds::button::{Button, Variant};
+use crate::ds::chip::Chip;
+use crate::ds::state::Status;
+use crate::ds::status::StatusLabel;
+use crate::ds::Kind;
 use crate::ipc;
 use crate::shell::ask;
 use crate::shell::transcript::{Line, ToolState, Transcript};
@@ -87,9 +92,11 @@ pub fn ActivityPanel() -> impl IntoView {
                         />
                         <Show
                             when=move || running.get()
-                            fallback=|| view! { <button type="submit">"Run"</button> }
+                            fallback=move || view! {
+                                <Button variant=Variant::Primary on_click=Callback::new(move |_| run(()))>"Run"</Button>
+                            }
                         >
-                            <button type="button" class="stop" on:click=move |_| stop()>"Stop"</button>
+                            <Button on_click=Callback::new(move |_| stop())>"Stop"</Button>
                         </Show>
                     </div>
                 </form>
@@ -108,14 +115,14 @@ fn render_line(line: Line) -> impl IntoView {
         Line::Text(text) => view! { <p class="line-text">{text}</p> }.into_any(),
         Line::Tool { name, state } => {
             let status = match state {
-                ToolState::Running => "running",
-                ToolState::Done => "done",
-                ToolState::Failed => "failed",
+                ToolState::Running => Status::Running,
+                ToolState::Done => Status::Done,
+                ToolState::Failed => Status::Failed,
             };
             view! {
-                <p class="line-tool" data-state=status>
-                    <code>{name}</code>
-                    <span>{status}</span>
+                <p class="line-tool">
+                    <Chip kind=Kind::Tool name />
+                    <StatusLabel status />
                 </p>
             }
             .into_any()
@@ -147,7 +154,7 @@ fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
             Err(message) => problem.set(Some(message)),
         }
     };
-    let decline = move |_| {
+    let decline = move |_: ()| {
         spawn_local(async move {
             let _ = ipc::answer(id, None).await;
         });
@@ -185,8 +192,8 @@ fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
                 .collect_view()}
             {move || problem.get().map(|message| view! { <p class="run-error">{message}</p> })}
             <div class="question-actions">
-                <button type="submit" class="primary">"Answer"</button>
-                <button type="button" on:click=decline>"Decline"</button>
+                <button type="submit" class="ds-button primary">"Answer"</button>
+                <Button on_click=Callback::new(decline)>"Decline"</Button>
             </div>
         </form>
     }

@@ -40,7 +40,7 @@ One PR per task, to main, each from its own worktree. "Verify" always includes `
     - Then **you review the gallery against the canvas in both themes.**
   - Files: `crates/ui/src/ds/{node,edges}.rs`, `crates/ui/styles/ds.css`, `crates/ui/src/ds/gallery.rs`
 
-- [ ] **4. Adopt in the shell**
+- [x] **4. Adopt in the shell**
   - Acceptance:
     - The nav section icons use `TypeIcon`.
     - The activity panel's tool lines and question buttons use the ds components.

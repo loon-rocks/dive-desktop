@@ -1,3 +1,5 @@
+use crate::ds::icons::{Tone, TypeIcon};
+use crate::ds::Kind;
 use crate::section::Section;
 use crate::shell::panes::Pane;
 use leptos::prelude::*;
@@ -11,27 +13,9 @@ pub fn SectionIcon(section: Section) -> impl IntoView {
             </svg>
         }
         .into_any(),
-        Section::Agents => view! {
-            <svg class="icon-agent" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="12" cy="7.5" r="4.5" fill="currentColor" />
-                <path d="M3.5 21c.8-4.6 4.3-7.5 8.5-7.5s7.7 2.9 8.5 7.5z" fill="currentColor" />
-            </svg>
-        }
-        .into_any(),
-        Section::Plans => view! {
-            <svg class="icon-plan" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2.5" y="2.5" width="8" height="6.5" rx="1.5" fill="currentColor" />
-                <rect x="13.5" y="15" width="8" height="6.5" rx="1.5" fill="currentColor" />
-                <path d="M6.5 9v3.5a2 2 0 0 0 2 2h9V15" stroke="currentColor" stroke-width="2.2" />
-            </svg>
-        }
-        .into_any(),
-        Section::Tools => view! {
-            <svg class="icon-tool" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" />
-            </svg>
-        }
-        .into_any(),
+        Section::Agents => view! { <TypeIcon kind=Kind::Agent size=18 tone=Tone::Plain /> }.into_any(),
+        Section::Plans => view! { <TypeIcon kind=Kind::Plan size=18 tone=Tone::Plain /> }.into_any(),
+        Section::Tools => view! { <TypeIcon kind=Kind::Tool size=18 tone=Tone::Plain /> }.into_any(),
         Section::Packs => view! {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 8l-9-5-9 5 9 5 9-5z" />

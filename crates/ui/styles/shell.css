@@ -96,16 +96,8 @@ body {
   font-weight: 600;
 }
 
-.nav-item[aria-current="page"] .icon-agent {
-  color: var(--agent-ink);
-}
-
-.nav-item[aria-current="page"] .icon-plan {
-  color: var(--plan-ink);
-}
-
-.nav-item[aria-current="page"] .icon-tool {
-  color: var(--tool-ink);
+.nav-item[aria-current="page"] .ds-type-icon {
+  color: var(--k-ink);
 }
 
 .nav-item svg {
@@ -474,28 +466,6 @@ body {
   font: inherit;
 }
 
-.activity-panel button {
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.activity-panel button.primary,
-.smoke button {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.activity-panel button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .transcript {
   display: flex;
   flex-direction: column;
@@ -508,31 +478,6 @@ body {
 
 .line-text {
   white-space: pre-wrap;
-}
-
-.line-tool {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--tool);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 12px;
-}
-
-.line-tool code {
-  font-family: var(--font-mono);
-  color: var(--tool-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.line-tool[data-state="failed"] span {
-  color: var(--danger);
 }
 
 .line-note {
@@ -562,6 +507,12 @@ body {
   gap: 4px;
   font-size: 13px;
   color: var(--ink-2);
+}
+
+.line-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .question-actions {
@@ -645,10 +596,4 @@ body {
 
 .palette-empty {
   padding: 8px 10px;
-}
-
-.smoke button.stop {
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--ink);
 }

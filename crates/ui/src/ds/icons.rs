@@ -8,6 +8,7 @@ pub enum Tone {
     Ink,
     Faint,
     OnFill,
+    Plain,
 }
 
 impl Tone {
@@ -16,6 +17,7 @@ impl Tone {
             Tone::Ink => "tone-ink",
             Tone::Faint => "tone-faint",
             Tone::OnFill => "tone-on-fill",
+            Tone::Plain => "tone-plain",
         }
     }
 }

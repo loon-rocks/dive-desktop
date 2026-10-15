@@ -22,6 +22,10 @@
   color: var(--on-accent);
 }
 
+.ds-type-icon.tone-plain {
+  color: currentColor;
+}
+
 .ds-tile {
   display: inline-flex;
   flex: none;
