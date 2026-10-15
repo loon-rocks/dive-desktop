@@ -6,7 +6,7 @@ use leptos::prelude::*;
 
 pub fn icon_tone(state: ItemState) -> Tone {
     match state {
-        ItemState::Queued | ItemState::Disabled => Tone::Faint,
+        ItemState::Queued | ItemState::Stub | ItemState::Disabled => Tone::Faint,
         _ => Tone::Ink,
     }
 }

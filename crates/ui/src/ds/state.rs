@@ -9,6 +9,7 @@ pub enum ItemState {
     Focus,
     Draft,
     Queued,
+    Stub,
     Testing,
     Running,
     Ready,
@@ -46,6 +47,7 @@ impl ItemState {
             ItemState::Focus => "state-focus",
             ItemState::Draft => "state-draft",
             ItemState::Queued => "state-queued",
+            ItemState::Stub => "state-stub",
             ItemState::Testing => "state-testing",
             ItemState::Running => "state-running",
             ItemState::Ready => "state-ready",
@@ -72,6 +74,7 @@ impl ItemState {
         match self {
             ItemState::Draft => Some("draft"),
             ItemState::Queued => Some("queued"),
+            ItemState::Stub => Some("stub"),
             _ => None,
         }
     }

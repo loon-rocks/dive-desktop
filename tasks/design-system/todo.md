@@ -30,7 +30,7 @@ One PR per task, to main, each from its own worktree. "Verify" always includes `
     - Unit tests for the official badge and lock rules per source (User, a pack, Not saved).
   - Files: `crates/ui/src/ds/{chip,row,card,header,draft_row,button}.rs`, `crates/ui/styles/ds.css`, `crates/ui/src/ds/gallery.rs`
 
-- [ ] **3. Network node and edges**
+- [x] **3. Network node and edges**
   - Acceptance:
     - `Node` with the overlapping 26px badge and every state the spec lists for nodes.
     - `EdgeLegend` with the five edge styles.

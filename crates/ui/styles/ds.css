@@ -575,3 +575,184 @@
   width: 420px;
   max-width: 100%;
 }
+
+.ds-node {
+  --node-ground: var(--ground);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 240px;
+  box-sizing: border-box;
+  margin-left: 10px;
+  padding: 8px 12px 8px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ds-node-badge {
+  position: absolute;
+  top: 50%;
+  left: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  transform: translateY(-50%);
+  border: 2px solid var(--node-ground);
+  border-radius: 999px;
+  background: var(--k);
+}
+
+.ds-node-badge.grey {
+  background: var(--faint);
+}
+
+.ds-node-badge.amber {
+  background: var(--missing-border);
+}
+
+.ds-node-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ds-node .ds-name {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.ds-node-sub {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ds-node:hover,
+.ds-node.state-hover {
+  background: var(--k-tint);
+}
+
+.ds-node.state-selected {
+  box-shadow: 0 0 0 3px var(--node-ground), 0 0 0 4.5px var(--k);
+}
+
+.ds-node.state-focus,
+.ds-node:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ds-node.state-draft {
+  border: 1.5px dashed var(--k);
+}
+
+.ds-node.state-queued,
+.ds-node.state-stub {
+  border: 1.5px dashed var(--queued-border);
+}
+
+.ds-node.state-queued .ds-name {
+  color: var(--muted);
+}
+
+.ds-node.state-testing,
+.ds-node.state-running {
+  border: 1.5px solid var(--testing-border);
+}
+
+.ds-node.state-ready,
+.ds-node.state-done {
+  border: 1.5px solid var(--ready-border);
+}
+
+.ds-node.state-failed {
+  background: var(--failed-surface);
+  border: 1.5px solid var(--failed-border);
+}
+
+.ds-node.state-missing {
+  background: var(--missing-surface);
+  border: 1.5px dashed var(--missing-border);
+}
+
+.ds-node.state-missing .ds-name {
+  color: var(--missing-fg);
+}
+
+.ds-node.state-disabled {
+  background: var(--ground);
+}
+
+.ds-node.state-disabled .ds-name {
+  color: var(--faint);
+}
+
+.ds-node.state-disabled .ds-node-badge {
+  opacity: 0.45;
+}
+
+.ds-edge-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+}
+
+.ds-edge-sample {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ds-edge {
+  flex: none;
+}
+
+.ds-edge .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.ds-edge .head {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.ds-edge.handoff,
+.ds-edge.transfer-back {
+  color: var(--accent-text);
+}
+
+.ds-edge.subagent {
+  color: var(--subagent);
+}
+
+.ds-edge.uses {
+  color: var(--edge-uses);
+}
+
+.ds-edge.step-order {
+  color: var(--plan);
+}
+
+.gallery-canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 16px 16px 12px;
+  border-radius: var(--radius);
+  background: var(--ground);
+}

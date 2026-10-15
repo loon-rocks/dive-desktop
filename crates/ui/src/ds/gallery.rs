@@ -2,9 +2,11 @@ use super::button::{Button, Variant};
 use super::card::Card;
 use super::chip::Chip;
 use super::draft_row::{DraftRow, DraftState};
+use super::edges::{Edge, EdgeLegend};
 use super::header::DetailHeader;
 use super::icons::{LockIcon, OfficialBadge, Tone, TypeIcon};
 use super::identity::{Avatar, TypeLabel, TypeTile};
+use super::node::Node;
 use super::row::Row;
 use super::source::Source;
 use super::state::ItemState;
@@ -33,7 +35,7 @@ fn ThemeColumn(theme: &'static str) -> impl IntoView {
     view! {
         <section class="gallery-theme" data-theme=theme aria-label=format!("{theme} theme")>
             <h2>{if theme == "dark" { "Dimmed" } else { "Light" }}</h2>
-            {Kind::ALL.into_iter().map(|kind| view! { <Identity kind /><Items kind /> }).collect_view()}
+            {Kind::ALL.into_iter().map(|kind| view! { <Identity kind /><Items kind /><Network kind /> }).collect_view()}
             <Board title="Buttons">
                 <div class="gallery-row">
                     <Button variant=Variant::Primary>"Save network"</Button>
@@ -213,6 +215,53 @@ fn Items(kind: Kind) -> impl IntoView {
                         .map(|state| view! { <DraftRow kind name=s.short state /> })
                         .collect_view()}
                 </div>
+            </Spec>
+        </Board>
+    }
+}
+
+#[component]
+fn Network(kind: Kind) -> impl IntoView {
+    let s = sample(kind);
+    let sub = match kind {
+        Kind::Agent => "agent",
+        Kind::Plan => "plan · 3 steps",
+        Kind::Tool => "tool · github",
+    };
+    let states = [
+        ItemState::Default,
+        ItemState::Hover,
+        ItemState::Selected,
+        ItemState::Focus,
+        ItemState::Draft,
+        ItemState::Queued,
+        ItemState::Stub,
+        ItemState::Testing,
+        ItemState::Ready,
+        ItemState::Failed,
+        ItemState::Missing,
+        ItemState::Disabled,
+    ];
+    let edges = match kind {
+        Kind::Agent => vec![
+            Edge::Handoff,
+            Edge::Subagent,
+            Edge::TransferBack,
+            Edge::Uses,
+        ],
+        Kind::Plan => vec![Edge::Uses, Edge::StepOrder],
+        Kind::Tool => vec![Edge::Uses],
+    };
+    view! {
+        <Board title=format!("{} · network", kind.label())>
+            <Spec caption="node · default hover selected focus draft queued stub testing ready failed missing disabled · long name">
+                <div class="gallery-canvas">
+                    {states.into_iter().map(|state| view! { <Node kind name=s.short sub state /> }).collect_view()}
+                    <Node kind name=LONG_NAME sub />
+                </div>
+            </Spec>
+            <Spec caption="edges">
+                <EdgeLegend edges />
             </Spec>
         </Board>
     }
