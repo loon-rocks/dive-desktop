@@ -20,10 +20,6 @@ impl Palette {
             entries: RwSignal::new(Vec::new()),
         }
     }
-
-    pub fn register(&self, entries: impl IntoIterator<Item = PaletteEntry>) {
-        self.entries.update(|current| current.extend(entries));
-    }
 }
 
 pub fn is_shortcut(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> bool {

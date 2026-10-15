@@ -46,23 +46,71 @@ pub fn App() -> impl IntoView {
         }
         root
     });
-    palette.register(
-        Section::PRIMARY
+    Effect::new(move |_| {
+        let mut entries: Vec<PaletteEntry> = Section::PRIMARY
             .into_iter()
             .chain([Section::Settings])
             .map(|section| PaletteEntry {
                 label: section.label().to_string(),
                 detail: "Section".to_string(),
                 action: Callback::new(move |_| current.set(section)),
-            }),
-    );
-    if cfg!(debug_assertions) {
-        palette.register([PaletteEntry {
-            label: Section::DesignSystem.label().to_string(),
-            detail: "Dev builds".to_string(),
-            action: Callback::new(move |_| current.set(Section::DesignSystem)),
-        }]);
-    }
+            })
+            .collect();
+        if cfg!(debug_assertions) {
+            entries.push(PaletteEntry {
+                label: Section::DesignSystem.label().to_string(),
+                detail: "Dev builds".to_string(),
+                action: Callback::new(move |_| current.set(Section::DesignSystem)),
+            });
+        }
+        entries.extend(agents.agents.get().into_iter().map(|agent| {
+            let name = agent.name.clone();
+            PaletteEntry {
+                label: agent.name.clone(),
+                detail: format!("Agent · {}", agent.source),
+                action: Callback::new(move |_| {
+                    agents.selected.set(Some(name.clone()));
+                    current.set(Section::Agents);
+                }),
+            }
+        }));
+        entries.extend(plans.browse.get().plans.into_iter().map(|plan| {
+            let id = plan.identifier.clone();
+            PaletteEntry {
+                label: plan.identifier.clone(),
+                detail: format!("Plan · {}", plan.name),
+                action: Callback::new(move |_| {
+                    plans.open(id.clone());
+                    current.set(Section::Plans);
+                }),
+            }
+        }));
+        entries.extend(tools.catalog.get().tools.into_iter().map(|tool| {
+            let name = tool.name.clone();
+            PaletteEntry {
+                label: tool.name.clone(),
+                detail: "Tool".to_string(),
+                action: Callback::new(move |_| {
+                    tools
+                        .selected
+                        .set(Some(crate::tools::Selection::Tool(name.clone())));
+                    current.set(Section::Tools);
+                }),
+            }
+        }));
+        entries.extend(chats.threads.get().into_iter().map(|thread| {
+            let id = thread.id.clone();
+            PaletteEntry {
+                label: thread.title.clone(),
+                detail: format!("Thread · {}", thread.active),
+                action: Callback::new(move |_| {
+                    chats.open(id.clone());
+                    current.set(Section::Chats);
+                }),
+            }
+        }));
+        palette.entries.set(entries);
+    });
 
     spawn_local(async move {
         if let Ok(state) = ipc::workspace_state().await {
