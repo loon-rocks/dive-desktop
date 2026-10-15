@@ -239,3 +239,339 @@
   font-size: 11px;
   color: var(--muted);
 }
+
+.kind-agent {
+  --k: var(--agent);
+  --k-tint: var(--agent-tint);
+  --k-ink: var(--agent-ink);
+}
+
+.kind-plan {
+  --k: var(--plan);
+  --k-tint: var(--plan-tint);
+  --k-ink: var(--plan-ink);
+}
+
+.kind-tool {
+  --k: var(--tool);
+  --k-tint: var(--tool-tint);
+  --k-ink: var(--tool-ink);
+}
+
+.ds-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.ds-source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ds-spacer {
+  flex: 1;
+}
+
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  box-sizing: border-box;
+  padding: 1px 8px 1px 6px;
+  vertical-align: middle;
+  border-radius: var(--radius);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ds-chip,
+.ds-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+
+.ds-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+}
+
+.ds-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ds-row .ds-name {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ds-chip:hover,
+.ds-row:hover,
+.ds-card:hover,
+.ds-chip.state-hover,
+.ds-row.state-hover,
+.ds-card.state-hover {
+  background: var(--k-tint);
+}
+
+.ds-row:hover,
+.ds-row.state-hover {
+  border-color: var(--border);
+}
+
+.ds-chip.state-selected,
+.ds-card.state-selected {
+  background: var(--k-tint);
+  border: 1.5px solid var(--k);
+}
+
+.ds-row.state-selected {
+  background: var(--k-tint);
+  box-shadow: inset 3px 0 0 var(--k);
+}
+
+.ds-chip.state-focus,
+.ds-row.state-focus,
+.ds-card.state-focus,
+.ds-chip:focus-visible,
+.ds-row:focus-visible,
+.ds-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ds-chip.state-draft,
+.ds-row.state-draft,
+.ds-card.state-draft {
+  border: 1.5px dashed var(--k);
+}
+
+.ds-chip.state-queued,
+.ds-row.state-queued,
+.ds-card.state-queued {
+  background: var(--ground);
+  border: 1.5px dashed var(--queued-border);
+  color: var(--muted);
+}
+
+.ds-chip.state-testing,
+.ds-chip.state-running,
+.ds-row.state-testing,
+.ds-row.state-running,
+.ds-card.state-testing,
+.ds-card.state-running {
+  border: 1.5px solid var(--testing-border);
+}
+
+.ds-chip.state-ready,
+.ds-chip.state-done,
+.ds-row.state-ready,
+.ds-row.state-done,
+.ds-card.state-ready,
+.ds-card.state-done {
+  border: 1.5px solid var(--ready-border);
+}
+
+.ds-chip.state-failed,
+.ds-row.state-failed,
+.ds-card.state-failed {
+  background: var(--failed-surface);
+  border: 1.5px solid var(--failed-border);
+}
+
+.ds-chip.state-missing,
+.ds-row.state-missing,
+.ds-card.state-missing {
+  background: var(--missing-surface);
+  border: 1.5px dashed var(--missing-border);
+  color: var(--missing-fg);
+}
+
+.ds-chip.state-missing .ds-type-icon,
+.ds-chip.state-missing .ds-glyph {
+  color: var(--missing-fg);
+}
+
+.ds-chip.state-missing .ds-name {
+  text-decoration: line-through;
+}
+
+.ds-chip.state-disabled,
+.ds-row.state-disabled,
+.ds-card.state-disabled {
+  background: var(--ground);
+  color: var(--faint);
+}
+
+.ds-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: var(--radius);
+}
+
+.ds-card.ds-card {
+  border-top: 3px solid var(--k);
+}
+
+.ds-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-card .ds-name {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.ds-description {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-2);
+}
+
+.ds-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ds-header-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ds-header .ds-name {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.ds-header .ds-source {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ds-source-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ds-draft-row .ds-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ds-draft-row.queued .ds-name {
+  color: var(--muted);
+}
+
+.ds-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ds-button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ds-button.secondary {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ds-button.ghost {
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.ds-button:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.ds-button.ghost:hover:not(:disabled) {
+  background: var(--raised);
+  filter: none;
+}
+
+.ds-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.gallery-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  max-width: 100%;
+}
+
+.gallery-wide {
+  width: 420px;
+  max-width: 100%;
+}

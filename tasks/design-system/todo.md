@@ -15,7 +15,7 @@ One PR per task, to main, each from its own worktree. "Verify" always includes `
     - The lint check fails on a planted hex value and passes after removing it.
   - Files: `crates/ui/src/ds/{mod,state,icons,identity,status,tag,gallery}.rs`, `crates/ui/styles/{tokens,ds}.css`, `crates/ui/index.html`, `crates/ui/src/app.rs`, `mise.toml`
 
-- [ ] **2. Items: chip, row, card, detail header, draft row, buttons**
+- [x] **2. Items: chip, row, card, detail header, draft row, buttons**
   - Acceptance:
     - Each component matches its generator function in every state the spec lists, including:
       - the chip's missing state (struck through, amber, warning glyph);

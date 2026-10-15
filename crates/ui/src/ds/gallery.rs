@@ -1,5 +1,13 @@
+use super::button::{Button, Variant};
+use super::card::Card;
+use super::chip::Chip;
+use super::draft_row::{DraftRow, DraftState};
+use super::header::DetailHeader;
 use super::icons::{LockIcon, OfficialBadge, Tone, TypeIcon};
 use super::identity::{Avatar, TypeLabel, TypeTile};
+use super::row::Row;
+use super::source::Source;
+use super::state::ItemState;
 use super::state::Status;
 use super::status::StatusLabel;
 use super::tag::Tag;
@@ -25,7 +33,15 @@ fn ThemeColumn(theme: &'static str) -> impl IntoView {
     view! {
         <section class="gallery-theme" data-theme=theme aria-label=format!("{theme} theme")>
             <h2>{if theme == "dark" { "Dimmed" } else { "Light" }}</h2>
-            {Kind::ALL.into_iter().map(|kind| view! { <Identity kind /> }).collect_view()}
+            {Kind::ALL.into_iter().map(|kind| view! { <Identity kind /><Items kind /> }).collect_view()}
+            <Board title="Buttons">
+                <div class="gallery-row">
+                    <Button variant=Variant::Primary>"Save network"</Button>
+                    <Button>"Discard"</Button>
+                    <Button variant=Variant::Ghost>"Cancel"</Button>
+                    <Button variant=Variant::Primary disabled=true>"Saving…"</Button>
+                </div>
+            </Board>
             <Board title="Status labels">
                 <div class="gallery-row">
                     {Status::ALL.into_iter().map(|status| view! { <StatusLabel status /> }).collect_view()}
@@ -85,5 +101,119 @@ fn Spec(caption: &'static str, children: Children) -> impl IntoView {
             <div class="gallery-row">{children()}</div>
             <span class="gallery-caption">{caption}</span>
         </div>
+    }
+}
+
+struct Sample {
+    short: &'static str,
+    full: &'static str,
+    description: &'static str,
+    folder: &'static str,
+}
+
+fn sample(kind: Kind) -> Sample {
+    match kind {
+        Kind::Agent => Sample {
+            short: "release_notes",
+            full: "release_notes",
+            description: "Writes release notes from merged PRs.",
+            folder: "./.graph/agents/",
+        },
+        Kind::Plan => Sample {
+            short: "unreleased_changes",
+            full: "plan__unreleased_changes",
+            description: "Latest release and the commits since it.",
+            folder: "./.graph/plans/",
+        },
+        Kind::Tool => Sample {
+            short: "gh_pr_meta",
+            full: "github__tool__gh_pr_meta",
+            description: "Title, labels and author of a pull request.",
+            folder: "./.graph/tools/",
+        },
+    }
+}
+
+const LONG_NAME: &str = "summarize_every_merged_pull_request_since_the_last_tag";
+
+fn github() -> Source {
+    Source::Pack {
+        name: "github".to_string(),
+        official: true,
+    }
+}
+
+#[component]
+fn Items(kind: Kind) -> impl IntoView {
+    let s = sample(kind);
+    let folder = s.folder;
+    let user = move || Source::User {
+        location: folder.to_string(),
+    };
+    let chip_states = [
+        (ItemState::Default, "default"),
+        (ItemState::Hover, "hover"),
+        (ItemState::Selected, "selected"),
+        (ItemState::Focus, "focus"),
+        (ItemState::Draft, "draft"),
+        (ItemState::Queued, "queued"),
+        (ItemState::Missing, "missing"),
+        (ItemState::Disabled, "disabled"),
+    ];
+    let row_states = [
+        ItemState::Default,
+        ItemState::Hover,
+        ItemState::Selected,
+        ItemState::Focus,
+        ItemState::Draft,
+        ItemState::Testing,
+        ItemState::Running,
+        ItemState::Ready,
+        ItemState::Done,
+        ItemState::Failed,
+        ItemState::Disabled,
+    ];
+    view! {
+        <Board title=format!("{} · items", kind.label())>
+            <Spec caption="chip · default hover selected focus draft queued missing disabled · long name">
+                {chip_states
+                    .into_iter()
+                    .map(|(state, _)| view! { <Chip kind name=s.short state /> })
+                    .collect_view()}
+                <Chip kind name=LONG_NAME />
+            </Spec>
+            <Spec caption="row · default hover selected focus draft testing running ready done failed disabled · pack · long name">
+                <div class="gallery-stack">
+                    {row_states
+                        .into_iter()
+                        .map(|state| view! { <Row kind name=s.full source=user() state /> })
+                        .collect_view()}
+                    <Row kind name=s.full source=github() />
+                    <Row kind name=LONG_NAME source=user() />
+                </div>
+            </Spec>
+            <Spec caption="card · default selected draft testing · official pack">
+                <Card kind name=s.short description=s.description source=user() />
+                <Card kind name=s.short description=s.description source=user() state=ItemState::Selected />
+                <Card kind name=s.short description=s.description source=Source::NotSaved state=ItemState::Draft />
+                <Card kind name=s.short description=s.description source=user() state=ItemState::Testing />
+                <Card kind name=s.short description=s.description source=github() />
+            </Spec>
+            <Spec caption="detail header · user pack draft">
+                <div class="gallery-stack gallery-wide">
+                    <DetailHeader kind name=s.short source=Source::User { location: format!("{}{}.yaml", s.folder, s.short) } />
+                    <DetailHeader kind name=s.full source=github() />
+                    <DetailHeader kind name=s.short source=Source::NotSaved />
+                </div>
+            </Spec>
+            <Spec caption="draft pane row · queued drafted testing ready failed">
+                <div class="gallery-stack">
+                    {DraftState::ALL
+                        .into_iter()
+                        .map(|state| view! { <DraftRow kind name=s.short state /> })
+                        .collect_view()}
+                </div>
+            </Spec>
+        </Board>
     }
 }
