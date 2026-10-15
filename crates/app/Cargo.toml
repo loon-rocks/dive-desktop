@@ -19,7 +19,7 @@ graph-core = { git = "https://github.com/tylerdavis/graph", branch = "dev/deskto
 graph-store = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
 graph-llm = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
 async-trait = "0.1"
-tokio = { version = "1", features = ["sync", "macros", "rt"] }
+tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }
 anyhow = "1"
 dirs = "5"
 

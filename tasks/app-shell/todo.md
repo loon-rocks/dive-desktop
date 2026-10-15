@@ -35,7 +35,7 @@ One PR per task, to main. "Verify" always includes `mise run lint` and `mise run
     - Live: toggle both panes and switch the macOS appearance while the app runs.
   - Files: `crates/ui/src/shell/panes.rs`, `crates/ui/src/theme.rs`, `crates/ui/styles/tokens.css`, `crates/app/src/settings.rs`, `crates/ipc/src/settings.rs`
 
-- [ ] **4. Bridge**
+- [x] **4. Bridge**
   - Acceptance:
     - `ChannelSink` implements `EventSink` over a `tauri::ipc::Channel<RunEvent>`.
     - `UiInterlocutor` sends `RunEvent::Ask` and resumes on the `answer` command.
@@ -46,7 +46,7 @@ One PR per task, to main. "Verify" always includes `mise run lint` and `mise run
     - Live: `smoke_run` against the real config streams text into the activity panel.
   - Files: `crates/app/src/bridge/{sink.rs,interlocutor.rs,mod.rs}`, `crates/ipc/src/run.rs`, `crates/ui/src/{ipc.rs,shell/activity.rs}`
 
-- [ ] **5. Shutdown, palette frame, local build**
+- [x] **5. Shutdown, palette frame, local build**
   - Acceptance:
     - Quit blocks on `runtime.shutdown()` for at most 5 s.
     - ⌘K opens an empty palette that later sections register entries into.

@@ -67,6 +67,13 @@ impl Shell {
         self.inner.lock().await.runtime.clone()
     }
 
+    pub async fn shutdown(&self) {
+        let runtime = self.inner.lock().await.runtime.take();
+        if let Some(runtime) = runtime {
+            runtime.shutdown().await;
+        }
+    }
+
     pub async fn state(&self) -> WorkspaceState {
         let inner = self.inner.lock().await;
         self.describe(&inner)

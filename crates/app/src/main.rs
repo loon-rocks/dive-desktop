@@ -10,7 +10,9 @@ use bridge::runs::Runs;
 use loon_dive_ipc::{ActivityItem, RunEvent, Settings, WorkspaceState};
 use shell::Shell;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -72,6 +74,9 @@ fn update_settings(
     *state.current.lock().unwrap() = settings.clone();
     Ok(settings)
 }
+
+static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
+const SHUTDOWN_LIMIT: Duration = Duration::from_secs(5);
 
 fn publish_activity(app: &tauri::AppHandle, runs: &Runs) {
     let _ = app.emit("activity", runs.snapshot());
@@ -162,6 +167,20 @@ fn main() {
             open_workspace,
             pick_workspace
         ])
-        .run(tauri::generate_context!())
-        .expect("Loon Dive failed to start");
+        .build(tauri::generate_context!())
+        .expect("Loon Dive failed to start")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                if SHUTTING_DOWN.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                api.prevent_exit();
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let shell = app.state::<Shell>();
+                    let _ = tokio::time::timeout(SHUTDOWN_LIMIT, shell.shutdown()).await;
+                    app.exit(code.unwrap_or(0));
+                });
+            }
+        });
 }
