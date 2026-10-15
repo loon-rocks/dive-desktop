@@ -8,7 +8,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 |---|---|---|---|---|
 | `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) |
 | `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) |
-| `drafting-engine` | graph | Network outline tools, agent_drafter → plan_drafter handoff, a draft pane holding several items, test runs of unsaved networks, forward references | `graph-runtime` | — |
+| `drafting-engine` | graph | Network outline tools, agent_drafter → plan_drafter handoff, a draft pane holding several items, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) |
 | `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) |
 | `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) |
 | `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — |
