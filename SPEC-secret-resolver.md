@@ -136,9 +136,20 @@ graph's `CLAUDE.md` conventions apply. Secret-specific rules:
 - Revealing a value in the desktop needs no OS authentication in v1. Adding a LocalAuthentication prompt later touches only the desktop's reveal action.
 - "Save environment value to Keychain" is not in v1.
 
+## Dev signing
+
+Local builds are signed with a self-signed certificate, so macOS's "Always allow" on a Keychain item survives rebuilds.
+
+- `mise run dev-cert` in Loon Dive creates a code-signing certificate named `graph dev` in the login keychain, trusted for code signing only. It is created once per machine; the private key never leaves the keychain.
+- Signing happens only when `GRAPH_DEV_SIGN_IDENTITY` is set (`graph dev`):
+  - Loon Dive's `mise run build` re-signs the built app with it;
+  - graph's `mise run install` re-signs the installed `graph` binary with it.
+- Unset, both stay ad-hoc signed, exactly as today, and Keychain prompts after each rebuild.
+- Nothing else uses the identity:
+  - graph's `release.yaml`, its container image and CI never reference it;
+  - no build checked into either repo depends on it.
+- Distributed builds, if they ever exist, use a Developer ID instead.
+
 ## Open questions
 
-1. **Keychain prompts across clients and rebuilds:** macOS keys an item's "Always allow" to the reading binary's code signature. Cargo builds are ad-hoc signed, so the signature changes on every build, and each rebuild of `graph` or Loon Dive prompts again. The `graph` CLI already has this today, independently of the desktop. Options:
-   - Accept the prompts.
-   - A self-signed code-signing certificate in your login keychain, created once, that `mise run build` and `mise run install` sign both binaries with. The signature stays stable across rebuilds, so each client asks once and never again. No Apple account is needed.
-   - Write items with an access list that lets any app read them without a prompt. This is no safer than an exported environment variable.
+None.
