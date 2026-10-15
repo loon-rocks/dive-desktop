@@ -1,7 +1,7 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackInfo,
-    PlanBrowse, PlanView, RunEvent, SecretsView, SendResult, Settings, ThreadSummary, ThreadView,
-    ToolCatalog, TryResult, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackChange,
+    PackInfo, PlanBrowse, PlanView, Registry, RunEvent, SecretsView, SendResult, Settings,
+    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -248,4 +248,32 @@ pub async fn set_secret(name: &str, value: &str) -> Result<SecretsView, String> 
 
 pub async fn remove_secret(name: &str) -> Result<SecretsView, String> {
     invoke("remove_secret", &NameArgs { name }).await
+}
+
+pub async fn pack_registry() -> Result<Registry, String> {
+    invoke("pack_registry", &NoArgs {}).await
+}
+
+#[derive(Serialize)]
+struct InstallArgs<'a> {
+    source: &'a str,
+    global: bool,
+}
+
+pub async fn install_pack(source: &str, global: bool) -> Result<PackChange, String> {
+    invoke("install_pack", &InstallArgs { source, global }).await
+}
+
+#[derive(Serialize)]
+struct PackNameArgs<'a> {
+    name: &'a str,
+    global: bool,
+}
+
+pub async fn update_pack(name: &str, global: bool) -> Result<PackChange, String> {
+    invoke("update_pack", &PackNameArgs { name, global }).await
+}
+
+pub async fn remove_pack(name: &str, global: bool) -> Result<PackChange, String> {
+    invoke("remove_pack", &PackNameArgs { name, global }).await
 }

@@ -3,12 +3,16 @@ pub mod page;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::PackInfo;
+use loon_dive_ipc::{PackChange, PackInfo, Registry};
 
 #[derive(Clone, Copy)]
 pub struct PacksState {
     pub installed: RwSignal<Vec<PackInfo>>,
     pub selected: RwSignal<Option<String>>,
+    pub available: RwSignal<Option<String>>,
+    pub registry: RwSignal<Option<Registry>>,
+    pub busy: RwSignal<bool>,
+    pub change: RwSignal<Option<Result<PackChange, String>>>,
 }
 
 impl PacksState {
@@ -16,6 +20,10 @@ impl PacksState {
         Self {
             installed: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
+            available: RwSignal::new(None),
+            registry: RwSignal::new(None),
+            busy: RwSignal::new(false),
+            change: RwSignal::new(None),
         }
     }
 
@@ -30,6 +38,30 @@ impl PacksState {
                 .set(keep.or_else(|| installed.first().map(|p| p.name.clone())));
             self.installed.set(installed);
         });
+    }
+
+    pub fn load_registry(self) {
+        spawn_local(async move {
+            match ipc::pack_registry().await {
+                Ok(registry) => self.registry.set(Some(registry)),
+                Err(problem) => self.registry.set(Some(Registry {
+                    error: Some(problem),
+                    ..Default::default()
+                })),
+            }
+        });
+    }
+
+    pub fn select_installed(self, name: String) {
+        self.available.set(None);
+        self.change.set(None);
+        self.selected.set(Some(name));
+    }
+
+    pub fn select_available(self, name: String) {
+        self.selected.set(None);
+        self.change.set(None);
+        self.available.set(Some(name));
     }
 
     pub fn current(self) -> Option<PackInfo> {

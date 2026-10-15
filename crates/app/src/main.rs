@@ -15,9 +15,9 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackInfo,
-    PlanBrowse, PlanView, RunEvent, SecretsView, SendResult, Settings, ThreadSummary, ThreadView,
-    ToolCatalog, TryResult, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackChange,
+    PackInfo, PlanBrowse, PlanView, Registry, RunEvent, SecretsView, SendResult, Settings,
+    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -369,6 +369,69 @@ async fn remove_secret(shell: State<'_, Shell>, name: String) -> Result<SecretsV
     Ok(secrets::view(&root))
 }
 
+#[tauri::command]
+async fn pack_registry(shell: State<'_, Shell>) -> Result<Registry, String> {
+    let runtime = open_runtime(&shell).await?;
+    let installed = packs::installed(&runtime);
+    let root = shell.root().await;
+    tauri::async_runtime::spawn_blocking(move || packs::registry(&installed, &root))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[derive(Clone, Copy)]
+enum PackAction {
+    Install,
+    Update,
+    Remove,
+}
+
+async fn change_pack(
+    shell: &Shell,
+    action: PackAction,
+    name: String,
+    global: bool,
+) -> Result<PackChange, String> {
+    let root = shell.root().await;
+    let work_root = root.clone();
+    let change = tauri::async_runtime::spawn_blocking(move || match action {
+        PackAction::Install => packs::install(&work_root, &name, global),
+        PackAction::Update => packs::update(&work_root, &name, global),
+        PackAction::Remove => packs::remove(&work_root, &name, global),
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    shell.open(Some(root)).await;
+    Ok(change)
+}
+
+#[tauri::command]
+async fn install_pack(
+    shell: State<'_, Shell>,
+    source: String,
+    global: bool,
+) -> Result<PackChange, String> {
+    change_pack(&shell, PackAction::Install, source, global).await
+}
+
+#[tauri::command]
+async fn update_pack(
+    shell: State<'_, Shell>,
+    name: String,
+    global: bool,
+) -> Result<PackChange, String> {
+    change_pack(&shell, PackAction::Update, name, global).await
+}
+
+#[tauri::command]
+async fn remove_pack(
+    shell: State<'_, Shell>,
+    name: String,
+    global: bool,
+) -> Result<PackChange, String> {
+    change_pack(&shell, PackAction::Remove, name, global).await
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -441,6 +504,10 @@ fn main() {
             set_secret,
             remove_secret,
             installed_packs,
+            pack_registry,
+            install_pack,
+            update_pack,
+            remove_pack,
             tool_catalog,
             mcp_connect,
             try_tool,

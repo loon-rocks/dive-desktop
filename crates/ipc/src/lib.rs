@@ -12,7 +12,7 @@ mod workspace;
 pub use agents::{AgentInfo, Origin};
 pub use chat::{AgentSummary, EntryView, SendResult, ThreadSummary, ThreadView, ToolCallState};
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
-pub use packs::{PackInfo, Requirements};
+pub use packs::{AvailablePack, PackChange, PackInfo, Registry, Requirements};
 pub use plans::{BrokenPlan, PlanBrowse, PlanItem, PlanView, StepItem};
 pub use run::{ActivityItem, RunEvent, RunState};
 pub use secrets::{SecretItem, SecretState, SecretsView};

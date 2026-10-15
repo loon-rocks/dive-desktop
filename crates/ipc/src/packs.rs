@@ -28,6 +28,29 @@ pub struct PackInfo {
     pub agents: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvailablePack {
+    pub name: String,
+    pub newest: String,
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Registry {
+    pub packs: Vec<AvailablePack>,
+    pub error: Option<String>,
+    pub project_available: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackChange {
+    pub name: String,
+    pub summary: String,
+    pub unmet: Vec<String>,
+    pub warnings: Vec<String>,
+    pub snippets: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -48,6 +48,7 @@ pub fn App() -> impl IntoView {
             plans.reload();
             tools.reload();
             packs.reload();
+            packs.load_registry();
         }
         root
     });
@@ -197,7 +198,19 @@ pub fn App() -> impl IntoView {
                     (None, Section::Chats) => view! { <ChatPage state=chats /> }.into_any(),
                     (None, Section::Plans) => view! { <PlanPage state=plans /> }.into_any(),
                     (None, Section::Tools) => view! { <ToolPage state=tools /> }.into_any(),
-                    (None, Section::Packs) => view! { <PackPage state=packs /> }.into_any(),
+                    (None, Section::Packs) => view! {
+                        <PackPage
+                            state=packs
+                            refresh=Callback::new(move |_| {
+                                packs.reload();
+                                agents.reload();
+                                plans.reload();
+                                tools.reload();
+                            })
+                            open_secrets=Callback::new(move |_| current.set(Section::Settings))
+                        />
+                    }
+                    .into_any(),
                     (None, Section::Agents) => view! {
                         <AgentPage
                             state=agents
