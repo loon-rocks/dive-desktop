@@ -12,11 +12,11 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) |
 | `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) |
 | `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — |
-| `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | — |
-| `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | — |
-| `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | — |
-| `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | — |
-| `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | — |
+| `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | [SPEC-tools.md](SPEC-tools.md) |
+| `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | [SPEC-packs.md](SPEC-packs.md) |
+| `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) |
+| `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) |
+| `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) |
 
 Build order: `graph-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
 
