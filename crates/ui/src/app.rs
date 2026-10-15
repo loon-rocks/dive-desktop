@@ -3,6 +3,7 @@ use crate::section::Section;
 use crate::shell::activity::ActivityPanel;
 use crate::shell::icons::PaneIcon;
 use crate::shell::nav::Nav;
+use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
 use crate::theme::{self, CHOICES};
 use leptos::prelude::*;
@@ -19,6 +20,17 @@ pub fn App() -> impl IntoView {
     let os_dark = RwSignal::new(false);
     let ready = RwSignal::new(false);
     let activity = RwSignal::new(Vec::<ActivityItem>::new());
+    let palette = Palette::new();
+    palette.register(
+        Section::PRIMARY
+            .into_iter()
+            .chain([Section::Settings])
+            .map(|section| PaletteEntry {
+                label: section.label().to_string(),
+                detail: "Section".to_string(),
+                action: Callback::new(move |_| current.set(section)),
+            }),
+    );
 
     spawn_local(async move {
         if let Ok(state) = ipc::workspace_state().await {
@@ -58,6 +70,17 @@ pub fn App() -> impl IntoView {
     let toggle = move |pane: Pane| save(panes::toggle(&settings.get_untracked(), pane));
 
     let _shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
+        if palette::is_shortcut(
+            event.meta_key(),
+            event.alt_key(),
+            event.shift_key(),
+            event.ctrl_key(),
+            &event.code(),
+        ) {
+            event.prevent_default();
+            palette.open.update(|open| *open = !*open);
+            return;
+        }
         if let Some(pane) = panes::shortcut(
             event.meta_key(),
             event.alt_key(),
@@ -110,6 +133,7 @@ pub fn App() -> impl IntoView {
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </aside>
             </div>
+            <PaletteOverlay palette />
         </div>
     }
 }
