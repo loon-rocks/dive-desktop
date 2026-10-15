@@ -1,7 +1,7 @@
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackInfo,
-    PlanBrowse, PlanView, RunEvent, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog,
-    TryResult, WorkspaceState,
+    PlanBrowse, PlanView, RunEvent, SecretsView, SendResult, Settings, ThreadSummary, ThreadView,
+    ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -230,4 +230,22 @@ pub async fn remove_mcp_server(name: &str) -> Result<ToolCatalog, String> {
 
 pub async fn installed_packs() -> Result<Vec<PackInfo>, String> {
     invoke("installed_packs", &NoArgs {}).await
+}
+
+pub async fn secrets_view() -> Result<SecretsView, String> {
+    invoke("secrets_view", &NoArgs {}).await
+}
+
+#[derive(Serialize)]
+struct SecretArgs<'a> {
+    name: &'a str,
+    value: &'a str,
+}
+
+pub async fn set_secret(name: &str, value: &str) -> Result<SecretsView, String> {
+    invoke("set_secret", &SecretArgs { name, value }).await
+}
+
+pub async fn remove_secret(name: &str) -> Result<SecretsView, String> {
+    invoke("remove_secret", &NameArgs { name }).await
 }

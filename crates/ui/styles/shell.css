@@ -1284,3 +1284,29 @@ body {
 .requirements li.unmet {
   color: var(--missing-fg);
 }
+
+.secret-name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.secret-uses {
+  font-size: 12px;
+}
+
+.secret-form {
+  display: flex;
+  gap: 8px;
+}
+
+.secret-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}

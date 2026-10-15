@@ -19,7 +19,8 @@ description = "Create the self-signed \"graph dev\" code signing identity in the
 run = "{{config_root}}/scripts/dev-cert.sh"
 
 [tasks.test]
-description = "Run all workspace tests"
+description = "Run all workspace tests (never touching the real Keychain)"
+env = { GRAPH_SECRET_STORE = "none" }
 run = "cargo test --workspace"
 
 [tasks.lint]

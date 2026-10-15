@@ -1,26 +1,37 @@
+pub mod secrets;
+
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
 use crate::ipc;
 use crate::theme::CHOICES;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice};
+use loon_dive_ipc::{ConfigInfo, SecretsView, Settings, ThemeChoice};
+use secrets::SecretsTab;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     General,
     Models,
+    Secrets,
     Providers,
     Config,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::General, Tab::Models, Tab::Providers, Tab::Config];
+    pub const ALL: [Tab; 5] = [
+        Tab::General,
+        Tab::Models,
+        Tab::Secrets,
+        Tab::Providers,
+        Tab::Config,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Tab::General => "General",
             Tab::Models => "Models",
+            Tab::Secrets => "Secrets",
             Tab::Providers => "Providers",
             Tab::Config => "Config layers",
         }
@@ -38,9 +49,13 @@ pub fn missing_count(info: &ConfigInfo) -> usize {
 pub fn SettingsPage(settings: RwSignal<Settings>, save: Callback<Settings>) -> impl IntoView {
     let tab = RwSignal::new(Tab::General);
     let info = RwSignal::new(ConfigInfo::default());
+    let secrets = RwSignal::new(SecretsView::default());
     spawn_local(async move {
         if let Ok(loaded) = ipc::config_info().await {
             info.set(loaded);
+        }
+        if let Ok(loaded) = ipc::secrets_view().await {
+            secrets.set(loaded);
         }
     });
     view! {
@@ -56,6 +71,9 @@ pub fn SettingsPage(settings: RwSignal<Settings>, save: Callback<Settings>) -> i
                         on:click=move |_| tab.set(t)
                     >
                         {t.label()}
+                        {move || (t == Tab::Secrets && secrets::missing(&secrets.get()) > 0).then(|| view! {
+                            <StatusLabel status=Status::Missing text=format!("{} missing", secrets::missing(&secrets.get())) />
+                        })}
                         {move || (t == Tab::Providers && missing_count(&info.get()) > 0).then(|| view! {
                             <StatusLabel status=Status::Missing text=format!("{} missing", missing_count(&info.get())) />
                         })}
@@ -66,6 +84,7 @@ pub fn SettingsPage(settings: RwSignal<Settings>, save: Callback<Settings>) -> i
             {move || match tab.get() {
                 Tab::General => view! { <General settings save /> }.into_any(),
                 Tab::Models => view! { <Models info /> }.into_any(),
+                Tab::Secrets => view! { <SecretsTab view=secrets /> }.into_any(),
                 Tab::Providers => view! { <Providers info /> }.into_any(),
                 Tab::Config => view! { <Layers info /> }.into_any(),
             }}

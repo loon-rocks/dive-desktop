@@ -183,7 +183,7 @@ mod tests {
             "version = 4\ndata_dir = \"/tmp\"\n",
         )
         .unwrap();
-        let expected = match graph_config::load_from(&Workspace::new(root.path()).config_paths()) {
+        let expected = match graph_runtime::runtime::load_config(&Workspace::new(root.path())) {
             Err(error) => format!("{error:#}"),
             Ok(_) => panic!("the config should not load"),
         };

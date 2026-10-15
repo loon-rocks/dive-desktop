@@ -6,6 +6,7 @@ mod chat;
 mod config;
 mod packs;
 mod plans;
+mod secrets;
 mod settings;
 mod shell;
 mod tools;
@@ -15,8 +16,8 @@ use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, NewMcpServer, PackInfo,
-    PlanBrowse, PlanView, RunEvent, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog,
-    TryResult, WorkspaceState,
+    PlanBrowse, PlanView, RunEvent, SecretsView, SendResult, Settings, ThreadSummary, ThreadView,
+    ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -341,6 +342,33 @@ async fn installed_packs(shell: State<'_, Shell>) -> Result<Vec<PackInfo>, Strin
     Ok(packs::installed(&runtime))
 }
 
+#[tauri::command]
+async fn secrets_view(shell: State<'_, Shell>) -> Result<SecretsView, String> {
+    Ok(secrets::view(&shell.root().await))
+}
+
+#[tauri::command]
+async fn set_secret(
+    shell: State<'_, Shell>,
+    name: String,
+    value: String,
+) -> Result<SecretsView, String> {
+    secrets::set(&name, &value).map_err(|error| format!("{error:#}"))?;
+    let root = shell.root().await;
+    shell.open(Some(root.clone())).await;
+    Ok(secrets::view(&root))
+}
+
+#[tauri::command]
+async fn remove_secret(shell: State<'_, Shell>, name: String) -> Result<SecretsView, String> {
+    if !secrets::remove(&name).map_err(|error| format!("{error:#}"))? {
+        return Err(format!("{name} isn't in the Keychain"));
+    }
+    let root = shell.root().await;
+    shell.open(Some(root.clone())).await;
+    Ok(secrets::view(&root))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -409,6 +437,9 @@ fn main() {
             agents,
             agent_infos,
             config_info,
+            secrets_view,
+            set_secret,
+            remove_secret,
             installed_packs,
             tool_catalog,
             mcp_connect,
