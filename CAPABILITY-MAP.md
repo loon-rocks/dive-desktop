@@ -6,7 +6,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 
 | Module id | Repo | Responsibility | Depends on | Spec | Status |
 |---|---|---|---|---|---|
-| `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) | done except task 7 (gix), in progress |
+| `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) | done (graph #177–#192) |
 | `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) | done (graph #184, #188, #190) |
 | `drafting-engine` | graph | Network outline tools, agent_drafter → plan_drafter handoff, a draft pane holding several items, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) | spec only; 3 decisions open |
 | `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) | done |

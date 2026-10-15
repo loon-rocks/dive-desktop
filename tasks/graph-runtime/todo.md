@@ -62,7 +62,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
   - Verify: `pack_update.rs`, `pack_requirements.rs`, `pack_extraction.rs` and `pack_author.rs` pass unchanged.
   - Files: `git mv` of `packs/`, `graph-runtime/src/ops/pack.rs`, `graph-cli/src/commands/{pack_cmd,pack_cmd/major,pack_cmd/author}.rs`
 
-- [ ] **7. Pack installs and updates through gix**
+- [x] **7. Pack installs and updates through gix**
   - Acceptance:
     - `ls_remote` and `clone_at` use gix, with tags (annotated and lightweight), branches and the default branch resolved as before.
     - The lock sha and pack hash are identical to the git implementation's.
@@ -72,7 +72,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
     - `graph pack add github` in a container without `git`.
   - Files: `graph-runtime/Cargo.toml`, `graph-runtime/src/packs/{git,layer}.rs`, a new gix test module
 
-- [ ] **7b. Author commands and test fixtures through gix**
+- [x] **7b. Author commands and test fixtures through gix**
   - Acceptance:
     - `toplevel`, `uncommitted`, `local_tags`, `export` and `annotated_tag` use gix, and `packs/git.rs` no longer spawns any process.
     - The `tar` binary is no longer invoked.
