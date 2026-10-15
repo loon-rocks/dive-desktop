@@ -415,7 +415,6 @@
   font-family: var(--font-mono);
 }
 
-.tool-yaml,
 .tool-json {
   margin: 0;
   padding: 12px;

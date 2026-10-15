@@ -10,9 +10,10 @@ use crate::ds::identity::TypeTile;
 use crate::ds::source::Source;
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
+use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use crate::ipc;
-use crate::plans::shapes::{self, Reader};
+use crate::plans::shapes;
 use crate::plans::PlansState;
 use crate::settings::secrets::{badges, SecretsState};
 use crate::shell::ask;
@@ -68,10 +69,6 @@ pub fn duration(millis: u64) -> String {
     } else {
         format!("{millis} ms")
     }
-}
-
-fn file_name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).to_string()
 }
 
 #[component]
@@ -157,7 +154,7 @@ fn ToolView(
         </header>
         <div class="tool-body">
             {move || match (state.tab.get(), yaml.clone()) {
-                (ToolTab::Yaml, Some(text)) => view! { <pre class="tool-yaml" aria-label="Tool file">{text}</pre> }.into_any(),
+                (ToolTab::Yaml, Some(text)) => view! { <div class="tool-yaml"><Yaml text label="Tool file" /></div> }.into_any(),
                 _ => view! { <ToolOverview tool=body.clone() agents plans open_pack /> }.into_any(),
             }}
         </div>
@@ -270,20 +267,8 @@ fn ToolOverview(
                         .into_any()
                     }
                 }}
-                <p class="hint">"Which agents can call a tool is set in each agent's tools list."</p>
             </section>
         </div>
-    }
-}
-
-fn open_reader(plans: PlansState, reader: &Reader) {
-    if let Reader::Plan { plan, step } = reader {
-        if let Some(crate::ds::link::Opener(open)) = crate::ds::link::opener() {
-            open.run((Kind::Plan, plan.clone()));
-            if !step.starts_with("output.") {
-                plans.step.set(Some(step.clone()));
-            }
-        }
     }
 }
 
@@ -302,36 +287,15 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
                 plans: &all,
             },
         );
-        let seen = recorded
-            .iter()
-            .find(|r| r.tool == tool.name)
-            .map(|r| r.seen_count);
         let example = shape.example.clone().or_else(|| {
             recorded
                 .iter()
                 .find(|r| r.tool == tool.name)
                 .map(|r| r.example.clone())
         });
-        let note = match (&shape.source, seen) {
-            (shapes::Source::Declared, seen) => {
-                let file = tool
-                    .path
-                    .as_deref()
-                    .map(file_name)
-                    .map(|f| format!("output_schema in {f}"))
-                    .unwrap_or_else(|| "output_schema".to_string());
-                match seen {
-                    Some(n) if n > 0 => format!(
-                        "{file} \u{b7} {}",
-                        count(n as usize, "recorded run", "recorded runs")
-                    ),
-                    _ => file,
-                }
-            }
-            (shapes::Source::Recorded(n), _) => {
-                format!("seen in {}", count(*n as usize, "run", "runs"))
-            }
-            (shapes::Source::Unverified, _) => "guessed from the plans that read it".to_string(),
+        let note = match &shape.source {
+            shapes::Source::Recorded(n) => format!("seen in {}", count(*n as usize, "run", "runs")),
+            shapes::Source::Unverified => "guessed from the plans that read it".to_string(),
             _ => String::new(),
         };
         let tag = shape.source.label();
@@ -342,7 +306,6 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
             _ => "shape-tag unverified",
         };
         let described = shape.fields.iter().any(|f| !f.description.is_empty());
-        let read = shape.fields.iter().any(|f| !f.readers().is_empty());
         let example = example.and_then(|value| serde_json::to_string_pretty(&value).ok());
         let has_example = example.is_some();
         view! {
@@ -371,7 +334,6 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
                                     <th scope="col">"Name"</th>
                                     <th scope="col">"Type"</th>
                                     {described.then(|| view! { <th scope="col">"Description"</th> })}
-                                    {read.then(|| view! { <th scope="col">"Read by"</th> })}
                                 </tr></thead>
                                 <tbody>
                                     {shape.fields.iter().map(|field| {
@@ -382,29 +344,6 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
                                                 <td><code class:used=used>{field.name.clone()}</code></td>
                                                 <td>{field.typ.clone()}</td>
                                                 {described.then(|| view! { <td>{field.description.clone()}</td> })}
-                                                {read.then(|| view! {
-                                                    <td>
-                                                        {if readers.is_empty() {
-                                                            view! { <span class="tool-none">"not read"</span> }.into_any()
-                                                        } else {
-                                                            view! {
-                                                                <span class="tool-readers">
-                                                                    {readers.into_iter().map(|reader| {
-                                                                        let label = match &reader {
-                                                                            Reader::Plan { plan, step } => format!("{plan} \u{b7} {step}"),
-                                                                            Reader::Step(step) => step.clone(),
-                                                                            Reader::Output(key) => format!("output.{key}"),
-                                                                        };
-                                                                        view! {
-                                                                            <button type="button" class="link-button mono" on:click=move |_| open_reader(plans, &reader)>{label}</button>
-                                                                        }
-                                                                    }).collect_view()}
-                                                                </span>
-                                                            }
-                                                            .into_any()
-                                                        }}
-                                                    </td>
-                                                })}
                                             </tr>
                                         }
                                     }).collect_view()}
@@ -425,15 +364,7 @@ fn Outputs(tool: ToolInfo, plans: PlansState) -> impl IntoView {
                         <pre class="tool-json">{text.clone()}</pre>
                     </Show>
                 })}
-                {(read || has_example).then(|| view! {
-                    <p class="hint">
-                        {match (read, has_example) {
-                            (true, true) => "Read by lists the plan steps whose templates use each field. Example from the most recent recorded run.",
-                            (true, false) => "Read by lists the plan steps whose templates use each field.",
-                            _ => "Example from the most recent recorded run.",
-                        }}
-                    </p>
-                })}
+                {has_example.then(|| view! { <p class="hint">"Example from the most recent recorded run."</p> })}
             </section>
         }
     }
@@ -947,7 +878,6 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
         <section class="try-pane" aria-label="Try the tool">
             <div class="try-head">
                 <h2>"Try"</h2>
-                <span>"form built from input_schema"</span>
             </div>
             {(!read_only).then(|| view! { <p class="hint">"This tool isn't marked read-only, so trying it may change things outside graph."</p> })}
             <form class="try-fields" on:submit=move |event| { event.prevent_default(); run(); }>

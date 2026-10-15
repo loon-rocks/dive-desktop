@@ -3,6 +3,7 @@ use crate::ds::icons::{OfficialBadge, TypeIcon};
 use crate::ds::Kind;
 use leptos::prelude::*;
 use loon_dive_ipc::{DraftKind, DraftStart, ToolGroup, ToolInfo};
+use wasm_bindgen::JsCast;
 
 const PACK_PREVIEW: usize = 3;
 
@@ -25,6 +26,22 @@ pub fn pack_rows(tools: &[ToolInfo], selected: Option<&str>, all: bool) -> (Vec<
         .collect();
     let hidden = tools.len() - visible.len();
     (visible, hidden)
+}
+
+fn reveal(element: &web_sys::Element) {
+    let method = js_sys::Reflect::get(element, &"scrollIntoViewIfNeeded".into())
+        .ok()
+        .and_then(|value| value.dyn_into::<js_sys::Function>().ok());
+    match method {
+        Some(method) => {
+            let _ = method.call1(element, &false.into());
+        }
+        None => element.scroll_into_view_with_bool(false),
+    }
+}
+
+fn selected_untracked(state: ToolsState, selection: &Selection) -> bool {
+    state.selected.get_untracked().as_ref() == Some(selection)
 }
 
 #[component]
@@ -58,8 +75,18 @@ pub fn ToolList(
             move || state.selected.get().as_ref() == Some(&selection)
         };
         let current = selected.clone();
+        let node = NodeRef::<leptos::html::Button>::new();
+        let watched = selected.clone();
+        Effect::new(move |_| {
+            if watched() {
+                if let Some(button) = node.get() {
+                    reveal(&button);
+                }
+            }
+        });
         view! {
             <button
+                node_ref=node
                 type="button"
                 class="side-row kind-tool"
                 class:nested=nested
@@ -70,7 +97,6 @@ pub fn ToolList(
             >
                 <TypeIcon kind=Kind::Tool size=13 />
                 <span class="side-name">{tool.name.clone()}</span>
-                {tool.official.then(|| view! { <OfficialBadge /> })}
             </button>
         }
     };
@@ -189,6 +215,7 @@ pub fn ToolList(
                     </div>
                     {move || packs().into_iter().map(|(pack, tools)| {
                         let total = tools.len();
+                        let official = tools.iter().any(|tool| tool.official);
                         let open = {
                             let pack = pack.clone();
                             let tools = tools.clone();
@@ -213,6 +240,7 @@ pub fn ToolList(
                         view! {
                             <button type="button" class="side-row side-pack" aria-expanded=move || expanded().to_string() on:click=toggle>
                                 <span class="side-name">{pack.clone()}</span>
+                                {official.then(|| view! { <OfficialBadge /> })}
                                 <span class="side-count">{count(total, "tool", "tools")}</span>
                             </button>
                             {move || open().then(|| {
@@ -248,6 +276,31 @@ pub fn ToolList(
                         };
                         let current = selected.clone();
                         let name = server.name.clone();
+                        let key = format!("mcp:{name}");
+                        let tools = {
+                            let name = name.clone();
+                            move || {
+                                let text = filter.get();
+                                state
+                                    .connections
+                                    .get()
+                                    .get(&name)
+                                    .map(|c| c.tools.iter().filter(|t| matches(t, &text)).cloned().collect::<Vec<_>>())
+                                    .unwrap_or_default()
+                            }
+                        };
+                        let open = {
+                            let key = key.clone();
+                            let tools = tools.clone();
+                            let selected = selected.clone();
+                            move || {
+                                let chosen = selected_name();
+                                filtering()
+                                    || selected()
+                                    || state.open_packs.get().contains(&key)
+                                    || tools().iter().any(|tool| Some(&tool.name) == chosen.as_ref())
+                            }
+                        };
                         let status = {
                             let name = name.clone();
                             move || link(&name)
@@ -262,14 +315,47 @@ pub fn ToolList(
                             }
                         };
                         let failed = status.clone();
+                        let expanded = open.clone();
+                        let node = NodeRef::<leptos::html::Button>::new();
+                        let watched = selected.clone();
+                        Effect::new(move |_| {
+                            if watched() {
+                                if let Some(button) = node.get() {
+                                    button.scroll_into_view_with_bool(true);
+                                }
+                            }
+                        });
+                        let click = {
+                            let key = key.clone();
+                            let name = name.clone();
+                            let open = open.clone();
+                            move |_| {
+                                if selected_untracked(state, &selection) && open() {
+                                    state.open_packs.update(|all| all.retain(|p| p != &key));
+                                    state.selected.set(None);
+                                    return;
+                                }
+                                state.open_packs.update(|all| {
+                                    if !all.contains(&key) {
+                                        all.push(key.clone());
+                                    }
+                                });
+                                state.select(selection.clone());
+                                if !state.connections.get_untracked().contains_key(&name) {
+                                    state.connect(name.clone());
+                                }
+                            }
+                        };
                         view! {
                             <button
+                                node_ref=node
                                 type="button"
                                 class="side-row side-server"
                                 class:selected=selected
                                 aria-current=move || current().then_some("true")
+                                aria-expanded=move || expanded().to_string()
                                 title=server.target.clone()
-                                on:click=move |_| state.select(selection.clone())
+                                on:click=click
                             >
                                 <span
                                     class="server-dot"
@@ -280,6 +366,24 @@ pub fn ToolList(
                                 <span class="side-name">{server.name.clone()}</span>
                                 <span class="side-count">{note}</span>
                             </button>
+                            {move || open().then(|| {
+                                let tools = tools();
+                                let all = filtering() || full.get().contains(&key);
+                                let (visible, hidden) = pack_rows(&tools, selected_name().as_deref(), all);
+                                let key = key.clone();
+                                view! {
+                                    {visible.into_iter().map(|tool| row(tool, true)).collect_view()}
+                                    {(hidden > 0).then(|| view! {
+                                        <button
+                                            type="button"
+                                            class="side-more"
+                                            on:click=move |_| full.update(|full| full.push(key.clone()))
+                                        >
+                                            {format!("{hidden} more")}
+                                        </button>
+                                    })}
+                                }
+                            })}
                         }
                     }).collect_view()}
                 </Show>
