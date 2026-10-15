@@ -3,6 +3,8 @@ use crate::agents::AgentsState;
 use crate::app::PaneButton;
 use crate::chats::list::ThreadList;
 use crate::chats::ChatState;
+use crate::plans::list::PlanList;
+use crate::plans::PlansState;
 use crate::section::Section;
 use crate::shell::activity::ActivityIndicator;
 use crate::shell::icons::SectionIcon;
@@ -18,6 +20,7 @@ pub fn Nav(
     activity: RwSignal<Vec<ActivityItem>>,
     chats: ChatState,
     agents: AgentsState,
+    plans: PlansState,
     on_hide: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -32,6 +35,7 @@ pub fn Nav(
             {move || match current.get() {
                 Section::Chats => view! { <ThreadList state=chats /> }.into_any(),
                 Section::Agents => view! { <AgentList state=agents /> }.into_any(),
+                Section::Plans => view! { <PlanList state=plans /> }.into_any(),
                 _ => view! { <div class="nav-spacer"></div> }.into_any(),
             }}
             <ActivityIndicator items=activity />

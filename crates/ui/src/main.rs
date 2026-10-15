@@ -3,6 +3,7 @@ mod app;
 mod chats;
 mod ds;
 mod ipc;
+mod plans;
 mod section;
 mod shell;
 mod theme;

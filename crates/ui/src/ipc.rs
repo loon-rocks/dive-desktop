@@ -1,6 +1,6 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary,
-    ThreadView, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, PlanBrowse, PlanView, RunEvent, SendResult, Settings,
+    ThreadSummary, ThreadView, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -167,4 +167,17 @@ pub async fn stop_run(id: u64) -> Result<bool, String> {
 
 pub async fn agent_infos() -> Result<Vec<AgentInfo>, String> {
     invoke("agent_infos", &NoArgs {}).await
+}
+
+pub async fn plan_browse() -> Result<PlanBrowse, String> {
+    invoke("plan_browse", &NoArgs {}).await
+}
+
+#[derive(Serialize)]
+struct PlanArgs<'a> {
+    identifier: &'a str,
+}
+
+pub async fn plan_view(identifier: &str) -> Result<PlanView, String> {
+    invoke("plan_view", &PlanArgs { identifier }).await
 }

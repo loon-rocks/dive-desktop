@@ -3,6 +3,7 @@
 mod agents;
 mod bridge;
 mod chat;
+mod plans;
 mod settings;
 mod shell;
 mod workspace;
@@ -10,8 +11,8 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, RunEvent, SendResult, Settings, ThreadSummary,
-    ThreadView, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, PlanBrowse, PlanView, RunEvent, SendResult, Settings,
+    ThreadSummary, ThreadView, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -264,6 +265,18 @@ async fn agent_infos(shell: State<'_, Shell>) -> Result<Vec<AgentInfo>, String> 
     Ok(agents::infos(&runtime))
 }
 
+#[tauri::command]
+async fn plan_browse(shell: State<'_, Shell>) -> Result<PlanBrowse, String> {
+    let runtime = open_runtime(&shell).await?;
+    Ok(plans::browse(&runtime))
+}
+
+#[tauri::command]
+async fn plan_view(shell: State<'_, Shell>, identifier: String) -> Result<PlanView, String> {
+    let runtime = open_runtime(&shell).await?;
+    plans::view(&runtime, &identifier).map_err(|error| format!("{error:#}"))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -331,6 +344,8 @@ fn main() {
             delete_thread,
             agents,
             agent_infos,
+            plan_browse,
+            plan_view,
             send_message,
             open_workspace,
             pick_workspace
