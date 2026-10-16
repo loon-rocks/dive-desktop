@@ -120,8 +120,9 @@ pub fn OnboardingModal(
                         }.into_any(),
                         3 => view! {
                             <h2 id="onboarding-title">"What's a plan?"</h2>
-                            <p>"A DAG composed of tool calls and inference, structured with control flow. Step inputs can reference past step outputs, building and refining context."</p>
-                            <p>"Start by deploying a simple agent with a bunch of tools. Dive will identify common or high-cost patterns and implement them as plans, reducing token spend and increasing accuracy and consistency."</p>
+                            <p>"It's kind of like code. If/else, map/reduce, filter and route steps string together tool calls and inference."</p>
+                            <p>"Plans are like skills, but optimized for repeatability, speed and efficiency."</p>
+                            <p>"With Dive, you can start with a simple agent that has a bundle of tools. Over time, Dive surfaces common patterns and cost sinks that can be turned into plans, driving down cost and improving speed and efficiency."</p>
                         }.into_any(),
                         4 => view! {
                             <h2 id="onboarding-title">"What's a tool?"</h2>
