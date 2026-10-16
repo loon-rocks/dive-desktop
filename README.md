@@ -41,6 +41,8 @@ For a stable Keychain identity across rebuilds, set `GRAPH_DEV_SIGN_IDENTITY` in
 
 It needs four values in `mise.local.toml`: `APPLE_SIGNING_IDENTITY` (`Developer ID Application: …`), `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password from account.apple.com) and `APPLE_TEAM_ID`. The version is `version` in `crates/app/tauri.conf.json`.
 
+The first run from a terminal asks to let it control Finder, which lays out the DMG window; allow it. Run without a terminal, it skips that layout and the DMG opens as a plain window.
+
 ## Logs
 
 Dev builds copy everything the app prints, including panics and MCP servers' stderr, to `~/Library/Logs/cool.davis.loondive/dev.log`, with a header line per launch. `LOON_DIVE_LOG=<path>` logs somewhere else, in any build, and `LOON_DIVE_LOG=off` turns it off. trunk's and cargo's own output stays in the terminal.

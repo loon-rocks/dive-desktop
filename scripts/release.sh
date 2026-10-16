@@ -29,6 +29,10 @@ if [[ "${1:-}" == "--universal" ]]; then
   bundle="$target_dir/universal-apple-darwin/release/bundle"
 fi
 
+if [[ ! -t 1 ]]; then
+  export CI=true
+fi
+
 cd "$root/crates/app"
 cargo tauri build "${args[@]}"
 
