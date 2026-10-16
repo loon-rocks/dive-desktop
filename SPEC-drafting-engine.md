@@ -1,63 +1,145 @@
 # Spec: drafting-engine
 
-Module `drafting-engine` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Implemented in the graph repo against `dev/desktop`, on top of the workbench engine in graph-runtime (graph-runtime tasks 8–9). Written overnight; the design questions marked **Decide** are for Tyler.
+Module `drafting-engine` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Implemented in the graph repo against `dev/desktop`, in the workbench engine in graph-runtime (`crates/graph-runtime/src/workbench/`). Rewritten 2026-10-15 around a drafting architect, from an interview with Tyler.
 
 ## Objective
 
-Draft a whole agent network in one conversation, as the canvas NetDraft boards show:
-1. propose an outline;
-2. let the user adjust it;
-3. draft each agent (and any missing plan or tool);
-4. test the unsaved network;
-5. save it all at once.
+All drafting goes through one architect agent, `network_drafter`. It works the way the interview-me skill does, then designs before anything is built:
 
-Today the workbench drafts one artifact at a time, and its drafters can't reach each other the way a network needs.
+1. **Interview.** One question at a time, each with its guess, and a confidence number that rises as the problem and the solution get fleshed out. It stops when it can predict the user's next answers.
+2. **Restate.** Outcome, success, constraint and out of scope, confirmed with an explicit yes.
+3. **Sketch.** A design of the whole network: every node (tool, plan, agent), its job, its model role, the edges between nodes, and the design principles each one applies.
+4. **Push back.** When the user asks for something wasteful, the architect argues once for a concrete better design, then builds what the user chooses.
+5. **Build.** It calls the tool, plan and agent drafters as subagents, one per node, each from its slice of the sketch.
+6. **Validate.** It test-runs the unsaved network and fixes or re-delegates what fails.
+7. **Save.** The user saves the network from the draft pane.
 
-## Engine gaps (from the DACI)
+A single tool is a network of one node, so it gets the same interview, scaled down by the confidence rule. A clear request may take one question or none.
 
-1. **agent_drafter can only hand off to tool_drafter.**
-   - It gains `plan_drafter`, so an agent that needs a plan gets one drafted.
-   - `plan_drafter` returns with `transfer_back` when it was handed the conversation by another drafter. Today it always goes on to `plan_editor`.
-2. **The draft pane holds one item.**
-   - `DraftState.artifact` becomes an ordered list of artifacts, each with a kind (agent, plan, tool), a draft status (queued, drafted, testing, ready, failed) and its file.
-   - `handoff_guard`'s park and restore becomes "the list persists across handoffs". Nothing is lost when a drafter hands the conversation over.
-   - Saving saves every drafted item in dependency order: tools, then plans, then agents.
-3. **No network outline.**
-   - New native tools for the conversation agents:
-     - `workbench__outline_network` sets the proposed agents, with name, one-line role, handoffs, subagents and needed plans and tools. The outline appears as queued items.
-     - `workbench__update_outline` changes it.
-   - A `network_drafter` agent (or an extended `agent_drafter`; **Decide**) runs the flow: outline, confirm, draft each queued agent through `workbench__set_artifact`, test, save.
-4. **No test run of an unsaved network.**
-   - `workbench__test_network` runs one conversation turn over the drafted, unsaved agents with a message the drafter or user chooses. It uses a temporary `AgentSet` layered over the real one, and the same `Drafted` overlay that saved items use.
-   - It reports which agents ran and the handoffs taken. A failure marks the agent `failed`, and the drafter revises it ("test failed · revising").
-5. **References to agents not yet drafted are unresolved.**
-   - While an outline exists, agent validation accepts handoffs and subagents that name queued items. The draft pane shows them as stubs.
-   - Saving refuses while any reference is still a stub.
+The goal is that problems get narrower before they get built, and that what gets built is efficient: small models, decision models and composition first, a large model stuffed with tools last.
+
+## Design principles (the architect's prompt)
+
+The architect designs for efficiency, speed and cost, and says in the sketch which principle each node applies:
+
+- **Compose.** Break the work into plans that call plans, so each piece can be tested and optimized alone.
+- **Smallest model that does the job.** Each node gets a model role, and the default is the cheapest role that can do it. A large model needs a reason written in the sketch.
+- **Decide, don't chat.** Use `decide` gates and the `decider` role for classification and branching instead of an agent turn.
+- **Route.** Use `route` to send each case down its own cheap path instead of one general path.
+- **Map/reduce instead of a big context.** A job that would need a large model over a large input becomes a `map` over a small model and a `reduce` (or a `reduce` alone) that folds the results.
+- **Concurrency.** Independent items run in parallel, using `map` concurrency and `filter` `infer` concurrency.
+- **Prune context.** Each step gets only the fields it reads; reshape or summarize before passing data on.
+- **Plans before agents.** Use a plan when the steps are known, and an agent only when the path really depends on the conversation.
+
+Measuring efficiency is out of scope here. The architect follows the principles; it does not run baselines or compare costs. Testing and optimization agents come later, as members of the network.
+
+## Agents
+
+### network_drafter (new)
+
+- **Model:** `chat`.
+- **Tools:**
+  - `plan__search_tools`
+  - `workbench__set_sketch`
+  - `workbench__test_network`
+  - `workbench__save_network`
+  - `workbench__discard_artifact`
+  - `workbench__list_artifacts`
+- **Subagents:** `tool_drafter`, `plan_drafter`, `agent_drafter`.
+- **Handoffs:** none. It holds the conversation from the interview to the save.
+- **Prompt:** the interview rules, the restate format and the design principles above.
+- **Pushing back:** it pushes back once with a spelled-out alternative (nodes, model roles, rough call count), then builds what the user chose without raising it again.
+- **Building:** it delegates nodes in dependency order, one at a time, in this first cut:
+  1. tools;
+  2. plans;
+  3. leaf agents;
+  4. the agents that call them.
+- **Gaps:** when a subagent returns `questions`, the sketch had a gap. The architect asks the user, updates the sketch and calls the drafter again.
+
+### Kind drafters become builders
+
+`tool_drafter`, `plan_drafter` and `agent_drafter` become builders. Each gets:
+- an `input_schema`: the node from the sketch, plus the restate's constraints and out-of-scope lines;
+- an `output_schema`: `{ name, kind, status, problems, questions }`.
+
+They never interview, push back, ask the user or save. Each one drafts its node into the draft list with `workbench__set_artifact` (now keyed by node), tests it where its kind allows, and returns. When the node can't be built without a decision the sketch doesn't make, it returns `questions` instead of guessing.
+
+What each builder does:
+- **tool_drafter:** keeps `workbench__try_artifact`. The run approval form still reaches the user through the UI interlocutor, because tool runs have side effects. Secrets still come only through that form.
+- **plan_drafter:** keeps `plan__compose_plan`. Its goal sentence comes from the sketch, with the values the sketch settled spelled out, so compose_plan's guessed-value form should rarely fire. When it fires, it reaches the user as today. The routing parts of plan_drafter go away: loading, handing to plan_editor, and handing to tool_drafter or agent_drafter.
+- **agent_drafter:** drafts agent files whose tools, subagents and handoffs name nodes from the sketch. Names of nodes that aren't drafted yet are accepted while a sketch exists (stubs).
+
+The drafters lose their handoffs and `transfer_back` paths. The `handoff_guard` park-and-restore for agent→tool goes away with them.
+
+### front_desk
+
+front_desk hands every request to build something new to `network_drafter`. Requests to edit an existing plan still go to `plan_drafter`, then `plan_loader` and `plan_editor`, as today. See Decide 2 for existing tools and agents.
+
+## Engine gaps
+
+1. **The draft pane holds one artifact.**
+   - It becomes the network draft: the sketch plus an ordered list of nodes, each with:
+     - a kind (agent, plan or tool);
+     - a status: `sketched`, `drafting`, `drafted`, `testing`, `ready` or `failed`;
+     - its YAML and its problems.
+   - The draft list lives with the thread, so leaving and reopening the thread restores it.
+2. **No sketch.**
+   - `workbench__set_sketch` replaces the whole sketch, the same way `set_artifact` replaces the whole file. It holds:
+     - the restate (outcome, success, constraint, out of scope);
+     - the nodes (name, kind, job, model role, principles applied);
+     - the edges (handoff, subagent, calls).
+   - Setting it adds `sketched` nodes to the list and drops nodes that are no longer in it, unless they're drafted. The architect is told about those.
+3. **Builders can't run as subagents of a drafting flow.**
+   - The three drafters get `input_schema`/`output_schema` and builder prompts.
+   - `workbench__set_artifact` takes the node name, so several drafts can coexist.
+   - A subagent's `set_artifact` calls update the shared draft list, and the UI sees each update as it happens.
+4. **Forward references.** While a sketch exists, agent and plan validation accepts references to sketched nodes and shows them as stubs. `workbench__save_network` refuses while any reference is still a stub.
+5. **No test of an unsaved network.**
+   - `workbench__test_network` runs one conversation turn, or one plan run, over the drafted nodes. It uses a temporary `AgentSet` and a `Drafted` overlay layered over the real catalog.
+   - It runs each agent on its own `model` role, never a cheaper one, because a test on another model says nothing about how the agent behaves.
+   - It reports which nodes ran, the handoffs and subagent calls taken, and the result. A failing node is marked `failed`.
+6. **No network save.**
+   - `workbench__save_network` writes every drafted node in dependency order: tools, plans, then agents.
+   - It asks once whether to save to this project or everywhere, through the confirmation form.
 
 ## Desktop side
 
-The `agents` module adds network drafting on top. Chats gains drafting mode:
-- front_desk and the drafters;
-- the draft pane in the right pane, rendered with ds `DraftRow`s, the YAML of the selected item, and Save N / Discard;
-- the network view drawing the outline with draft-state nodes, using the node states already in the design system.
+Chats gains drafting mode with the network draft in the right pane, built from ds `DraftRow`s:
+- the sketch, as a small network diagram using the design system's node states;
+- the node list with each node's status;
+- the YAML of the selected node;
+- Save network and Discard.
+
+A subagent run by a builder shows as a collapsed subagent block in the chat, like any other subagent run. The interview is ordinary chat: the architect's guess and confidence are part of its message text.
 
 ## Tasks (one PR each against `dev/desktop`)
 
-1. Draft list in `DraftState`, with handoffs keeping the list. The TUI shows the list; existing screenshot tests are updated deliberately.
-2. agent_drafter → plan_drafter handoff, and plan_drafter's `transfer_back` when it was handed the conversation.
-3. Outline tools, plus forward-reference tolerance while an outline exists.
-4. `workbench__test_network`.
-5. `network_drafter` agent and prompt, plus the docs pages (the workbench guide and reference) in the same PR.
+1. **Network draft state:** the sketch plus the node list in place of the single artifact, `set_artifact` keyed by node, and the list persisted with the thread. The TUI shows the list, and the existing screenshot tests are updated deliberately.
+2. **Builders:**
+   - input and output schemas and builder prompts for the three drafters;
+   - drafters' handoffs and `transfer_back` removed;
+   - plan_drafter's routing moved to front_desk and plan_loader.
+3. **`workbench__set_sketch`,** plus forward-reference tolerance while a sketch exists.
+4. **`workbench__test_network` and `workbench__save_network`.**
+5. **The `network_drafter` agent** and its prompt (interview, restate, design principles, push back), front_desk's routing, and the docs pages (the workbench guide and reference) in the same PR.
 
 ## Success criteria
 
-- In the desktop app, "a triage agent that hands release questions to release_notes, which asks a reviewer before writing" produces an outline of three agents. It drafts them, a test turn passes, and one click saves all three files. `graph agent list` then shows them.
-- The workbench TUI keeps working, with screenshot tests updated where the pane now lists several drafts.
-- Docs describe outlines, the draft list and test runs.
+- In the desktop app, "something that tells the team what changed since the last release, and flags anything risky" leads to:
+  1. an interview that narrows it, for example to the CHANGELOG plus the git log, with Slack posting out of scope;
+  2. a confirmed restate;
+  3. a sketch that uses small models where it can and says why;
+  4. builders drafting each node without the user talking to them;
+  5. a test run that passes;
+  6. one Save network.
 
-Test runs use each agent's own `model` role, never a cheaper one: a test on another model says nothing about how the agent behaves.
+  `graph agent list` and `graph plan list` then show the new items.
+- Asking for "one agent on the biggest model with all the GitHub tools" gets one pushback with a concrete smaller design. Insisting gets the design that was asked for.
+- A request for a single tool gets an interview of at most a question or two, then a draft.
+- The workbench TUI keeps working, with screenshot tests updated where the pane now lists several drafts.
 
 ## Decide
 
-1. **Agent:** a new `network_drafter`, or extend `agent_drafter` to handle networks?
-2. **Save:** should saving drafted plans and tools go with the network all at once, or be saved first as each one is drafted? This spec assumes all at once.
+1. **When drafts save.** All at once with Save network (this spec's assumption), as each node passes, or tools at once and agents together. The wireframes are on the canvas under "Network drafting · when drafts save".
+2. **Changing an existing tool or agent.** Does it go through the architect too (a one-node sketch around the existing file), or straight to the builder, the way plan edits go to plan_editor today?
+3. **The global drafters.** graph-core's `tool_drafter` and `agent_drafter` (used in `graph chat`) stay as they are in this cut. Should `graph chat` get the architect, and those copies go away?
