@@ -3062,3 +3062,18 @@ button.shape-row:not(:disabled):hover {
     transition: flex-grow 0.2s ease-out;
   }
 }
+
+.turn-strip-seg.pending {
+  opacity: 0.45;
+}
+
+@keyframes turn-strip-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-strip-seg.pending {
+    animation: turn-strip-pulse 1.2s ease-in-out infinite;
+  }
+}

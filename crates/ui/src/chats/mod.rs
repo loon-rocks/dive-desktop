@@ -117,7 +117,8 @@ impl ChatState {
         self.sending.set(true);
         self.error.set(None);
         self.pending.set(Some(text.clone()));
-        self.live.set(Some(Transcript::default()));
+        self.live
+            .set(Some(Transcript::started(js_sys::Date::now())));
         self.draft.set(String::new());
         spawn_local(async move {
             let live = self.live;
@@ -125,7 +126,7 @@ impl ChatState {
                 ipc::send_message(thread.as_deref(), agent.as_deref(), &text, move |event| {
                     live.update(|live| {
                         if let Some(live) = live {
-                            live.apply(event);
+                            live.apply_at(event, js_sys::Date::now());
                         }
                     })
                 })

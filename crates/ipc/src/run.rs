@@ -45,6 +45,13 @@ pub enum RunEvent {
         is_error: bool,
         millis: u64,
     },
+    ModelCall {
+        model: String,
+        input_tokens: u64,
+        output_tokens: u64,
+        millis: u64,
+        cost_usd: Option<f64>,
+    },
     Planning,
     Synthesizing,
     Usage {

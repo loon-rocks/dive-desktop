@@ -44,6 +44,24 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
             });
         }
     };
+    let now = RwSignal::new(js_sys::Date::now());
+    let ticker = set_interval_with_handle(
+        move || {
+            if state
+                .live
+                .with_untracked(|live| live.as_ref().is_some_and(|live| !live.finished))
+            {
+                now.set(js_sys::Date::now());
+            }
+        },
+        std::time::Duration::from_millis(200),
+    )
+    .ok();
+    on_cleanup(move || {
+        if let Some(ticker) = ticker {
+            ticker.clear();
+        }
+    });
     let follow = super::follow::Follow::new();
     follow.watch(move || {
         state.view.track();
@@ -95,6 +113,11 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
                         view! {
                             <div class="turn live">
                                 <TurnHead author />
+                                {move || state.live.with(|live| live.as_ref().map(|live| {
+                                    let calls = live_calls(&live.lines);
+                                    let stats = stats(&[Part::Calls(calls)]).unwrap_or_default();
+                                    waterfall(stats, live.in_flight(now.get()))
+                                }))}
                                 {render_live(format!("live/{}", live.run_id.unwrap_or_default()), live.lines)}
                                 {(!live.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
                             </div>
@@ -131,7 +154,7 @@ fn render_block(key: String, block: Block) -> AnyView {
             view! {
                 <div class="turn">
                     <TurnHead author />
-                    {summary.map(waterfall)}
+                    {summary.map(|stats| waterfall(stats, None))}
                     {parts.into_iter().enumerate().map(|(index, part)| match part {
                         Part::Calls(calls) if !has_calls(&calls) => ().into_any(),
                         Part::Calls(calls) => call_card(format!("{key}/{index}"), calls),
@@ -154,8 +177,16 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-fn waterfall(stats: TurnStats) -> AnyView {
-    let wall = stats.wall_ms();
+fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
+    let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
+    let pending = in_flight.map(|(model, ms)| {
+        let class = if model {
+            "turn-strip-seg model pending"
+        } else {
+            "turn-strip-seg tool pending"
+        };
+        view! { <span class=class style=format!("flex-grow: {}", ms.max(1))></span> }
+    });
     let segments = stats
         .segments
         .iter()
@@ -184,15 +215,17 @@ fn waterfall(stats: TurnStats) -> AnyView {
     view! {
         <div class="turn-timing">
             <div class="turn-strip-line">
-                <span class="turn-strip" aria-hidden="true">{segments}</span>
+                <span class="turn-strip" aria-hidden="true">{segments}{pending}</span>
                 <span class="turn-took">{duration(wall)}</span>
             </div>
             <div class="turn-legend">
-                <span><span class="turn-key model" aria-hidden="true"></span>{format!("model {} \u{b7} {}", duration(stats.model_ms), plural(stats.model_calls, "call", "calls"))}</span>
+                {(stats.model_calls > 0).then(|| view! {
+                    <span><span class="turn-key model" aria-hidden="true"></span>{format!("model {} \u{b7} {}", duration(stats.model_ms), plural(stats.model_calls, "call", "calls"))}</span>
+                })}
                 {(stats.tool_calls > 0).then(|| view! {
                     <span><span class="turn-key tool" aria-hidden="true"></span>{format!("tools {} \u{b7} {}", duration(stats.tool_ms), plural(stats.tool_calls, "call", "calls"))}</span>
                 })}
-                <span class="mono">{usage}</span>
+                {(stats.model_calls > 0).then(|| view! { <span class="mono">{usage}</span> })}
             </div>
         </div>
     }
@@ -271,56 +304,151 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
     }
 }
 
+fn live_calls(lines: &[Line]) -> Vec<Call> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Model {
+                model,
+                input,
+                output,
+                ms,
+                cost_micros,
+            } => Some(Call::Model {
+                model: model.clone(),
+                input: *input,
+                output: *output,
+                ms: Some(*ms),
+                cost_micros: *cost_micros,
+            }),
+            Line::Tool {
+                name,
+                state: ToolState::Done | ToolState::Failed,
+                ms,
+                ..
+            } => Some(Call::Tool {
+                name: name.clone(),
+                state: match line {
+                    Line::Tool {
+                        state: ToolState::Failed,
+                        ..
+                    } => ToolCallState::Failed,
+                    _ => ToolCallState::Done,
+                },
+                summary: String::new(),
+                ms: *ms,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+enum LiveRow {
+    Tool(String, ToolState, Option<u64>),
+    Model(String, String, u64),
+}
+
 fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
     let mut parts: Vec<AnyView> = Vec::new();
-    let mut tools: Vec<(String, ToolState, Option<u64>)> = Vec::new();
-    let flush = |tools: &mut Vec<(String, ToolState, Option<u64>)>, parts: &mut Vec<AnyView>| {
-        if tools.is_empty() {
+    let mut rows: Vec<LiveRow> = Vec::new();
+    let mut models = 0usize;
+    let mut tools = 0usize;
+    let flush = |rows: &mut Vec<LiveRow>,
+                 parts: &mut Vec<AnyView>,
+                 models: &mut usize,
+                 tools: &mut usize| {
+        if *tools == 0 {
+            rows.clear();
+            *models = 0;
             return;
         }
-        let rows = std::mem::take(tools)
+        let custom = (*models > 0).then(|| GroupSummary {
+            label: format!(
+                "{} \u{b7} {}",
+                plural(*tools, "tool", "tools"),
+                plural(*models, "model call", "model calls")
+            ),
+            took: String::new(),
+        });
+        let group_rows = std::mem::take(rows)
             .into_iter()
-            .map(|(name, state, ms)| {
-                let (glyph, class, label) = match state {
-                    ToolState::Running => (Glyph::Spin, "call-status running", "running"),
-                    ToolState::Done => (Glyph::Check, "call-status done", "done"),
-                    ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
-                };
-                GroupRow {
-                    view: tool_row(
-                        name,
-                        Some(glyph),
-                        class,
-                        label,
-                        String::new(),
-                        ms.map(duration),
-                    ),
-                    running: state == ToolState::Running,
-                    failed: state == ToolState::Failed,
-                    ms,
+            .map(|row| match row {
+                LiveRow::Tool(name, state, ms) => {
+                    let (glyph, class, label) = match state {
+                        ToolState::Running => (Glyph::Spin, "call-status running", "running"),
+                        ToolState::Done => (Glyph::Check, "call-status done", "done"),
+                        ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
+                    };
+                    GroupRow {
+                        view: tool_row(
+                            name,
+                            Some(glyph),
+                            class,
+                            label,
+                            String::new(),
+                            ms.map(duration),
+                        ),
+                        running: state == ToolState::Running,
+                        failed: state == ToolState::Failed,
+                        ms,
+                    }
                 }
+                LiveRow::Model(model, detail, ms) => GroupRow {
+                    view: model_row(model, detail, Some(duration(ms))),
+                    running: false,
+                    failed: false,
+                    ms: Some(ms),
+                },
             })
             .collect();
-        parts.push(call_group(format!("{key}/{}", parts.len()), rows));
+        parts.push(call_group_with(
+            format!("{key}/{}", parts.len()),
+            group_rows,
+            custom,
+        ));
+        *models = 0;
+        *tools = 0;
     };
     for line in lines {
         match line {
-            Line::Tool { name, state, ms } => tools.push((name, state, ms)),
+            Line::Tool { name, state, ms } => {
+                tools += 1;
+                rows.push(LiveRow::Tool(name, state, ms));
+            }
+            Line::Model {
+                model,
+                input,
+                output,
+                ms,
+                cost_micros,
+            } => {
+                models += 1;
+                let detail = match cost_micros {
+                    Some(cost) => format!(
+                        "{} \u{2192} {} \u{b7} {}",
+                        tokens(input),
+                        tokens(output),
+                        dollars(cost)
+                    ),
+                    None => format!("{} \u{2192} {}", tokens(input), tokens(output)),
+                };
+                rows.push(LiveRow::Model(model, detail, ms));
+            }
             Line::Text(text) => {
-                flush(&mut tools, &mut parts);
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
                 parts.push(markdown_view(&text).into_any());
             }
             Line::Note(text) => {
-                flush(&mut tools, &mut parts);
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
                 parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
             }
             Line::Handoff { from, to } => {
-                flush(&mut tools, &mut parts);
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
                 parts.push(handoff_view(Some(from), to, String::new(), false));
             }
         }
     }
-    flush(&mut tools, &mut parts);
+    flush(&mut rows, &mut parts, &mut models, &mut tools);
     parts
 }
 

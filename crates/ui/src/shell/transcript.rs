@@ -15,6 +15,13 @@ pub enum Line {
         from: String,
         to: String,
     },
+    Model {
+        model: String,
+        input: u64,
+        output: u64,
+        ms: u64,
+        cost_micros: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,10 +44,71 @@ pub struct Transcript {
     pub lines: Vec<Line>,
     pub question: Option<Question>,
     pub finished: bool,
+    pub waiting_since: Option<f64>,
+    pub tools_since: Option<f64>,
 }
 
 impl Transcript {
+    pub fn started(now: f64) -> Self {
+        Self {
+            waiting_since: Some(now),
+            ..Self::default()
+        }
+    }
+
+    pub fn running_tools(&self) -> bool {
+        self.lines.iter().any(|line| {
+            matches!(
+                line,
+                Line::Tool {
+                    state: ToolState::Running,
+                    ..
+                }
+            )
+        })
+    }
+
+    pub fn in_flight(&self, now: f64) -> Option<(bool, u64)> {
+        if self.finished {
+            return None;
+        }
+        let elapsed = |since: f64| (now - since).max(0.0) as u64;
+        match (self.tools_since, self.waiting_since) {
+            (Some(since), _) => Some((false, elapsed(since))),
+            (None, Some(since)) => Some((true, elapsed(since))),
+            (None, None) => None,
+        }
+    }
+
+    #[cfg(test)]
     pub fn apply(&mut self, event: RunEvent) {
+        self.apply_at(event, 0.0);
+    }
+
+    pub fn apply_at(&mut self, event: RunEvent, now: f64) {
+        match &event {
+            RunEvent::ModelCall { .. } => self.waiting_since = None,
+            RunEvent::ToolStarted { .. } => {
+                self.waiting_since = None;
+                if self.tools_since.is_none() {
+                    self.tools_since = Some(now);
+                }
+            }
+            RunEvent::Finished { .. } => {
+                self.waiting_since = None;
+                self.tools_since = None;
+            }
+            _ => {}
+        }
+        let finished_tool = matches!(event, RunEvent::ToolFinished { .. });
+        self.record(event);
+        if finished_tool && !self.running_tools() && !self.finished {
+            self.tools_since = None;
+            self.waiting_since = Some(now);
+        }
+    }
+
+    fn record(&mut self, event: RunEvent) {
         match event {
             RunEvent::TextDelta { text } | RunEvent::SolverDelta { text } => {
                 match self.lines.last_mut() {
@@ -95,6 +163,19 @@ impl Transcript {
                 }
             }
             RunEvent::Accepted { run_id } => self.run_id = Some(run_id),
+            RunEvent::ModelCall {
+                model,
+                input_tokens,
+                output_tokens,
+                millis,
+                cost_usd,
+            } => self.lines.push(Line::Model {
+                model,
+                input: input_tokens,
+                output: output_tokens,
+                ms: millis,
+                cost_micros: cost_usd.map(|cost| (cost * 1_000_000.0).round() as u64),
+            }),
             RunEvent::Started { .. }
             | RunEvent::StepStarted { .. }
             | RunEvent::StepFinished { .. }
@@ -138,6 +219,55 @@ mod tests {
                 Line::Text("Done".into()),
             ]
         );
+    }
+
+    #[test]
+    fn the_in_flight_segment_is_the_model_until_tools_start_and_the_model_again_after() {
+        let mut transcript = Transcript::started(1000.0);
+        assert_eq!(transcript.in_flight(2500.0), Some((true, 1500)));
+        transcript.apply_at(
+            RunEvent::ModelCall {
+                model: "haiku".into(),
+                input_tokens: 10,
+                output_tokens: 2,
+                millis: 1400,
+                cost_usd: Some(0.003),
+            },
+            2400.0,
+        );
+        transcript.apply_at(
+            RunEvent::ToolStarted {
+                name: "search".into(),
+                args: json!({}),
+            },
+            2400.0,
+        );
+        assert_eq!(transcript.in_flight(3000.0), Some((false, 600)));
+        transcript.apply_at(
+            RunEvent::ToolFinished {
+                name: "search".into(),
+                millis: 900,
+                is_error: false,
+            },
+            3300.0,
+        );
+        assert_eq!(transcript.in_flight(3500.0), Some((true, 200)));
+        assert!(matches!(
+            transcript.lines[0],
+            Line::Model {
+                ms: 1400,
+                cost_micros: Some(3000),
+                ..
+            }
+        ));
+        transcript.apply_at(
+            RunEvent::Finished {
+                output: json!("ok"),
+                is_error: false,
+            },
+            4000.0,
+        );
+        assert_eq!(transcript.in_flight(5000.0), None);
     }
 
     #[test]

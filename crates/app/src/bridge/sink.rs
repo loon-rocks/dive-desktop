@@ -19,7 +19,26 @@ fn millis(elapsed: Duration) -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
+fn top_level_agent(site: &str) -> bool {
+    site.starts_with("agent:") && !site.contains('/')
+}
+
 impl EventSink for ChannelSink {
+    fn model_call(&self, call: &graph_core::usage::ModelCallEvent) {
+        if !top_level_agent(&call.site) {
+            return;
+        }
+        (self.emit)(RunEvent::ModelCall {
+            model: call.model.clone(),
+            input_tokens: call.usage.input_tokens
+                + call.usage.cache_creation_input_tokens
+                + call.usage.cache_read_input_tokens,
+            output_tokens: call.usage.output_tokens,
+            millis: millis(call.elapsed),
+            cost_usd: call.cost_usd,
+        });
+    }
+
     fn text_delta(&self, text: &str) {
         (self.emit)(RunEvent::TextDelta {
             text: text.to_string(),
@@ -109,5 +128,18 @@ impl EventSink for ChannelSink {
             is_error,
             millis: millis(elapsed),
         });
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::top_level_agent;
+
+    #[test]
+    fn only_the_conversation_agent_s_own_model_calls_reach_the_turn() {
+        assert!(top_level_agent("agent:researcher"));
+        assert!(!top_level_agent("agent:researcher/agent__reviewer"));
+        assert!(!top_level_agent("plan__digest/E1"));
+        assert!(!top_level_agent("judge"));
     }
 }
