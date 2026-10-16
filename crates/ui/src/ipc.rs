@@ -1,8 +1,9 @@
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
-    McpConnection, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, Registry, RunEvent,
-    SecretScope, SecretsView, SendResult, Settings, ShotScript, ShotTheme, ThreadSummary,
-    ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
+    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
+    SendResult, Settings, ShotScript, ShotTheme, ThreadSummary, ThreadView, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -475,4 +476,78 @@ struct ThreadArgs<'a> {
 
 pub async fn reveal_thread(id: &str) -> Result<(), String> {
     invoke("reveal_thread", &ThreadArgs { id }).await
+}
+
+#[derive(Serialize)]
+struct ProviderArgs<'a> {
+    original: Option<&'a str>,
+    edit: &'a ProviderEdit,
+}
+
+#[derive(Serialize)]
+struct RoleArgs<'a> {
+    original: Option<&'a str>,
+    edit: &'a RoleEdit,
+}
+
+#[derive(Serialize)]
+struct PriceArgs<'a> {
+    original: Option<&'a str>,
+    edit: &'a PriceEdit,
+}
+
+#[derive(Serialize)]
+struct RoleNameArgs<'a> {
+    role: &'a str,
+}
+
+#[derive(Serialize)]
+struct ModelArgs<'a> {
+    model: &'a str,
+}
+
+pub async fn models_view() -> Result<ModelsView, String> {
+    invoke("models_view", &NoArgs {}).await
+}
+
+pub async fn save_provider(
+    original: Option<&str>,
+    edit: &ProviderEdit,
+) -> Result<ModelsView, String> {
+    invoke("save_provider", &ProviderArgs { original, edit }).await
+}
+
+pub async fn move_provider_key(name: &str) -> Result<ModelsView, String> {
+    invoke("move_provider_key", &NameArgs { name }).await
+}
+
+pub async fn remove_provider(name: &str) -> Result<ModelsView, String> {
+    invoke("remove_provider", &NameArgs { name }).await
+}
+
+pub async fn save_role(original: Option<&str>, edit: &RoleEdit) -> Result<ModelsView, String> {
+    invoke("save_role", &RoleArgs { original, edit }).await
+}
+
+pub async fn remove_role(role: &str) -> Result<ModelsView, String> {
+    invoke("remove_role", &RoleNameArgs { role }).await
+}
+
+pub async fn save_price(original: Option<&str>, edit: &PriceEdit) -> Result<ModelsView, String> {
+    invoke("save_price", &PriceArgs { original, edit }).await
+}
+
+pub async fn remove_price(model: &str) -> Result<ModelsView, String> {
+    invoke("remove_price", &ModelArgs { model }).await
+}
+
+pub async fn probe_provider(
+    original: Option<&str>,
+    edit: &ProviderEdit,
+) -> Result<ProviderProbe, String> {
+    invoke("probe_provider", &ProviderArgs { original, edit }).await
+}
+
+pub async fn provider_models(name: &str) -> Result<Vec<String>, String> {
+    invoke("provider_models", &NameArgs { name }).await
 }

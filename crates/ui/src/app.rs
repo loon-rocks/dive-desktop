@@ -54,6 +54,7 @@ pub fn App() -> impl IntoView {
     });
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new();
+    let models = crate::settings::models::ModelsState::new();
     provide_context(crate::ds::link::Opener(Callback::new(
         move |(kind, name): (crate::ds::Kind, String)| match kind {
             crate::ds::Kind::Agent => {
@@ -314,6 +315,7 @@ pub fn App() -> impl IntoView {
                             tab=settings_tab
                             save=Callback::new(save)
                             secrets
+                            models
                             open_tools=Callback::new(move |_| current.set(Section::Tools))
                         />
                     }
@@ -376,6 +378,9 @@ pub fn App() -> impl IntoView {
                         Section::Settings if settings_tab.get() == Tab::Secrets => {
                             view! { <SecretDetail state=secrets /> }.into_any()
                         }
+                        Section::Settings if settings_tab.get() == Tab::Models => {
+                            view! { <crate::settings::models::ModelsDetail state=models secrets workspace /> }.into_any()
+                        }
                         _ => ().into_any(),
                     }}
                     <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
@@ -386,6 +391,7 @@ pub fn App() -> impl IntoView {
                 saved=Callback::new(move |name: String| {
                     packs.secret_set(&name);
                     packs.reload();
+                    models.reload();
                 })
             />
             <PaletteOverlay palette />

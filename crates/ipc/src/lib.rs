@@ -2,6 +2,7 @@ mod agents;
 mod chat;
 mod config;
 mod draft;
+mod models;
 mod packs;
 mod plans;
 mod run;
@@ -20,6 +21,11 @@ pub use draft::{
     DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftHistory, DraftInterview,
     DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart,
     DraftTest, FactState, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
+};
+pub use models::{
+    falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,
+    PriceEdit, PriceItem, ProviderEdit, ProviderItem, ProviderProbe, ProviderType, RoleEdit,
+    RoleItem, STANDARD_ROLES,
 };
 pub use packs::{AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registry, Requirements};
 pub use plans::{

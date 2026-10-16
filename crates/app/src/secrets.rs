@@ -62,10 +62,14 @@ fn layer(layer: Layer) -> SecretLayer {
     }
 }
 
-fn scope(scope: SecretScope) -> Scope {
-    match scope {
-        SecretScope::Project => Scope::Project,
-        SecretScope::Shared => Scope::Shared,
+pub fn is_global(root: &Path) -> bool {
+    graph_runtime::ops::models::Layers::of(&Workspace::new(root)).global_workspace
+}
+
+pub fn scope_in(root: &Path, requested: SecretScope) -> Scope {
+    match (is_global(root), requested) {
+        (true, _) | (false, SecretScope::Shared) => Scope::Shared,
+        (false, SecretScope::Project) => Scope::Project,
     }
 }
 
@@ -85,6 +89,7 @@ pub fn view(root: &Path) -> SecretsView {
                 .map(|r| secret_use(root, r))
                 .collect(),
             in_use: entry.in_use.map(layer),
+            read_error: entry.read_error.clone(),
             env_value: entry.env_value.clone(),
             project_value: entry.project_value.clone(),
             shared_value: entry.shared_value.clone(),
@@ -97,6 +102,7 @@ pub fn view(root: &Path) -> SecretsView {
         problems: listed.problems,
         project: listed.project,
         root: home_relative(&root.display().to_string()),
+        global: is_global(root),
     }
 }
 
@@ -106,13 +112,19 @@ pub fn set(root: &Path, name: &str, value: &str, to: SecretScope) -> Result<()> 
         &Workspace::new(root),
         name,
         value,
-        scope(to),
+        scope_in(root, to),
     )?;
     Ok(())
 }
 
 pub fn remove(root: &Path, name: &str, from: SecretScope) -> Result<bool> {
-    Ok(secrets::remove(&Secrets::system(), &Workspace::new(root), name, scope(from))?.removed)
+    Ok(secrets::remove(
+        &Secrets::system(),
+        &Workspace::new(root),
+        name,
+        scope_in(root, from),
+    )?
+    .removed)
 }
 
 pub fn reveal(root: &Path, name: &str) -> Option<String> {

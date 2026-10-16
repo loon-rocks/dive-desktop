@@ -23,6 +23,7 @@ pub struct SecretsState {
     pub ask: RwSignal<Option<Ask>>,
     pub revealed: RwSignal<Option<(String, String)>>,
     pub error: RwSignal<Option<String>>,
+    pub last_saved: RwSignal<Option<String>>,
 }
 
 impl SecretsState {
@@ -33,6 +34,7 @@ impl SecretsState {
             ask: RwSignal::new(None),
             revealed: RwSignal::new(None),
             error: RwSignal::new(None),
+            last_saved: RwSignal::new(None),
         }
     }
 
@@ -163,7 +165,11 @@ pub fn badges(secret: &SecretItem) -> Vec<Badge> {
     let Some(used) = secret.in_use else {
         return vec![Badge {
             tone: "missing",
-            text: "Missing".to_string(),
+            text: if secret.read_error.is_some() {
+                "Can't read".to_string()
+            } else {
+                "Missing".to_string()
+            },
         }];
     };
     let mut list = vec![Badge {
@@ -337,7 +343,11 @@ fn SecretRow(secret: SecretItem, state: SecretsState) -> impl IntoView {
                     <b>{name.clone()}</b>
                     {badges(&secret).into_iter().map(|b| view! { <span class=format!("secret-badge {}", b.tone)>{b.text}</span> }).collect_view()}
                 </span>
-                <span class="secret-uses">"used by "<Uses uses=secret.used_by.clone() /></span>
+                {if secret.used_by.is_empty() {
+                    view! { <span class="secret-uses">"stored in the Keychain · nothing uses it yet"</span> }.into_any()
+                } else {
+                    view! { <span class="secret-uses">"used by "<Uses uses=secret.used_by.clone() /></span> }.into_any()
+                }}
             </div>
             <code class="secret-value">{value}</code>
             <div class="secret-actions">{actions}</div>
@@ -557,7 +567,12 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
         let value = RwSignal::new(String::new());
         let visible = RwSignal::new(false);
         let error = RwSignal::new(None::<String>);
-        let scope = RwSignal::new(ask.scope);
+        let global = state.view.get_untracked().global;
+        let scope = RwSignal::new(if global {
+            SecretScope::Shared
+        } else {
+            ask.scope
+        });
         let project = state.view.get_untracked().project;
         let root = state.view.get_untracked().root;
         let first = NodeRef::<leptos::html::Input>::new();
@@ -589,6 +604,7 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
                     match ipc::set_secret(&name, &entered, scope.get_untracked()).await {
                         Ok(next) => {
                             state.selected.set(Some(name.clone()));
+                            state.last_saved.set(Some(name.clone()));
                             state.apply(next);
                             state.ask.set(None);
                             saved.run(name);
@@ -720,11 +736,13 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
                             </button>
                         </div>
                     </div>
-                    <fieldset class="pack-scope secret-scope">
-                        <legend>"Location"</legend>
-                        {choice(SecretScope::Project, "This project", root.clone())}
-                        {choice(SecretScope::Shared, "Every project on this Mac", "unless a project sets its own".to_string())}
-                    </fieldset>
+                    {(!global).then(|| view! {
+                        <fieldset class="pack-scope secret-scope">
+                            <legend>"Location"</legend>
+                            {choice(SecretScope::Project, "This project", root.clone())}
+                            {choice(SecretScope::Shared, "Every project on this Mac", "unless a project sets its own".to_string())}
+                        </fieldset>
+                    })}
                     <dl class="secret-where">
                         <div><dt>"Saved to"</dt><dd>"macOS Keychain · service "<code class="secret-chip">"graph"</code>" · account "<code class="secret-chip">{account}</code></dd></div>
                         <div><dt>"Used by"</dt><dd>{move || match scope.get() {
@@ -767,6 +785,7 @@ mod tests {
             },
             used_by: Vec::new(),
             in_use,
+            read_error: None,
             env_value: env.then(|| "••••env".to_string()),
             project_value: project.then(|| "••••proj".to_string()),
             shared_value: shared.then(|| "••••shared".to_string()),

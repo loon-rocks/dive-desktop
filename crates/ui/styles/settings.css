@@ -76,6 +76,11 @@
   font-weight: 400;
 }
 
+.settings-tab-setup {
+  color: var(--missing-fg);
+  font-weight: 400;
+}
+
 .settings-tools-link {
   min-height: 40px;
   padding: 0;

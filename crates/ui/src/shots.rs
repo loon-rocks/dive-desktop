@@ -52,7 +52,7 @@ pub fn tab(tab: ShotTab) -> Tab {
         ShotTab::General => Tab::General,
         ShotTab::Models => Tab::Models,
         ShotTab::Secrets => Tab::Secrets,
-        ShotTab::Providers => Tab::Providers,
+        ShotTab::Providers => Tab::Models,
         ShotTab::Config => Tab::Config,
     }
 }

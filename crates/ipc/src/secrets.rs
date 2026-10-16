@@ -49,6 +49,8 @@ pub struct SecretItem {
     pub state: SecretState,
     pub used_by: Vec<SecretUse>,
     pub in_use: Option<SecretLayer>,
+    #[serde(default)]
+    pub read_error: Option<String>,
     pub env_value: Option<String>,
     pub project_value: Option<String>,
     pub shared_value: Option<String>,
@@ -72,6 +74,8 @@ pub struct SecretsView {
     pub problems: Vec<String>,
     pub project: Option<String>,
     pub root: String,
+    #[serde(default)]
+    pub global: bool,
 }
 
 #[cfg(test)]
@@ -91,6 +95,7 @@ mod tests {
                     ..Default::default()
                 }],
                 in_use: Some(SecretLayer::Env),
+                read_error: None,
                 env_value: Some("••••3f9a".to_string()),
                 project_value: None,
                 shared_value: Some("••••Q2wA".to_string()),
@@ -100,6 +105,7 @@ mod tests {
             problems: Vec::new(),
             project: Some("p1".to_string()),
             root: "~/work".to_string(),
+            global: false,
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""state":"envShadowsStore""#), "{text}");

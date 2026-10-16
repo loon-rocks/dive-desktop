@@ -6,6 +6,7 @@ mod chat;
 mod config;
 mod draft;
 mod log;
+mod models;
 mod packs;
 mod plans;
 mod screenshot;
@@ -21,9 +22,9 @@ use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
-    McpConnection, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, Registry, RunEvent,
-    SecretScope, SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog,
-    TryResult, WorkspaceState,
+    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
+    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
+    SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -380,6 +381,96 @@ async fn installed_packs(shell: State<'_, Shell>) -> Result<Vec<PackInfo>, Strin
 }
 
 #[tauri::command]
+async fn models_view(shell: State<'_, Shell>) -> Result<ModelsView, String> {
+    Ok(models::view(&shell.root().await))
+}
+
+async fn models_changed(shell: &Shell, root: PathBuf) -> ModelsView {
+    shell.open(Some(root.clone())).await;
+    models::view(&root)
+}
+
+#[tauri::command]
+async fn save_provider(
+    shell: State<'_, Shell>,
+    original: Option<String>,
+    edit: ProviderEdit,
+) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::save_provider(&root, original.as_deref(), &edit)
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn move_provider_key(shell: State<'_, Shell>, name: String) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::move_key(&root, &name).map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn remove_provider(shell: State<'_, Shell>, name: String) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::remove_provider(&root, &name).map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn save_role(
+    shell: State<'_, Shell>,
+    original: Option<String>,
+    edit: RoleEdit,
+) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::save_role(&root, original.as_deref(), &edit).map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn remove_role(shell: State<'_, Shell>, role: String) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::remove_role(&root, &role).map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn save_price(
+    shell: State<'_, Shell>,
+    original: Option<String>,
+    edit: PriceEdit,
+) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::save_price(&root, original.as_deref(), &edit).map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn remove_price(shell: State<'_, Shell>, model: String) -> Result<ModelsView, String> {
+    let root = shell.root().await;
+    models::remove_price(&root, &model).map_err(|error| format!("{error:#}"))?;
+    Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn probe_provider(
+    shell: State<'_, Shell>,
+    original: Option<String>,
+    edit: ProviderEdit,
+) -> Result<ProviderProbe, String> {
+    models::probe(&shell.root().await, original.as_deref(), &edit)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn provider_models(shell: State<'_, Shell>, name: String) -> Result<Vec<String>, String> {
+    models::provider_models(&shell.root().await, &name)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
 async fn secrets_view(shell: State<'_, Shell>) -> Result<SecretsView, String> {
     Ok(secrets::view(&shell.root().await))
 }
@@ -677,6 +768,16 @@ fn main() {
             agents,
             agent_infos,
             config_info,
+            models_view,
+            save_provider,
+            remove_provider,
+            move_provider_key,
+            save_role,
+            remove_role,
+            save_price,
+            remove_price,
+            probe_provider,
+            provider_models,
             reveal_thread,
             open_link,
             secrets_view,
