@@ -74,9 +74,10 @@ pub fn fold(rows: &[(bool, bool, Option<u64>)]) -> (Vec<usize>, Vec<usize>, Fold
     let running = rows.iter().any(|(running, _, _)| *running);
     let (folded, shown): (Vec<usize>, Vec<usize>) = if running {
         (0..rows.len()).partition(|&i| !rows[i].0)
+    } else if rows.len() > 1 {
+        ((0..rows.len()).collect(), Vec::new())
     } else {
-        let last = rows.len().saturating_sub(1);
-        (0..rows.len()).partition(|&i| i != last)
+        (Vec::new(), (0..rows.len()).collect())
     };
     let done: Vec<usize> = (0..rows.len()).filter(|&i| !rows[i].0).collect();
     let timed: Vec<u64> = done.iter().filter_map(|&i| rows[i].2).collect();
@@ -204,15 +205,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_finished_group_folds_all_but_the_latest_call() {
+    fn a_finished_group_folds_every_call() {
         let rows = [
             (false, false, Some(1900)),
             (false, true, Some(200)),
             (false, false, Some(500)),
         ];
         let (folded, shown, summary) = fold(&rows);
-        assert_eq!(folded, vec![0, 1]);
-        assert_eq!(shown, vec![2]);
+        assert_eq!(folded, vec![0, 1, 2]);
+        assert!(shown.is_empty());
         assert_eq!(summary.completed, 3);
         assert_eq!(summary.failed, 1);
         assert_eq!(summary.ms, Some(2600));
