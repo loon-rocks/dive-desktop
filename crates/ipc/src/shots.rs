@@ -44,6 +44,8 @@ pub struct Shot {
     #[serde(default)]
     pub palette: bool,
     #[serde(default)]
+    pub onboarding: Option<u8>,
+    #[serde(default)]
     pub show_plans: Option<bool>,
     #[serde(default)]
     pub step: Option<String>,

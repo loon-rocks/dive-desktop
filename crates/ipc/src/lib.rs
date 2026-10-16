@@ -33,7 +33,7 @@ pub use plans::{
 };
 pub use run::{ActivityItem, RunEvent, RunState};
 pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, SecretsView};
-pub use settings::{Settings, ThemeChoice};
+pub use settings::{Onboarding, Settings, ThemeChoice};
 pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};
 pub use tools::{
     McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,

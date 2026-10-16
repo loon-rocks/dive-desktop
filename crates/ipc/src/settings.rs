@@ -9,12 +9,20 @@ pub enum ThemeChoice {
     Dark,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Onboarding {
+    pub step: u8,
+    pub finished: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: ThemeChoice,
     pub left_pane: bool,
     pub right_pane: bool,
+    pub onboarding: Onboarding,
 }
 
 impl Default for Settings {
@@ -23,6 +31,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             left_pane: true,
             right_pane: true,
+            onboarding: Onboarding::default(),
         }
     }
 }
@@ -36,6 +45,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
         assert_eq!(settings.theme, ThemeChoice::Dark);
         assert!(settings.left_pane && settings.right_pane);
+        assert_eq!(settings.onboarding, Onboarding::default());
     }
 
     #[test]
@@ -44,6 +54,10 @@ mod tests {
             theme: ThemeChoice::Light,
             left_pane: false,
             right_pane: true,
+            onboarding: Onboarding {
+                step: 3,
+                finished: false,
+            },
         };
         let text = serde_json::to_string(&settings).unwrap();
         assert!(text.contains(r#""theme":"light""#), "{text}");

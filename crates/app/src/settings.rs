@@ -38,6 +38,10 @@ mod tests {
             theme: ThemeChoice::Dark,
             left_pane: false,
             right_pane: false,
+            onboarding: loon_dive_ipc::Onboarding {
+                step: 2,
+                finished: false,
+            },
         };
         save(data.path(), &settings).unwrap();
         assert_eq!(load(data.path()), settings);

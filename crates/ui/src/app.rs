@@ -128,6 +128,18 @@ pub fn App() -> impl IntoView {
             })
             .collect();
         entries.push(PaletteEntry {
+            label: "Show onboarding".to_string(),
+            detail: "Walks through the basics and setup again".to_string(),
+            action: Callback::new(move |_| {
+                let mut next = settings.get_untracked();
+                next.onboarding = crate::onboarding::at(0);
+                settings.set(next.clone());
+                spawn_local(async move {
+                    let _ = ipc::update_settings(&next).await;
+                });
+            }),
+        });
+        entries.push(PaletteEntry {
             label: "Take screenshot".to_string(),
             detail: "Saves a PNG of the window".to_string(),
             action: Callback::new(move |_| screenshots.take()),
@@ -436,6 +448,21 @@ pub fn App() -> impl IntoView {
                     packs.secret_set(&name);
                     packs.reload();
                     models.reload();
+                })
+            />
+            <crate::onboarding::OnboardingModal
+                settings
+                ready
+                models
+                save=Callback::new(save)
+                start_draft=Callback::new(move |prompt: String| {
+                    drafts.start(loon_dive_ipc::DraftStart {
+                        kind: None,
+                        name: None,
+                        thread: None,
+                    });
+                    drafts.draft.set(prompt);
+                    current.set(Section::Chats);
                 })
             />
             <PaletteOverlay palette />

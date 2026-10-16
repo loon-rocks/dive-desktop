@@ -14,8 +14,8 @@ use crate::tools::{Selection, ToolsState};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    SecretScope, Settings, Shot, ShotScript, ShotSection, ShotTab, ShotTheme, ThemeChoice,
-    WorkspaceState,
+    Onboarding, SecretScope, Settings, Shot, ShotScript, ShotSection, ShotTab, ShotTheme,
+    ThemeChoice, WorkspaceState,
 };
 use wasm_bindgen::JsCast;
 
@@ -66,6 +66,16 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
         },
         left_pane: shot.left_pane.unwrap_or(base.left_pane),
         right_pane: shot.right_pane.unwrap_or(base.right_pane),
+        onboarding: match shot.onboarding {
+            Some(step) => Onboarding {
+                step,
+                finished: false,
+            },
+            None => Onboarding {
+                step: 0,
+                finished: true,
+            },
+        },
     }
 }
 
@@ -288,6 +298,7 @@ mod tests {
             theme: ThemeChoice::System,
             left_pane: false,
             right_pane: true,
+            onboarding: Onboarding::default(),
         };
         let plain = staged(
             &base,
@@ -303,6 +314,15 @@ mod tests {
         );
         assert_eq!(narrow.theme, ThemeChoice::System);
         assert!(narrow.left_pane && !narrow.right_pane);
+        assert!(narrow.onboarding.finished);
+        let tour = staged(&base, &shot(r#"{"name":"a","onboarding":5}"#), None);
+        assert_eq!(
+            tour.onboarding,
+            Onboarding {
+                step: 5,
+                finished: false
+            }
+        );
     }
 
     #[test]
