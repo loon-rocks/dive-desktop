@@ -39,6 +39,17 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
             });
         }
     };
+    let follow = super::follow::Follow::new();
+    follow.watch(move || {
+        state.view.track();
+        state.pending.track();
+        state.live.track();
+        state.error.track();
+    });
+    Effect::new(move |_| {
+        state.selected.track();
+        follow.pin();
+    });
     view! {
         <section class="chat" aria-label="Chat">
             <header class="chat-head">
@@ -57,7 +68,7 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
                     <Button variant=Variant::Ghost on_click=Callback::new(delete)>"Delete"</Button>
                 </Show>
             </header>
-            <div class="chat-scroll">
+            <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
                 <div class="chat-entries">
                     {move || {
                         state

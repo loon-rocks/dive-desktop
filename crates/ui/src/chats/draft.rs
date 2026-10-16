@@ -200,6 +200,14 @@ impl DraftState {
 
 #[component]
 pub fn DraftPage(state: DraftState) -> impl IntoView {
+    let follow = super::follow::Follow::new();
+    follow.watch(move || {
+        state.lines.track();
+        state.live.track();
+        state.approvals.track();
+        state.busy.track();
+        state.error.track();
+    });
     view! {
         <section class="chat" aria-label="Draft">
             <header class="chat-head">
@@ -208,7 +216,7 @@ pub fn DraftPage(state: DraftState) -> impl IntoView {
                 <span class="ds-spacer"></span>
                 <Button variant=Variant::Ghost on_click=Callback::new(move |_| state.close())>"Close draft"</Button>
             </header>
-            <div class="chat-scroll">
+            <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
                 <div class="chat-entries">
                     {move || render_lines(state.lines.get(), state.live.get(), state.active.get())}
                     {move || {

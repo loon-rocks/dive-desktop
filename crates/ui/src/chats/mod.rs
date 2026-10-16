@@ -1,6 +1,7 @@
 pub mod blocks;
 pub mod detail;
 pub mod draft;
+pub mod follow;
 pub mod list;
 pub mod markdown;
 pub mod page;
