@@ -173,6 +173,14 @@ fn stamp(word: &'static str, at: i64, class: &'static str) -> AnyView {
     view! { <time class=class title=full>{format!("{word} {time}")}</time> }.into_any()
 }
 
+fn priced(cost_micros: Option<u64>, ms: Option<u64>) -> Option<String> {
+    match (cost_micros, ms) {
+        (Some(cost), Some(ms)) => Some(format!("{} \u{b7} {}", dollars(cost), duration(ms))),
+        (Some(cost), None) => Some(dollars(cost)),
+        (None, ms) => ms.map(duration),
+    }
+}
+
 fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
@@ -252,7 +260,7 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
         .count();
     let custom = part_stats.map(|part| {
         let took = match part.cost_micros {
-            Some(cost) => format!("{} \u{b7} {}", duration(part.wall_ms()), dollars(cost)),
+            Some(cost) => format!("{} \u{b7} {}", dollars(cost), duration(part.wall_ms())),
             None => duration(part.wall_ms()),
         };
         GroupSummary {
@@ -281,12 +289,9 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
                 }
             }
             Call::Model { role, model, input, output, ms, cost_micros } => {
-                let detail = match cost_micros {
-                    Some(cost) => format!("{} \u{2192} {} \u{b7} {}", tokens(input), tokens(output), dollars(cost)),
-                    None => format!("{} \u{2192} {}", tokens(input), tokens(output)),
-                };
+                let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
                 GroupRow {
-                    view: model_row(role.unwrap_or_else(|| model.clone()), model, detail, ms.map(duration)),
+                    view: model_row(role.unwrap_or_else(|| model.clone()), model, detail, priced(cost_micros, ms)),
                     running: false,
                     failed: false,
                     ms,
@@ -359,7 +364,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
 
 enum LiveRow {
     Tool(String, ToolState, Option<u64>),
-    Model(String, String, String, u64),
+    Model(String, String, String, u64, Option<u64>),
 }
 
 fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
@@ -407,8 +412,8 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                         ms,
                     }
                 }
-                LiveRow::Model(role, model, detail, ms) => GroupRow {
-                    view: model_row(role, model, detail, Some(duration(ms))),
+                LiveRow::Model(role, model, detail, ms, cost) => GroupRow {
+                    view: model_row(role, model, detail, priced(cost, Some(ms))),
                     running: false,
                     failed: false,
                     ms: Some(ms),
@@ -438,16 +443,8 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                 cost_micros,
             } => {
                 models += 1;
-                let detail = match cost_micros {
-                    Some(cost) => format!(
-                        "{} \u{2192} {} \u{b7} {}",
-                        tokens(input),
-                        tokens(output),
-                        dollars(cost)
-                    ),
-                    None => format!("{} \u{2192} {}", tokens(input), tokens(output)),
-                };
-                rows.push(LiveRow::Model(role, model, detail, ms));
+                let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
+                rows.push(LiveRow::Model(role, model, detail, ms, cost_micros));
             }
             Line::Text(text) => {
                 flush(&mut rows, &mut parts, &mut models, &mut tools);
