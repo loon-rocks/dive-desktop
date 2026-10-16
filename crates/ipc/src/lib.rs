@@ -16,7 +16,10 @@ pub use chat::{
     AgentSummary, AgentUsage, EntryView, SendResult, ThreadSummary, ThreadView, ToolCallState,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
-pub use draft::{DraftEvent, DraftItem, DraftKind, DraftOpened, DraftStart};
+pub use draft::{
+    DraftEdge, DraftEvent, DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened,
+    DraftRestate, DraftStart, DraftTest, NodeStatus,
+};
 pub use packs::{AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registry, Requirements};
 pub use plans::{
     BrokenPlan, PlanBrowse, PlanItem, PlanRunResult, PlanView, RecordedShape, StepItem,

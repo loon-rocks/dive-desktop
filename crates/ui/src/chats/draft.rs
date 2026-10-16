@@ -1,6 +1,7 @@
 use super::turn::{markdown_view, tool_row, TurnHead};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
+use crate::ds::draft_row::{DraftRow, DraftState as RowState};
 use crate::ds::header::DetailHeader;
 use crate::ds::source::Source;
 use crate::ds::state::{Glyph, Status};
@@ -11,7 +12,9 @@ use crate::ipc;
 use crate::shell::ask;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{DraftEvent, DraftItem, DraftKind, DraftStart};
+use loon_dive_ipc::{
+    DraftEvent, DraftItem, DraftKind, DraftNetwork, DraftNode, DraftStart, NodeStatus,
+};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +38,8 @@ pub struct DraftState {
     pub open: RwSignal<bool>,
     pub active: RwSignal<String>,
     pub item: RwSignal<Option<DraftItem>>,
+    pub network: RwSignal<DraftNetwork>,
+    pub selected: RwSignal<Option<String>>,
     pub lines: RwSignal<Vec<DraftLine>>,
     pub live: RwSignal<String>,
     pub busy: RwSignal<bool>,
@@ -82,6 +87,8 @@ impl DraftState {
             open: RwSignal::new(false),
             active: RwSignal::new(String::new()),
             item: RwSignal::new(None),
+            network: RwSignal::new(DraftNetwork::default()),
+            selected: RwSignal::new(None),
             lines: RwSignal::new(Vec::new()),
             live: RwSignal::new(String::new()),
             busy: RwSignal::new(false),
@@ -95,6 +102,8 @@ impl DraftState {
         self.lines.set(Vec::new());
         self.live.set(String::new());
         self.item.set(None);
+        self.network.set(DraftNetwork::default());
+        self.selected.set(None);
         self.error.set(None);
         self.approval.set(None);
         self.open.set(true);
@@ -105,6 +114,7 @@ impl DraftState {
                 Ok(opened) => {
                     self.active.set(opened.active);
                     self.item.set(opened.item);
+                    self.network.set(opened.network);
                 }
                 Err(problem) => self.error.set(Some(problem)),
             }
@@ -116,6 +126,7 @@ impl DraftState {
         match &event {
             DraftEvent::Delta { text } => self.live.update(|live| live.push_str(text)),
             DraftEvent::Item { item } => self.item.set(item.clone()),
+            DraftEvent::Network { network } => self.network.set(network.clone()),
             DraftEvent::ActiveAgent { name, .. } => self.active.set(name.clone()),
             DraftEvent::Ask {
                 id,
@@ -373,8 +384,12 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
     });
     view! {
         <section class="detail-panel" aria-label="Draft pane">
-            <h2>"Draft pane"</h2>
-            {move || match state.item.get() {
+            {move || {
+                let network = state.network.get();
+                (!network.is_empty()).then(|| view! { <NetworkPane state network save discard saving /> })
+            }}
+            {move || state.network.get().is_empty().then(|| view! { <h2>"Draft pane"</h2> })}
+            {move || if !state.network.get().is_empty() { ().into_any() } else { match state.item.get() {
                 None => view! { <p class="muted">"Nothing drafted yet. Describe what you want to build."</p> }.into_any(),
                 Some(item) => {
                     let kind = kind_of(item.kind);
@@ -411,8 +426,146 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
                     }
                     .into_any()
                 }
-            }}
+            }}}
         </section>
+    }
+}
+
+pub fn row_state(status: NodeStatus) -> RowState {
+    match status {
+        NodeStatus::Sketched => RowState::Queued,
+        NodeStatus::Drafted => RowState::Drafted,
+        NodeStatus::Ready => RowState::Ready,
+        NodeStatus::Failed => RowState::Failed,
+    }
+}
+
+pub fn heading(network: &DraftNetwork) -> (&'static str, String) {
+    let total = network.nodes.iter().filter(|node| node.sketched).count();
+    if network.tested {
+        return ("Save network", "test passed".to_string());
+    }
+    if network.drafted() == 0 {
+        return ("Sketch", format!("{total} nodes · not drafted"));
+    }
+    if network.missing() > 0 {
+        return (
+            "Building",
+            format!("{} of {total} drafted", total - network.missing()),
+        );
+    }
+    ("Testing", format!("{} drafted", network.drafted()))
+}
+
+#[component]
+fn NetworkPane(
+    state: DraftState,
+    network: DraftNetwork,
+    save: Callback<()>,
+    discard: Callback<()>,
+    saving: RwSignal<bool>,
+) -> impl IntoView {
+    let (title, badge) = heading(&network);
+    let can_save = network.drafted() > 0 && network.missing() == 0;
+    let restate = network.restate.clone();
+    let nodes = network.nodes.clone();
+    let edges = network.edges.clone();
+    let test = network.tests.last().cloned();
+    let selected_node = move || {
+        let chosen = state.selected.get();
+        let network = state.network.get();
+        chosen
+            .and_then(|name| network.nodes.iter().find(|node| node.name == name).cloned())
+            .or_else(|| {
+                network
+                    .nodes
+                    .iter()
+                    .find(|node| node.yaml.is_some())
+                    .cloned()
+            })
+    };
+    view! {
+        <div class="draft-network-head">
+            <h2>{title}</h2>
+            <span class="ds-tag">{badge}</span>
+        </div>
+        {restate.map(|restate| view! {
+            <dl class="draft-restate">
+                <dt>"Outcome"</dt><dd>{restate.outcome}</dd>
+                {(!restate.success.is_empty()).then(|| view! { <dt>"Success"</dt><dd>{restate.success.clone()}</dd> })}
+                {(!restate.constraint.is_empty()).then(|| view! { <dt>"Constraint"</dt><dd>{restate.constraint.clone()}</dd> })}
+                {(!restate.out_of_scope.is_empty()).then(|| view! { <dt>"Out of scope"</dt><dd>{restate.out_of_scope.join(" · ")}</dd> })}
+            </dl>
+        })}
+        <ol class="draft-nodes">
+            {nodes.into_iter().map(|node| view! { <NodeRow state node /> }).collect_view()}
+        </ol>
+        {(!edges.is_empty()).then(|| view! {
+            <ul class="draft-edges">
+                {edges.into_iter().map(|edge| view! { <li>{format!("{} → {} · {}", edge.from, edge.to, edge.kind)}</li> }).collect_view()}
+            </ul>
+        })}
+        {test.map(|test| view! {
+            <div class="draft-test">
+                {if test.passed {
+                    view! { <StatusLabel status=Status::Ready text="test passed" /> }.into_any()
+                } else {
+                    view! { <StatusLabel status=Status::Failed text="test failed" /> }.into_any()
+                }}
+                <p class="muted">{format!("{} · ran {}", test.message, test.ran.join(", "))}</p>
+                <p>{test.answer}</p>
+            </div>
+        })}
+        {move || selected_node().and_then(|node| node.yaml.clone().map(|yaml| view! {
+            <h2>{format!("{} {}", node_kind_label(node.kind), node.name)}</h2>
+            {(!node.problems.is_empty()).then(|| view! {
+                <ul class="problem-list">{node.problems.iter().map(|p| view! { <li>{p.clone()}</li> }).collect_view()}</ul>
+            })}
+            {node.last_run.clone().map(|run| view! {
+                <h2>"Last test"</h2>
+                <pre class="yaml">{serde_json::to_string_pretty(&run).unwrap_or_default()}</pre>
+            })}
+            <Yaml text=yaml />
+        }))}
+        <div class="row-actions">
+            <Button variant=Variant::Primary on_click=save disabled=!can_save || saving.get_untracked()>
+                {format!("Save network · {} files", network.drafted())}
+            </Button>
+            <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>
+        </div>
+    }
+}
+
+fn node_kind_label(kind: DraftKind) -> &'static str {
+    match kind {
+        DraftKind::Agent => "agent",
+        DraftKind::Plan => "plan",
+        DraftKind::Tool => "tool",
+    }
+}
+
+#[component]
+fn NodeRow(state: DraftState, node: DraftNode) -> impl IntoView {
+    let name = node.name.clone();
+    let chosen = name.clone();
+    let selected = move || state.selected.get().as_deref() == Some(chosen.as_str());
+    let detail = [
+        node.model.clone(),
+        (!node.principles.is_empty()).then(|| node.principles.join(" · ")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    view! {
+        <li class="draft-node" class:selected=selected class:unsketched=!node.sketched>
+            <button type="button" on:click=move |_| state.selected.set(Some(name.clone()))>
+                <DraftRow kind=kind_of(node.kind) name=node.name.clone() state=row_state(node.status) />
+            </button>
+            {(!node.job.is_empty()).then(|| view! { <p class="draft-node-job">{node.job.clone()}</p> })}
+            {(!detail.is_empty()).then(|| view! { <p class="draft-node-meta">{detail}</p> })}
+            {(!node.sketched).then(|| view! { <p class="draft-node-meta">"not in the sketch"</p> })}
+        </li>
     }
 }
 
@@ -451,5 +604,43 @@ mod tests {
             }
         );
         assert_eq!(lines[1], DraftLine::Note("now with tool_drafter".into()));
+    }
+
+    #[test]
+    fn the_pane_heading_follows_the_network_from_sketch_to_save() {
+        let node = |name: &str, yaml: Option<&str>| DraftNode {
+            name: name.into(),
+            kind: DraftKind::Tool,
+            job: String::new(),
+            model: None,
+            principles: Vec::new(),
+            sketched: true,
+            status: NodeStatus::Sketched,
+            yaml: yaml.map(str::to_string),
+            problems: Vec::new(),
+            last_run: None,
+        };
+        let mut network = DraftNetwork {
+            restate: Some(Default::default()),
+            nodes: vec![node("a", None), node("b", None)],
+            ..DraftNetwork::default()
+        };
+        assert_eq!(
+            heading(&network),
+            ("Sketch", "2 nodes · not drafted".to_string())
+        );
+        network.nodes[0].yaml = Some("name: a".into());
+        assert_eq!(
+            heading(&network),
+            ("Building", "1 of 2 drafted".to_string())
+        );
+        network.nodes[1].yaml = Some("name: b".into());
+        assert_eq!(heading(&network).0, "Testing");
+        network.tested = true;
+        assert_eq!(
+            heading(&network),
+            ("Save network", "test passed".to_string())
+        );
+        assert_eq!(row_state(NodeStatus::Sketched), RowState::Queued);
     }
 }

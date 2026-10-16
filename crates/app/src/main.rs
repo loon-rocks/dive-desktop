@@ -555,8 +555,8 @@ async fn draft_send(drafts: State<'_, Drafts>, message: String) -> Result<String
 #[tauri::command]
 async fn draft_save(shell: State<'_, Shell>, drafts: State<'_, Drafts>) -> Result<String, String> {
     let (workbench, _) = drafts.current().await?;
-    let saved = if workbench.artifact().is_some() {
-        workbench.save_artifact().await
+    let saved = if !workbench.network().is_empty() {
+        workbench.save_network().await
     } else {
         workbench.save_plan()
     }?;
@@ -568,7 +568,7 @@ async fn draft_save(shell: State<'_, Shell>, drafts: State<'_, Drafts>) -> Resul
 #[tauri::command]
 async fn draft_discard(drafts: State<'_, Drafts>) -> Result<Option<String>, String> {
     let (workbench, _) = drafts.current().await?;
-    Ok(workbench.discard_artifact())
+    Ok(workbench.discard_network())
 }
 
 #[tauri::command]

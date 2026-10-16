@@ -1,8 +1,11 @@
 use graph_runtime::runtime::Runtime;
 use graph_runtime::workbench::{
-    ArtifactKind, ArtifactView, GateKind, Start, UiDecision, Workbench, WorkbenchEvent,
+    ArtifactKind, GateKind, NetworkView, Start, UiDecision, Workbench, WorkbenchEvent,
 };
-use loon_dive_ipc::{DraftEvent, DraftItem, DraftKind, DraftOpened, DraftStart};
+use loon_dive_ipc::{
+    DraftEdge, DraftEvent, DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened,
+    DraftRestate, DraftStart, DraftTest, NodeStatus,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -51,17 +54,65 @@ pub fn start(spec: &DraftStart) -> Start {
     }
 }
 
-pub fn artifact_item(view: &ArtifactView, dirty: bool) -> DraftItem {
-    DraftItem {
-        kind: match view.kind {
-            ArtifactKind::Agent => DraftKind::Agent,
-            ArtifactKind::Tool => DraftKind::Tool,
-        },
-        yaml: view.yaml.clone(),
-        problems: view.problems.clone(),
+fn kind(kind: ArtifactKind) -> DraftKind {
+    match kind {
+        ArtifactKind::Agent => DraftKind::Agent,
+        ArtifactKind::Plan => DraftKind::Plan,
+        ArtifactKind::Tool => DraftKind::Tool,
+    }
+}
+
+pub fn network(view: &NetworkView) -> DraftNetwork {
+    use graph_runtime::workbench::NodeStatus as Status;
+    DraftNetwork {
+        restate: view.restate.as_ref().map(|restate| DraftRestate {
+            outcome: restate.outcome.clone(),
+            success: restate.success.clone(),
+            constraint: restate.constraint.clone(),
+            out_of_scope: restate.out_of_scope.clone(),
+        }),
+        nodes: view
+            .nodes
+            .iter()
+            .map(|node| DraftNode {
+                name: node.name.clone(),
+                kind: kind(node.kind),
+                job: node.job.clone(),
+                model: node.model.clone(),
+                principles: node.principles.clone(),
+                sketched: node.sketched,
+                status: match node.status {
+                    Status::Sketched => NodeStatus::Sketched,
+                    Status::Drafted => NodeStatus::Drafted,
+                    Status::Ready => NodeStatus::Ready,
+                    Status::Failed => NodeStatus::Failed,
+                },
+                yaml: node.yaml.clone(),
+                problems: node.problems.clone(),
+                last_run: node.last_run.clone(),
+            })
+            .collect(),
+        edges: view
+            .edges
+            .iter()
+            .map(|edge| DraftEdge {
+                from: edge.from.clone(),
+                to: edge.to.clone(),
+                kind: edge.kind.label().to_string(),
+            })
+            .collect(),
+        tests: view
+            .tests
+            .iter()
+            .map(|test| DraftTest {
+                entry: test.entry.clone(),
+                message: test.message.clone(),
+                passed: test.passed,
+                ran: test.ran.clone(),
+                answer: test.answer.clone(),
+            })
+            .collect(),
         tested: view.tested,
-        last_run: view.last_run.clone(),
-        dirty,
     }
 }
 
@@ -77,12 +128,9 @@ pub fn plan_item(doc: &graph_core::pipeline::doc::PlanDoc, dirty: bool) -> Draft
 }
 
 pub fn current_item(workbench: &Workbench) -> Option<DraftItem> {
-    match workbench.artifact() {
-        Some(view) => Some(artifact_item(&view, workbench.is_dirty())),
-        None => workbench
-            .plan()
-            .map(|doc| plan_item(&doc, workbench.is_dirty())),
-    }
+    workbench
+        .plan()
+        .map(|doc| plan_item(&doc, workbench.is_dirty()))
 }
 
 pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEvent> {
@@ -102,8 +150,8 @@ pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEv
         WorkbenchEvent::DraftReplaced { doc, dirty } => DraftEvent::Item {
             item: Some(plan_item(&doc, dirty)),
         },
-        WorkbenchEvent::ArtifactChanged(view) => DraftEvent::Item {
-            item: view.map(|view| artifact_item(&view, true)),
+        WorkbenchEvent::NetworkChanged(view) => DraftEvent::Network {
+            network: network(&view),
         },
         WorkbenchEvent::Saved(result) => match result {
             Ok(message) => DraftEvent::Saved { ok: true, message },
@@ -170,6 +218,7 @@ pub async fn open(
     let opened = DraftOpened {
         active: workbench.active_agent(),
         item: current_item(&workbench),
+        network: network(&workbench.network()),
     };
     Ok((
         DraftSession {

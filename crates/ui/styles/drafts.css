@@ -1,0 +1,95 @@
+.draft-network-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draft-restate {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.draft-restate dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.draft-restate dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.draft-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-node > button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.draft-node.selected .ds-draft-row {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.draft-node.unsketched .ds-draft-row {
+  border-style: dashed;
+}
+
+.draft-node-job,
+.draft-node-meta {
+  margin: 4px 12px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.draft-node-job {
+  color: var(--ink);
+}
+
+.draft-edges {
+  margin: 0;
+  padding: 0 0 0 16px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.draft-test {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.draft-test p {
+  margin: 0;
+}
