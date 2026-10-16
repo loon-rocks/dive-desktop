@@ -10,7 +10,7 @@ cargo-binstall = "1.25.3"
 [tasks.dev]
 description = "Run Loon Dive with the UI hot-reloading; signs each build with the \"graph dev\" identity when it exists, so Keychain \"Always Allow\" survives rebuilds"
 dir = "crates/app"
-run = "cargo tauri dev"
+run = "cargo tauri dev --runner {{config_root}}/scripts/cargo-signed.sh"
 
 [tasks.build]
 description = "Build Loon Dive.app for this machine; signs it with GRAPH_DEV_SIGN_IDENTITY when set"
