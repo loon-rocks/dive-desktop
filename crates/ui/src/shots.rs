@@ -32,6 +32,7 @@ pub struct Targets {
     pub tools: ToolsState,
     pub packs: PacksState,
     pub secrets: SecretsState,
+    pub drafts: crate::chats::draft::DraftState,
 }
 
 pub fn section_of(section: ShotSection) -> Section {
@@ -70,6 +71,15 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
 
 fn select(targets: Targets, shot: &Shot, section: ShotSection) {
     let select = shot.select.clone();
+    if let Some((network, lines)) = shot
+        .draft
+        .as_deref()
+        .and_then(crate::chats::fixtures::stage)
+    {
+        let busy = matches!(shot.draft.as_deref(), Some("validate"));
+        targets.drafts.show(network, lines, busy);
+        return;
+    }
     match section {
         ShotSection::Chats => match select {
             Some(id) => targets.chats.open(id),

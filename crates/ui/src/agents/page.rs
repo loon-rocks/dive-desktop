@@ -81,7 +81,7 @@ pub fn AgentPage(
                         >
                             <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
                             {editable.then(|| view! {
-                                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: Some(edit_name.clone()) }))>
+                                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: Some(edit_name.clone()), thread: None }))>
                                     "Edit"
                                 </Button>
                             })}

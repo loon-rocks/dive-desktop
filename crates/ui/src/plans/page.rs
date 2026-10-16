@@ -133,7 +133,7 @@ fn plan_view(
             })}
             <Button variant=Variant::Primary on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
             {editable.then(|| view! {
-                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: Some(edit_id.clone()) }))>
+                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: Some(edit_id.clone()), thread: None }))>
                     "Edit"
                 </Button>
             })}

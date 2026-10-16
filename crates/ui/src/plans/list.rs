@@ -43,7 +43,7 @@ pub fn PlanList(state: PlansState, start_draft: Callback<DraftStart>) -> impl In
                     class="icon-button"
                     aria-label="Draft a new plan"
                     title="Draft a new plan"
-                    on:click=move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: None })
+                    on:click=move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: None, thread: None })
                 >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />

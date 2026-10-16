@@ -364,8 +364,13 @@ pub async fn draft_send(message: &str) -> Result<String, String> {
     invoke("draft_send", &MessageArgs { message }).await
 }
 
-pub async fn draft_save() -> Result<String, String> {
-    invoke("draft_save", &NoArgs {}).await
+#[derive(Serialize)]
+struct SaveArgs {
+    choice: Option<loon_dive_ipc::SaveChoice>,
+}
+
+pub async fn draft_save(choice: Option<loon_dive_ipc::SaveChoice>) -> Result<String, String> {
+    invoke("draft_save", &SaveArgs { choice }).await
 }
 
 pub async fn draft_discard() -> Result<Option<String>, String> {

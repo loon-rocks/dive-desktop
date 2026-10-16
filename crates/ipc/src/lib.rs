@@ -17,8 +17,9 @@ pub use chat::{
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use draft::{
-    DraftEdge, DraftEvent, DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened,
-    DraftRestate, DraftStart, DraftTest, NodeStatus,
+    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftHistory, DraftInterview,
+    DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart,
+    DraftTest, FactState, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
 };
 pub use packs::{AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registry, Requirements};
 pub use plans::{

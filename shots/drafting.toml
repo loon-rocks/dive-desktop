@@ -1,0 +1,42 @@
+width = 1440
+height = 900
+
+[[shot]]
+name = "draft-interview"
+section = "chats"
+draft = "interview"
+
+[[shot]]
+name = "draft-pushback"
+section = "chats"
+draft = "pushback"
+
+[[shot]]
+name = "draft-restate"
+section = "chats"
+draft = "restate"
+
+[[shot]]
+name = "draft-sketch"
+section = "chats"
+draft = "sketch"
+
+[[shot]]
+name = "draft-feedback"
+section = "chats"
+draft = "feedback"
+
+[[shot]]
+name = "draft-build"
+section = "chats"
+draft = "build"
+
+[[shot]]
+name = "draft-validate"
+section = "chats"
+draft = "validate"
+
+[[shot]]
+name = "draft-save"
+section = "chats"
+draft = "save"

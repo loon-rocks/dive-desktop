@@ -17,7 +17,7 @@ pub fn ThreadList(
                     class="icon-button"
                     aria-label="New draft"
                     title="Draft an agent, plan or tool"
-                    on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None })
+                    on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: None })
                 >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M14 6l4 4" />
@@ -34,6 +34,7 @@ pub fn ThreadList(
                         .into_iter()
                         .map(|thread| {
                             let id = thread.id.clone();
+                            let draft = is_draft(&thread.owner);
                             let selected = {
                                 let id = id.clone();
                                 move || state.selected.get().as_deref() == Some(id.as_str())
@@ -44,11 +45,22 @@ pub fn ThreadList(
                                     class="thread-row"
                                     class:selected=selected
                                     title=thread.title.clone()
-                                    on:click=move |_| state.open(id.clone())
+                                    on:click=move |_| {
+                                        if draft {
+                                            state.selected.set(Some(id.clone()));
+                                            start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: Some(id.clone()) });
+                                        } else {
+                                            state.open(id.clone());
+                                        }
+                                    }
                                 >
                                     <span class="thread-title">{thread.title.clone()}</span>
                                     <span class="thread-meta">
-                                        {format!("{} · {}", super::route(&thread.owner, &thread.active), ago(now, thread.updated_at))}
+                                        {if draft {
+                                            format!("draft · {} · {}", thread.active, ago(now, thread.updated_at))
+                                        } else {
+                                            format!("{} · {}", super::route(&thread.owner, &thread.active), ago(now, thread.updated_at))
+                                        }}
                                     </span>
                                 </button>
                             }
@@ -58,5 +70,22 @@ pub fn ThreadList(
                 }}
             </div>
         </div>
+    }
+}
+
+pub fn is_draft(owner: &str) -> bool {
+    loon_dive_ipc::WORKBENCH_AGENTS.contains(&owner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workbench_threads_open_as_drafts() {
+        assert!(is_draft("network_drafter"));
+        assert!(is_draft("front_desk"));
+        assert!(!is_draft("chat"));
+        assert!(!is_draft("triage"));
     }
 }

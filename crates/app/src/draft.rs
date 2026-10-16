@@ -3,8 +3,9 @@ use graph_runtime::workbench::{
     ArtifactKind, GateKind, NetworkView, Start, UiDecision, Workbench, WorkbenchEvent,
 };
 use loon_dive_ipc::{
-    DraftEdge, DraftEvent, DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened,
-    DraftRestate, DraftStart, DraftTest, NodeStatus,
+    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftHistory, DraftInterview,
+    DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart,
+    DraftTest, FactState, NodeStatus,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -47,6 +48,7 @@ impl Approvals {
 
 pub fn start(spec: &DraftStart) -> Start {
     match spec.kind {
+        None if spec.thread.is_some() => Start::Resume(spec.thread.clone().unwrap_or_default()),
         None => Start::FrontDesk,
         Some(DraftKind::Agent) => Start::Agent(spec.name.clone()),
         Some(DraftKind::Tool) => Start::Tool(spec.name.clone()),
@@ -80,9 +82,15 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                 job: node.job.clone(),
                 model: node.model.clone(),
                 principles: node.principles.clone(),
+                takes: node.takes.clone(),
+                returns: node.returns.clone(),
                 sketched: node.sketched,
                 status: match node.status {
                     Status::Sketched => NodeStatus::Sketched,
+                    Status::Proposed => NodeStatus::Proposed,
+                    Status::Changed => NodeStatus::Changed,
+                    Status::Drafting => NodeStatus::Drafting,
+                    Status::Question => NodeStatus::Question,
                     Status::Drafted => NodeStatus::Drafted,
                     Status::Ready => NodeStatus::Ready,
                     Status::Failed => NodeStatus::Failed,
@@ -90,6 +98,8 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                 yaml: node.yaml.clone(),
                 problems: node.problems.clone(),
                 last_run: node.last_run.clone(),
+                builder: node.builder.clone(),
+                note: node.note.clone(),
             })
             .collect(),
         edges: view
@@ -113,7 +123,83 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
             })
             .collect(),
         tested: view.tested,
+        interview: view.interview.as_ref().map(|interview| DraftInterview {
+            reply: interview.reply.clone(),
+            confidence: interview.confidence,
+            missing: interview.missing.clone(),
+            question: interview.question.clone(),
+            guess: interview.guess.clone(),
+            facts: interview
+                .facts
+                .iter()
+                .map(|fact| DraftFact {
+                    label: fact.label.clone(),
+                    text: fact.text.clone(),
+                    state: match fact.state {
+                        graph_runtime::workbench::FactState::Known => FactState::Known,
+                        graph_runtime::workbench::FactState::Guess => FactState::Guess,
+                        graph_runtime::workbench::FactState::Asking => FactState::Asking,
+                        graph_runtime::workbench::FactState::Missing => FactState::Missing,
+                    },
+                    previous: fact.previous.clone(),
+                })
+                .collect(),
+            confirmed: interview.confirmed,
+        }),
+        designs: view.designs.as_ref().map(|designs| {
+            let design = |design: &graph_runtime::workbench::Design| DraftDesign {
+                title: design.title.clone(),
+                model: design.model.clone(),
+                nodes: design
+                    .nodes
+                    .iter()
+                    .map(|(node_kind, name)| (kind(*node_kind), name.clone()))
+                    .collect(),
+                lines: design.lines.clone(),
+                principles: design.principles.clone(),
+            };
+            DraftDesigns {
+                yours: design(&designs.yours),
+                suggested: design(&designs.suggested),
+            }
+        }),
+        testing: view.testing.clone(),
     }
+}
+
+pub fn history(entries: &[graph_core::NewEntry]) -> Vec<DraftHistory> {
+    use graph_core::store::EntryBody;
+    use graph_llm::types::ChatMessage;
+    entries
+        .iter()
+        .filter_map(|entry| match &entry.body {
+            EntryBody::Message {
+                message: ChatMessage::User { content },
+            } if entry.author == "user" => Some(DraftHistory::User {
+                text: content.clone(),
+            }),
+            EntryBody::Message {
+                message:
+                    ChatMessage::Assistant {
+                        content: Some(text),
+                        ..
+                    },
+            } if !text.trim().is_empty() => Some(DraftHistory::Agent {
+                author: entry.author.clone(),
+                text: text.clone(),
+            }),
+            EntryBody::Message {
+                message: ChatMessage::Assistant { tool_calls, .. },
+            } => tool_calls
+                .iter()
+                .find_map(|call| call.arguments["reply"].as_str().map(str::to_string))
+                .map(|text| DraftHistory::Agent {
+                    author: entry.author.clone(),
+                    text,
+                }),
+            _ => None,
+        })
+        .collect()
 }
 
 pub fn plan_item(doc: &graph_core::pipeline::doc::PlanDoc, dirty: bool) -> DraftItem {
@@ -151,7 +237,38 @@ pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEv
             item: Some(plan_item(&doc, dirty)),
         },
         WorkbenchEvent::NetworkChanged(view) => DraftEvent::Network {
-            network: network(&view),
+            network: Box::new(network(&view)),
+        },
+        WorkbenchEvent::SubagentStarted { run, agent, input } => DraftEvent::SubagentStarted {
+            run,
+            agent,
+            node: input["node"].as_str().map(str::to_string),
+        },
+        WorkbenchEvent::SubagentTool {
+            run,
+            name,
+            finished,
+        } => DraftEvent::SubagentTool {
+            run,
+            name,
+            finished,
+        },
+        WorkbenchEvent::SubagentFinished {
+            run,
+            agent,
+            output,
+            is_error,
+            seconds,
+        } => DraftEvent::SubagentFinished {
+            run,
+            agent,
+            status: output["status"].as_str().map(str::to_string),
+            summary: output["summary"]
+                .as_str()
+                .or_else(|| output["error"].as_str())
+                .map(str::to_string),
+            is_error,
+            seconds,
         },
         WorkbenchEvent::Saved(result) => match result {
             Ok(message) => DraftEvent::Saved { ok: true, message },
@@ -224,6 +341,7 @@ pub async fn open(
         active: workbench.active_agent(),
         item: current_item(&workbench),
         network: network(&workbench.network()),
+        history: history(&workbench.history.lock().await),
     };
     Ok((
         DraftSession {
@@ -244,18 +362,24 @@ mod tests {
         assert!(matches!(
             start(&DraftStart {
                 kind: None,
-                name: None
+                name: None,
+                thread: None
             }),
             Start::FrontDesk
         ));
         assert!(matches!(
-            start(&DraftStart { kind: Some(DraftKind::Tool), name: Some("greet".into()) }),
+            start(&DraftStart { kind: None, name: None, thread: Some("t1".into()) }),
+            Start::Resume(id) if id == "t1"
+        ));
+        assert!(matches!(
+            start(&DraftStart { kind: Some(DraftKind::Tool), name: Some("greet".into()), thread: None }),
             Start::Tool(Some(name)) if name == "greet"
         ));
         assert!(matches!(
             start(&DraftStart {
                 kind: Some(DraftKind::Plan),
-                name: None
+                name: None,
+                thread: None
             }),
             Start::Plan(None)
         ));

@@ -553,10 +553,19 @@ async fn draft_send(drafts: State<'_, Drafts>, message: String) -> Result<String
 }
 
 #[tauri::command]
-async fn draft_save(shell: State<'_, Shell>, drafts: State<'_, Drafts>) -> Result<String, String> {
+async fn draft_save(
+    shell: State<'_, Shell>,
+    drafts: State<'_, Drafts>,
+    choice: Option<loon_dive_ipc::SaveChoice>,
+) -> Result<String, String> {
     let (workbench, _) = drafts.current().await?;
+    let choice = choice.unwrap_or_default();
     let saved = if !workbench.network().is_empty() {
-        workbench.save_network().await
+        let scope = choice.scope.map(|scope| match scope {
+            loon_dive_ipc::SaveScope::Project => "project",
+            loon_dive_ipc::SaveScope::Everywhere => "everywhere",
+        });
+        workbench.save_network_to(scope, choice.skip).await
     } else {
         workbench.save_plan()
     }?;

@@ -45,6 +45,13 @@ pub fn App() -> impl IntoView {
     let tools = ToolsState::new();
     let packs = PacksState::new();
     let drafts = DraftState::new();
+    Effect::new(move |was_busy: Option<bool>| {
+        let busy = drafts.busy.get();
+        if was_busy == Some(true) && !busy {
+            chats.refresh_threads();
+        }
+        busy
+    });
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new();
     provide_context(crate::ds::link::Opener(Callback::new(
@@ -200,6 +207,7 @@ pub fn App() -> impl IntoView {
         tools,
         packs,
         secrets,
+        drafts,
     });
 
     Effect::new(move |_| {

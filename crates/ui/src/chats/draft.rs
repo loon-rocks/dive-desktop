@@ -1,7 +1,6 @@
 use super::turn::{markdown_view, tool_row, TurnHead};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
-use crate::ds::draft_row::{DraftRow, DraftState as RowState};
 use crate::ds::header::DetailHeader;
 use crate::ds::source::Source;
 use crate::ds::state::{Glyph, Status};
@@ -13,16 +12,120 @@ use crate::shell::ask;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    DraftEvent, DraftItem, DraftKind, DraftNetwork, DraftNode, DraftStart, NodeStatus,
+    DraftEvent, DraftFact, DraftHistory, DraftItem, DraftKind, DraftNetwork, DraftStart, FactState,
+    SaveChoice,
 };
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DraftLine {
     User(String),
-    Agent { author: String, text: String },
-    Tool { name: String, state: Option<bool> },
+    Agent {
+        author: String,
+        text: String,
+    },
+    Tool {
+        name: String,
+        state: Option<bool>,
+    },
     Note(String),
+    Divider(String),
+    Subagent {
+        run: u64,
+        agent: String,
+        node: Option<String>,
+        tools: Vec<(String, Option<bool>)>,
+        status: Option<String>,
+        summary: Option<String>,
+        is_error: bool,
+        seconds: Option<f64>,
+    },
+    Interview {
+        author: String,
+        intro: String,
+        confidence: u8,
+        missing: String,
+        question: String,
+        guess: String,
+    },
+    Restate {
+        author: String,
+        intro: String,
+        facts: Vec<DraftFact>,
+    },
+    TestAnswer {
+        entry: String,
+        passed: bool,
+        answer: String,
+    },
+}
+
+pub fn classify(author: String, text: String, network: &DraftNetwork) -> DraftLine {
+    let Some(interview) = network
+        .interview
+        .as_ref()
+        .filter(|_| network.restate.is_none())
+    else {
+        return DraftLine::Agent { author, text };
+    };
+    if let (Some(question), Some(guess)) = (&interview.question, &interview.guess) {
+        let intro = text
+            .split("Question:")
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        return DraftLine::Interview {
+            author,
+            intro,
+            confidence: interview.confidence,
+            missing: interview.missing.clone(),
+            question: question.clone(),
+            guess: guess.clone(),
+        };
+    }
+    let all_known = !interview.facts.is_empty()
+        && interview
+            .facts
+            .iter()
+            .all(|fact| fact.state == FactState::Known);
+    if all_known && text.to_lowercase().contains("yes, no, or refine") {
+        let intro = text.lines().next().unwrap_or_default().to_string();
+        return DraftLine::Restate {
+            author,
+            intro: if intro.starts_with('-') || intro.starts_with('*') {
+                String::new()
+            } else {
+                intro
+            },
+            facts: interview.facts.clone(),
+        };
+    }
+    DraftLine::Agent { author, text }
+}
+
+pub fn milestones(before: &DraftNetwork, after: &DraftNetwork) -> Vec<DraftLine> {
+    let mut lines = Vec::new();
+    if before.restate.is_none() && after.restate.is_some() {
+        let confidence = after
+            .interview
+            .as_ref()
+            .map(|interview| format!(" · {}% confident", interview.confidence))
+            .unwrap_or_default();
+        lines.push(DraftLine::Divider(format!(
+            "You confirmed the restate{confidence}"
+        )));
+    }
+    if after.tests.len() > before.tests.len() {
+        if let Some(test) = after.tests.last() {
+            lines.push(DraftLine::TestAnswer {
+                entry: test.entry.clone(),
+                passed: test.passed,
+                answer: test.answer.clone(),
+            });
+        }
+    }
+    lines
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,6 +162,67 @@ pub fn kind_of(kind: DraftKind) -> Kind {
 
 pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
     match event {
+        DraftEvent::ToolStarted { name } if name.starts_with("agent__") => {}
+        DraftEvent::ToolFinished { name, .. } if name.starts_with("agent__") => {}
+        DraftEvent::SubagentStarted { run, agent, node } => lines.push(DraftLine::Subagent {
+            run: *run,
+            agent: agent.clone(),
+            node: node.clone(),
+            tools: Vec::new(),
+            status: None,
+            summary: None,
+            is_error: false,
+            seconds: None,
+        }),
+        DraftEvent::SubagentTool {
+            run,
+            name,
+            finished,
+        } => {
+            if let Some(DraftLine::Subagent { tools, .. }) = lines
+                .iter_mut()
+                .rev()
+                .find(|line| matches!(line, DraftLine::Subagent { run: r, .. } if r == run))
+            {
+                match finished {
+                    None => tools.push((name.clone(), None)),
+                    Some(ok) => {
+                        if let Some(entry) = tools
+                            .iter_mut()
+                            .rev()
+                            .find(|(n, done)| n == name && done.is_none())
+                        {
+                            entry.1 = Some(*ok);
+                        }
+                    }
+                }
+            }
+        }
+        DraftEvent::SubagentFinished {
+            run,
+            status: done_status,
+            summary: done_summary,
+            is_error: failed,
+            seconds: took,
+            ..
+        } => {
+            if let Some(DraftLine::Subagent {
+                status,
+                summary,
+                is_error,
+                seconds,
+                ..
+            }) = lines
+                .iter_mut()
+                .rev()
+                .find(|line| matches!(line, DraftLine::Subagent { run: r, .. } if r == run))
+            {
+                *status = done_status.clone();
+                *summary = done_summary.clone();
+                *is_error = *failed;
+                *seconds = Some(*took);
+            }
+        }
         DraftEvent::ToolStarted { name } => lines.push(DraftLine::Tool {
             name: name.clone(),
             state: None,
@@ -116,6 +280,18 @@ impl DraftState {
                     self.active.set(opened.active);
                     self.item.set(opened.item);
                     self.network.set(opened.network);
+                    self.lines.set(
+                        opened
+                            .history
+                            .into_iter()
+                            .map(|entry| match entry {
+                                DraftHistory::User { text } => DraftLine::User(text),
+                                DraftHistory::Agent { author, text } => {
+                                    DraftLine::Agent { author, text }
+                                }
+                            })
+                            .collect(),
+                    );
                 }
                 Err(problem) => self.error.set(Some(problem)),
             }
@@ -127,7 +303,14 @@ impl DraftState {
         match &event {
             DraftEvent::Delta { text } => self.live.update(|live| live.push_str(text)),
             DraftEvent::Item { item } => self.item.set(item.clone()),
-            DraftEvent::Network { network } => self.network.set(network.clone()),
+            DraftEvent::Network { network } => {
+                let before = self.network.get_untracked();
+                let added = milestones(&before, network);
+                self.network.set((**network).clone());
+                if !added.is_empty() {
+                    self.lines.update(|lines| lines.extend(added));
+                }
+            }
             DraftEvent::ActiveAgent { name, .. } => self.active.set(name.clone()),
             DraftEvent::Ask {
                 id,
@@ -149,12 +332,31 @@ impl DraftState {
         self.lines.update(|lines| apply(lines, &event));
     }
 
+    pub fn show(self, network: DraftNetwork, lines: Vec<DraftLine>, busy: bool) {
+        self.open.set(true);
+        self.active.set("network_drafter".to_string());
+        self.item.set(None);
+        self.approvals.set(Vec::new());
+        self.error.set(None);
+        self.live.set(String::new());
+        self.network.set(network);
+        self.lines.set(lines);
+        self.busy.set(busy);
+    }
+
     pub fn send(self) {
         let text = self.draft.get_untracked().trim().to_string();
         if text.is_empty() || self.busy.get_untracked() {
             return;
         }
         self.draft.set(String::new());
+        self.send_text(text);
+    }
+
+    pub fn send_text(self, text: String) {
+        if self.busy.get_untracked() {
+            return;
+        }
         self.lines
             .update(|lines| lines.push(DraftLine::User(text.clone())));
         self.busy.set(true);
@@ -172,8 +374,8 @@ impl DraftState {
                     };
                     if !text.trim().is_empty() {
                         let author = self.active.get_untracked();
-                        self.lines
-                            .update(|lines| lines.push(DraftLine::Agent { author, text }));
+                        let line = classify(author, text, &self.network.get_untracked());
+                        self.lines.update(|lines| lines.push(line));
                     }
                 }
                 Err(problem) => self.error.set(Some(problem)),
@@ -317,6 +519,87 @@ fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyV
                 }
                 parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
             }
+            DraftLine::Divider(text) => {
+                if let Some(calls) = card(&mut tools) {
+                    parts.push(calls);
+                }
+                parts.push(view! { <div class="msg-divider"><span>{text}</span></div> }.into_any());
+            }
+            DraftLine::Subagent {
+                agent,
+                node,
+                tools: used,
+                status,
+                summary,
+                is_error,
+                seconds,
+                ..
+            } => {
+                if let Some(calls) = card(&mut tools) {
+                    parts.push(calls);
+                }
+                let node_kind = match agent.as_str() {
+                    "tool_drafter" => Some(DraftKind::Tool),
+                    "plan_drafter" => Some(DraftKind::Plan),
+                    "agent_drafter" => Some(DraftKind::Agent),
+                    _ => None,
+                };
+                parts.push(
+                    view! {
+                        <super::network::SubagentBlock agent node node_kind tools=used status summary is_error seconds />
+                    }
+                    .into_any(),
+                );
+            }
+            DraftLine::Interview {
+                author,
+                intro,
+                confidence,
+                missing,
+                question,
+                guess,
+            } => {
+                let calls = card(&mut tools);
+                parts.push(
+                    view! {
+                        <div class="turn">
+                            <TurnHead author />
+                            {calls}
+                            <super::network::InterviewCard intro confidence missing question guess />
+                        </div>
+                    }
+                    .into_any(),
+                );
+            }
+            DraftLine::Restate {
+                author,
+                intro,
+                facts,
+            } => {
+                let calls = card(&mut tools);
+                parts.push(
+                    view! {
+                        <div class="turn">
+                            <TurnHead author />
+                            {calls}
+                            <super::network::RestateCard intro facts />
+                        </div>
+                    }
+                    .into_any(),
+                );
+            }
+            DraftLine::TestAnswer {
+                entry,
+                passed,
+                answer,
+            } => {
+                if let Some(calls) = card(&mut tools) {
+                    parts.push(calls);
+                }
+                parts.push(
+                    view! { <super::network::TestAnswerCard entry passed answer /> }.into_any(),
+                );
+            }
         }
     }
     let calls = card(&mut tools);
@@ -389,10 +672,10 @@ fn ApprovalForm(state: DraftState, approval: Approval, waiting: usize) -> impl I
 #[component]
 pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
     let saving = RwSignal::new(false);
-    let save = Callback::new(move |_: ()| {
+    let save = Callback::new(move |choice: SaveChoice| {
         saving.set(true);
         spawn_local(async move {
-            match ipc::draft_save().await {
+            match ipc::draft_save(Some(choice)).await {
                 Ok(message) => {
                     state
                         .lines
@@ -417,7 +700,7 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
         <section class="detail-panel" aria-label="Draft pane">
             {move || {
                 let network = state.network.get();
-                (!network.is_empty()).then(|| view! { <NetworkPane state network save discard saving /> })
+                (!network.is_empty()).then(|| view! { <super::network::NetworkPane state network save discard saving /> })
             }}
             {move || state.network.get().is_empty().then(|| view! { <h2>"Draft pane"</h2> })}
             {move || if !state.network.get().is_empty() { ().into_any() } else { match state.item.get() {
@@ -451,7 +734,7 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
                         <h2>"YAML"</h2>
                         <Yaml text=item.yaml.clone() />
                         <div class="row-actions">
-                            <Button variant=Variant::Primary on_click=save disabled=saving.get_untracked()>"Save"</Button>
+                            <Button variant=Variant::Primary on_click=Callback::new(move |_| save.run(SaveChoice::default())) disabled=saving.get_untracked()>"Save"</Button>
                             <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>
                         </div>
                     }
@@ -459,144 +742,6 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
                 }
             }}}
         </section>
-    }
-}
-
-pub fn row_state(status: NodeStatus) -> RowState {
-    match status {
-        NodeStatus::Sketched => RowState::Queued,
-        NodeStatus::Drafted => RowState::Drafted,
-        NodeStatus::Ready => RowState::Ready,
-        NodeStatus::Failed => RowState::Failed,
-    }
-}
-
-pub fn heading(network: &DraftNetwork) -> (&'static str, String) {
-    let total = network.nodes.iter().filter(|node| node.sketched).count();
-    if network.tested {
-        return ("Save network", "test passed".to_string());
-    }
-    if network.drafted() == 0 {
-        return ("Sketch", format!("{total} nodes · not drafted"));
-    }
-    if network.missing() > 0 {
-        return (
-            "Building",
-            format!("{} of {total} drafted", total - network.missing()),
-        );
-    }
-    ("Testing", format!("{} drafted", network.drafted()))
-}
-
-#[component]
-fn NetworkPane(
-    state: DraftState,
-    network: DraftNetwork,
-    save: Callback<()>,
-    discard: Callback<()>,
-    saving: RwSignal<bool>,
-) -> impl IntoView {
-    let (title, badge) = heading(&network);
-    let can_save = network.drafted() > 0 && network.missing() == 0;
-    let restate = network.restate.clone();
-    let nodes = network.nodes.clone();
-    let edges = network.edges.clone();
-    let test = network.tests.last().cloned();
-    let selected_node = move || {
-        let chosen = state.selected.get();
-        let network = state.network.get();
-        chosen
-            .and_then(|name| network.nodes.iter().find(|node| node.name == name).cloned())
-            .or_else(|| {
-                network
-                    .nodes
-                    .iter()
-                    .find(|node| node.yaml.is_some())
-                    .cloned()
-            })
-    };
-    view! {
-        <div class="draft-network-head">
-            <h2>{title}</h2>
-            <span class="ds-tag">{badge}</span>
-        </div>
-        {restate.map(|restate| view! {
-            <dl class="draft-restate">
-                <dt>"Outcome"</dt><dd>{restate.outcome}</dd>
-                {(!restate.success.is_empty()).then(|| view! { <dt>"Success"</dt><dd>{restate.success.clone()}</dd> })}
-                {(!restate.constraint.is_empty()).then(|| view! { <dt>"Constraint"</dt><dd>{restate.constraint.clone()}</dd> })}
-                {(!restate.out_of_scope.is_empty()).then(|| view! { <dt>"Out of scope"</dt><dd>{restate.out_of_scope.join(" · ")}</dd> })}
-            </dl>
-        })}
-        <ol class="draft-nodes">
-            {nodes.into_iter().map(|node| view! { <NodeRow state node /> }).collect_view()}
-        </ol>
-        {(!edges.is_empty()).then(|| view! {
-            <ul class="draft-edges">
-                {edges.into_iter().map(|edge| view! { <li>{format!("{} → {} · {}", edge.from, edge.to, edge.kind)}</li> }).collect_view()}
-            </ul>
-        })}
-        {test.map(|test| view! {
-            <div class="draft-test">
-                {if test.passed {
-                    view! { <StatusLabel status=Status::Ready text="test passed" /> }.into_any()
-                } else {
-                    view! { <StatusLabel status=Status::Failed text="test failed" /> }.into_any()
-                }}
-                <p class="muted">{format!("{} · ran {}", test.message, test.ran.join(", "))}</p>
-                <p>{test.answer}</p>
-            </div>
-        })}
-        {move || selected_node().and_then(|node| node.yaml.clone().map(|yaml| view! {
-            <h2>{format!("{} {}", node_kind_label(node.kind), node.name)}</h2>
-            {(!node.problems.is_empty()).then(|| view! {
-                <ul class="problem-list">{node.problems.iter().map(|p| view! { <li>{p.clone()}</li> }).collect_view()}</ul>
-            })}
-            {node.last_run.clone().map(|run| view! {
-                <h2>"Last test"</h2>
-                <pre class="yaml">{serde_json::to_string_pretty(&run).unwrap_or_default()}</pre>
-            })}
-            <Yaml text=yaml />
-        }))}
-        <div class="row-actions">
-            <Button variant=Variant::Primary on_click=save disabled=!can_save || saving.get_untracked()>
-                {format!("Save network · {} files", network.drafted())}
-            </Button>
-            <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>
-        </div>
-    }
-}
-
-fn node_kind_label(kind: DraftKind) -> &'static str {
-    match kind {
-        DraftKind::Agent => "agent",
-        DraftKind::Plan => "plan",
-        DraftKind::Tool => "tool",
-    }
-}
-
-#[component]
-fn NodeRow(state: DraftState, node: DraftNode) -> impl IntoView {
-    let name = node.name.clone();
-    let chosen = name.clone();
-    let selected = move || state.selected.get().as_deref() == Some(chosen.as_str());
-    let detail = [
-        node.model.clone(),
-        (!node.principles.is_empty()).then(|| node.principles.join(" · ")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ");
-    view! {
-        <li class="draft-node" class:selected=selected class:unsketched=!node.sketched>
-            <button type="button" on:click=move |_| state.selected.set(Some(name.clone()))>
-                <DraftRow kind=kind_of(node.kind) name=node.name.clone() state=row_state(node.status) />
-            </button>
-            {(!node.job.is_empty()).then(|| view! { <p class="draft-node-job">{node.job.clone()}</p> })}
-            {(!detail.is_empty()).then(|| view! { <p class="draft-node-meta">{detail}</p> })}
-            {(!node.sketched).then(|| view! { <p class="draft-node-meta">"not in the sketch"</p> })}
-        </li>
     }
 }
 
@@ -635,43 +780,5 @@ mod tests {
             }
         );
         assert_eq!(lines[1], DraftLine::Note("now with tool_drafter".into()));
-    }
-
-    #[test]
-    fn the_pane_heading_follows_the_network_from_sketch_to_save() {
-        let node = |name: &str, yaml: Option<&str>| DraftNode {
-            name: name.into(),
-            kind: DraftKind::Tool,
-            job: String::new(),
-            model: None,
-            principles: Vec::new(),
-            sketched: true,
-            status: NodeStatus::Sketched,
-            yaml: yaml.map(str::to_string),
-            problems: Vec::new(),
-            last_run: None,
-        };
-        let mut network = DraftNetwork {
-            restate: Some(Default::default()),
-            nodes: vec![node("a", None), node("b", None)],
-            ..DraftNetwork::default()
-        };
-        assert_eq!(
-            heading(&network),
-            ("Sketch", "2 nodes · not drafted".to_string())
-        );
-        network.nodes[0].yaml = Some("name: a".into());
-        assert_eq!(
-            heading(&network),
-            ("Building", "1 of 2 drafted".to_string())
-        );
-        network.nodes[1].yaml = Some("name: b".into());
-        assert_eq!(heading(&network).0, "Testing");
-        network.tested = true;
-        assert_eq!(
-            heading(&network),
-            ("Save network", "test passed".to_string())
-        );
-        assert_eq!(row_state(NodeStatus::Sketched), RowState::Queued);
     }
 }

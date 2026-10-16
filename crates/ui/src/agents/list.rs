@@ -45,7 +45,7 @@ pub fn AgentList(state: AgentsState, start_draft: Callback<DraftStart>) -> impl 
                     class="icon-button"
                     aria-label="Draft a new agent"
                     title="Draft a new agent"
-                    on:click=move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: None })
+                    on:click=move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: None, thread: None })
                 >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />

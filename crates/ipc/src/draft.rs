@@ -13,6 +13,8 @@ pub enum DraftKind {
 pub struct DraftStart {
     pub kind: Option<DraftKind>,
     pub name: Option<String>,
+    #[serde(default)]
+    pub thread: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,9 +31,71 @@ pub struct DraftItem {
 #[serde(rename_all = "camelCase")]
 pub enum NodeStatus {
     Sketched,
+    Proposed,
+    Changed,
+    Drafting,
+    Question,
     Drafted,
     Ready,
     Failed,
+}
+
+impl NodeStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Sketched => "sketched",
+            Self::Proposed => "proposed",
+            Self::Changed => "changed",
+            Self::Drafting => "drafting",
+            Self::Question => "question",
+            Self::Drafted => "drafted",
+            Self::Ready => "ready",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FactState {
+    Known,
+    Guess,
+    Asking,
+    Missing,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftFact {
+    pub label: String,
+    pub text: String,
+    pub state: FactState,
+    pub previous: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DraftInterview {
+    pub reply: String,
+    pub confidence: u8,
+    pub missing: String,
+    pub question: Option<String>,
+    pub guess: Option<String>,
+    pub facts: Vec<DraftFact>,
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DraftDesign {
+    pub title: String,
+    pub model: Option<String>,
+    pub nodes: Vec<(DraftKind, String)>,
+    pub lines: Vec<String>,
+    pub principles: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DraftDesigns {
+    pub yours: DraftDesign,
+    pub suggested: DraftDesign,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -49,11 +113,19 @@ pub struct DraftNode {
     pub job: String,
     pub model: Option<String>,
     pub principles: Vec<String>,
+    #[serde(default)]
+    pub takes: String,
+    #[serde(default)]
+    pub returns: String,
     pub sketched: bool,
     pub status: NodeStatus,
     pub yaml: Option<String>,
     pub problems: Vec<String>,
     pub last_run: Option<Value>,
+    #[serde(default)]
+    pub builder: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,11 +151,20 @@ pub struct DraftNetwork {
     pub edges: Vec<DraftEdge>,
     pub tests: Vec<DraftTest>,
     pub tested: bool,
+    #[serde(default)]
+    pub interview: Option<DraftInterview>,
+    #[serde(default)]
+    pub designs: Option<DraftDesigns>,
+    #[serde(default)]
+    pub testing: Option<String>,
 }
 
 impl DraftNetwork {
     pub fn is_empty(&self) -> bool {
-        self.restate.is_none() && self.nodes.is_empty()
+        self.restate.is_none()
+            && self.nodes.is_empty()
+            && self.interview.is_none()
+            && self.designs.is_none()
     }
 
     pub fn drafted(&self) -> usize {
@@ -125,7 +206,25 @@ pub enum DraftEvent {
         item: Option<DraftItem>,
     },
     Network {
-        network: DraftNetwork,
+        network: Box<DraftNetwork>,
+    },
+    SubagentStarted {
+        run: u64,
+        agent: String,
+        node: Option<String>,
+    },
+    SubagentTool {
+        run: u64,
+        name: String,
+        finished: Option<bool>,
+    },
+    SubagentFinished {
+        run: u64,
+        agent: String,
+        status: Option<String>,
+        summary: Option<String>,
+        is_error: bool,
+        seconds: f64,
     },
     Saved {
         ok: bool,
@@ -146,7 +245,39 @@ pub struct DraftOpened {
     pub active: String,
     pub item: Option<DraftItem>,
     pub network: DraftNetwork,
+    #[serde(default)]
+    pub history: Vec<DraftHistory>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DraftHistory {
+    User { text: String },
+    Agent { author: String, text: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SaveScope {
+    Project,
+    Everywhere,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SaveChoice {
+    pub scope: Option<SaveScope>,
+    pub skip: Vec<String>,
+}
+
+pub const WORKBENCH_AGENTS: &[&str] = &[
+    "front_desk",
+    "network_drafter",
+    "plan_editor",
+    "plan_loader",
+    "plan_drafter",
+    "tool_drafter",
+    "agent_drafter",
+];
 
 #[cfg(test)]
 mod tests {
@@ -177,11 +308,15 @@ mod tests {
             job: String::new(),
             model: None,
             principles: Vec::new(),
+            takes: String::new(),
+            returns: String::new(),
             sketched: true,
             status: NodeStatus::Sketched,
             yaml: yaml.map(str::to_string),
             problems: Vec::new(),
             last_run: None,
+            builder: None,
+            note: None,
         };
         let network = DraftNetwork {
             restate: Some(DraftRestate::default()),
@@ -190,7 +325,9 @@ mod tests {
         };
         assert!(!network.is_empty());
         assert_eq!((network.drafted(), network.missing()), (1, 1));
-        let event = DraftEvent::Network { network };
+        let event = DraftEvent::Network {
+            network: Box::new(network),
+        };
         let text = serde_json::to_string(&event).unwrap();
         assert!(text.starts_with(r#"{"kind":"network""#), "{text}");
         assert_eq!(serde_json::from_str::<DraftEvent>(&text).unwrap(), event);

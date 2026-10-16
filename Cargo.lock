@@ -2918,7 +2918,7 @@ dependencies = [
 [[package]]
 name = "graph-config"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#307b381c36c520b44c1bfe44e2c9aa48566ab8c9"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#eb0521b6d4bdb3f04bac1a8628e832f4de2fd329"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -2936,7 +2936,7 @@ dependencies = [
 [[package]]
 name = "graph-core"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#307b381c36c520b44c1bfe44e2c9aa48566ab8c9"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#eb0521b6d4bdb3f04bac1a8628e832f4de2fd329"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2963,7 +2963,7 @@ dependencies = [
 [[package]]
 name = "graph-llm"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#307b381c36c520b44c1bfe44e2c9aa48566ab8c9"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#eb0521b6d4bdb3f04bac1a8628e832f4de2fd329"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2982,7 +2982,7 @@ dependencies = [
 [[package]]
 name = "graph-mcp"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#307b381c36c520b44c1bfe44e2c9aa48566ab8c9"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#eb0521b6d4bdb3f04bac1a8628e832f4de2fd329"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3000,7 +3000,7 @@ dependencies = [
 [[package]]
 name = "graph-runtime"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#307b381c36c520b44c1bfe44e2c9aa48566ab8c9"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#eb0521b6d4bdb3f04bac1a8628e832f4de2fd329"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3038,7 +3038,7 @@ dependencies = [
 [[package]]
 name = "graph-store"
 version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#307b381c36c520b44c1bfe44e2c9aa48566ab8c9"
+source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#eb0521b6d4bdb3f04bac1a8628e832f4de2fd329"
 dependencies = [
  "anyhow",
  "async-trait",

@@ -116,7 +116,7 @@ fn ToolView(
             tabs
         >
             {editable.then(|| view! {
-                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: Some(short.clone()) }))>
+                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: Some(short.clone()), thread: None }))>
                     "Edit in chat"
                 </Button>
             })}

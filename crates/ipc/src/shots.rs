@@ -50,6 +50,8 @@ pub struct Shot {
     #[serde(default)]
     pub ask: Option<String>,
     #[serde(default)]
+    pub draft: Option<String>,
+    #[serde(default)]
     pub width: Option<u32>,
     #[serde(default)]
     pub height: Option<u32>,

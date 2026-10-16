@@ -1,9 +1,11 @@
 pub mod blocks;
 pub mod detail;
 pub mod draft;
+pub mod fixtures;
 pub mod follow;
 pub mod list;
 pub mod markdown;
+pub mod network;
 pub mod page;
 pub mod turn;
 
