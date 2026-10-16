@@ -450,10 +450,20 @@ impl DraftState {
             let _ = ipc::draft_close().await;
         });
     }
+
+    pub fn delete(self, done: Callback<()>) {
+        self.open.set(false);
+        spawn_local(async move {
+            if let Err(problem) = ipc::draft_delete().await {
+                self.error.set(Some(problem));
+            }
+            done.run(());
+        });
+    }
 }
 
 #[component]
-pub fn DraftPage(state: DraftState, on_close: Callback<()>) -> impl IntoView {
+pub fn DraftPage(state: DraftState, on_delete: Callback<()>) -> impl IntoView {
     let follow = super::follow::Follow::new();
     follow.watch(move || {
         state.lines.track();
@@ -468,7 +478,7 @@ pub fn DraftPage(state: DraftState, on_close: Callback<()>) -> impl IntoView {
                 <h1>"Draft"</h1>
                 {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
                 <span class="ds-spacer"></span>
-                <Button variant=Variant::Ghost on_click=on_close>"Close draft"</Button>
+                <Button variant=Variant::Ghost on_click=on_delete>"Delete"</Button>
             </header>
             <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
                 <div class="chat-entries">

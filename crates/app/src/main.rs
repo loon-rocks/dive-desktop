@@ -688,6 +688,24 @@ async fn draft_close(drafts: State<'_, Drafts>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn draft_delete(shell: State<'_, Shell>, drafts: State<'_, Drafts>) -> Result<(), String> {
+    let Some(session) = drafts.session.lock().await.take() else {
+        return Ok(());
+    };
+    let thread = session.workbench.thread_id();
+    drop(session);
+    let Some(id) = thread else {
+        return Ok(());
+    };
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    graph_runtime::ops::thread::delete(store.as_ref(), &id)
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("{error:#}"))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -807,6 +825,7 @@ fn main() {
             draft_discard,
             draft_answer,
             draft_close,
+            draft_delete,
             open_workspace,
             pick_workspace,
             shots::shot_script,

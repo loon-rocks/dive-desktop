@@ -393,6 +393,10 @@ pub async fn draft_answer(
     invoke("draft_answer", &ApprovalArgs { id, approve, value }).await
 }
 
+pub async fn draft_delete() -> Result<(), String> {
+    invoke("draft_delete", &NoArgs {}).await
+}
+
 pub async fn draft_close() -> Result<(), String> {
     invoke("draft_close", &NoArgs {}).await
 }
