@@ -131,8 +131,8 @@ pub fn OnboardingModal(
                         }.into_any(),
                         5 => view! {
                             <h2 id="onboarding-title">"What's a pack?"</h2>
-                            <p>"A bundle of agents, plans and tools someone else wrote, installed from a git repo and pinned to a version, like "<code>"github"</code>" or "<code>"linear"</code>"."</p>
-                            <p>"Packs are great for packaging common tools and behavior. Publish them for your team or the world."</p>
+                            <p>"A shareable bundle of agents, plans and tools. Dive's official pack registry includes "<code>"github"</code>" and "<code>"slack"</code>" to give you a sample, and you can install them right in Dive to get going now."</p>
+                            <p>"Once you start building more elaborate networks, packs are great for packaging common behavior to share with friends or teammates."</p>
                         }.into_any(),
                         SETUP => view! { <SetupStep models next skip back /> }.into_any(),
                         _ => view! { <DraftStep finish skip back /> }.into_any(),
