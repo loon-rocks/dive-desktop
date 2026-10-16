@@ -3037,9 +3037,10 @@ button.shape-row:not(:disabled):hover {
   opacity: 0.6;
 }
 
-.call-status.model {
+.model-mark {
   color: var(--agent);
   font-size: 10px;
+  line-height: 1;
 }
 
 .msg-time {

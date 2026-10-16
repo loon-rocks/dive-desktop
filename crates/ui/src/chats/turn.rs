@@ -198,8 +198,9 @@ pub fn model_row(role: String, model: String, detail: String, took: Option<Strin
     let hover = format!("{role} role \u{b7} {model}");
     view! {
         <div class="call-row model">
-            <span class="call-status model" aria-label="model response">"\u{25c6}"</span>
+            <span class="call-status done" title="done" aria-label="done"><GlyphIcon glyph=Glyph::Check /></span>
             <span class="call-name" title=hover>
+                <span class="model-mark" aria-label="model response">"\u{25c6}"</span>
                 {role}
                 <span class="call-meta">{detail}</span>
             </span>
