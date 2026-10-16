@@ -29,6 +29,7 @@ pub enum DraftLine {
 pub struct Approval {
     pub id: u64,
     pub tool: String,
+    pub prompt: Option<String>,
     pub schema: Value,
     pub default: Option<Value>,
 }
@@ -43,7 +44,7 @@ pub struct DraftState {
     pub lines: RwSignal<Vec<DraftLine>>,
     pub live: RwSignal<String>,
     pub busy: RwSignal<bool>,
-    pub approval: RwSignal<Option<Approval>>,
+    pub approvals: RwSignal<Vec<Approval>>,
     pub draft: RwSignal<String>,
     pub error: RwSignal<Option<String>>,
 }
@@ -92,7 +93,7 @@ impl DraftState {
             lines: RwSignal::new(Vec::new()),
             live: RwSignal::new(String::new()),
             busy: RwSignal::new(false),
-            approval: RwSignal::new(None),
+            approvals: RwSignal::new(Vec::new()),
             draft: RwSignal::new(String::new()),
             error: RwSignal::new(None),
         }
@@ -105,7 +106,7 @@ impl DraftState {
         self.network.set(DraftNetwork::default());
         self.selected.set(None);
         self.error.set(None);
-        self.approval.set(None);
+        self.approvals.set(Vec::new());
         self.open.set(true);
         self.busy.set(true);
         spawn_local(async move {
@@ -131,14 +132,18 @@ impl DraftState {
             DraftEvent::Ask {
                 id,
                 tool,
+                prompt,
                 schema,
                 default,
-            } => self.approval.set(Some(Approval {
-                id: *id,
-                tool: tool.clone(),
-                schema: schema.clone(),
-                default: default.clone(),
-            })),
+            } => self.approvals.update(|queue| {
+                queue.push(Approval {
+                    id: *id,
+                    tool: tool.clone(),
+                    prompt: prompt.clone(),
+                    schema: schema.clone(),
+                    default: default.clone(),
+                })
+            }),
             _ => {}
         }
         self.lines.update(|lines| apply(lines, &event));
@@ -177,13 +182,12 @@ impl DraftState {
         });
     }
 
-    pub fn answer(self, approve: bool, value: Option<Value>) {
-        if let Some(approval) = self.approval.get_untracked() {
-            self.approval.set(None);
-            spawn_local(async move {
-                let _ = ipc::draft_answer(approval.id, approve, value).await;
-            });
-        }
+    pub fn answer(self, id: u64, approve: bool, value: Option<Value>) {
+        self.approvals
+            .update(|queue| queue.retain(|approval| approval.id != id));
+        spawn_local(async move {
+            let _ = ipc::draft_answer(id, approve, value).await;
+        });
     }
 
     pub fn close(self) {
@@ -207,8 +211,20 @@ pub fn DraftPage(state: DraftState) -> impl IntoView {
             <div class="chat-scroll">
                 <div class="chat-entries">
                     {move || render_lines(state.lines.get(), state.live.get(), state.active.get())}
-                    {move || state.approval.get().map(|approval| view! { <ApprovalForm state approval /> })}
-                    {move || state.busy.get().then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
+                    {move || {
+                        let queue = state.approvals.get();
+                        let waiting = queue.len();
+                        queue.into_iter().next().map(|approval| view! { <ApprovalForm state approval waiting /> })
+                    }}
+                    {move || state.busy.get().then(|| {
+                        let waiting = state.approvals.get().len();
+                        let text = match waiting {
+                            0 => "working".to_string(),
+                            1 => "waiting for your approval".to_string(),
+                            n => format!("waiting for {n} approvals"),
+                        };
+                        view! { <StatusLabel status=Status::Running text=text /> }
+                    })}
                     {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
                 </div>
             </div>
@@ -312,7 +328,8 @@ fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyV
 }
 
 #[component]
-fn ApprovalForm(state: DraftState, approval: Approval) -> impl IntoView {
+fn ApprovalForm(state: DraftState, approval: Approval, waiting: usize) -> impl IntoView {
+    let id = approval.id;
     let fields = ask::fields(&approval.schema);
     let values = RwSignal::new(
         fields
@@ -325,16 +342,22 @@ fn ApprovalForm(state: DraftState, approval: Approval) -> impl IntoView {
     let approve = Callback::new(move |_: ()| {
         if has_fields {
             if let Ok(value) = ask::answer(&submit_fields, &values.get_untracked()) {
-                state.answer(true, Some(value));
+                state.answer(id, true, Some(value));
             }
         } else {
-            state.answer(true, None);
+            state.answer(id, true, None);
         }
     });
     view! {
         <div class="question">
-            <p class="question-prompt">{format!("{} wants your go-ahead", approval.tool)}</p>
-            {approval.default.clone().map(|default| view! { <pre class="yaml">{serde_json::to_string_pretty(&default).unwrap_or_default()}</pre> })}
+            <p class="question-prompt">
+                {format!("{} wants your go-ahead", approval.tool)}
+                {(waiting > 1).then(|| view! { <span class="muted">{format!(" · 1 of {waiting}")}</span> })}
+            </p>
+            {match approval.prompt.clone() {
+                Some(prompt) => view! { <pre class="yaml">{prompt}</pre> }.into_any(),
+                None => approval.default.clone().map(|default| view! { <pre class="yaml">{serde_json::to_string_pretty(&default).unwrap_or_default()}</pre> }).into_any(),
+            }}
             {has_fields.then(|| fields.into_iter().map(|field| {
                 let key = field.name.clone();
                 view! {
@@ -349,7 +372,7 @@ fn ApprovalForm(state: DraftState, approval: Approval) -> impl IntoView {
             }).collect_view())}
             <div class="question-actions">
                 <Button variant=Variant::Primary on_click=approve>"Approve"</Button>
-                <Button on_click=Callback::new(move |_| state.answer(false, None))>"Decline"</Button>
+                <Button on_click=Callback::new(move |_| state.answer(id, false, None))>"Decline"</Button>
             </div>
         </div>
     }

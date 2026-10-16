@@ -134,6 +134,8 @@ pub enum DraftEvent {
     Ask {
         id: u64,
         tool: String,
+        #[serde(default)]
+        prompt: Option<String>,
         schema: Value,
         default: Option<Value>,
     },

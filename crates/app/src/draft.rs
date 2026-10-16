@@ -158,13 +158,18 @@ pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEv
             Err(message) => DraftEvent::Saved { ok: false, message },
         },
         WorkbenchEvent::GateAsk {
-            kind, tool, reply, ..
+            kind,
+            tool,
+            reply,
+            input,
+            ..
         } => match kind {
             GateKind::Ask { schema, default } => {
                 let id = approvals.open(reply, default.clone());
                 DraftEvent::Ask {
                     id,
                     tool,
+                    prompt: input["prompt"].as_str().map(str::to_string),
                     schema,
                     default,
                 }
