@@ -18,7 +18,7 @@ dir = "crates/app"
 run = ["cargo tauri build --bundles app", "{{config_root}}/scripts/dev-sign.sh"]
 
 [tasks.release]
-description = "Build, sign with Developer ID, notarize and staple Dive.app and a DMG to share; needs APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID in mise.local.toml; --universal adds Intel"
+description = "Build, sign with Developer ID, notarize and staple Dive.app and a DMG to share on the Desktop; needs APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID in mise.local.toml; --universal adds Intel"
 run = "{{config_root}}/scripts/release.sh"
 
 [tasks.test]
