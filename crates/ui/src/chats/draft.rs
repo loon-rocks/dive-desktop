@@ -33,7 +33,7 @@ pub enum DraftLine {
     Handoff {
         from: Option<String>,
         to: String,
-        note: Option<String>,
+        back: bool,
     },
     Divider(String),
     Subagent {
@@ -245,12 +245,14 @@ pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
             }
         }
         DraftEvent::ActiveAgent { name, note } => {
-            let from = speaker(lines);
+            let said = note.as_deref().and_then(|note| handoff_note(note, name));
+            let back = said.as_ref().is_some_and(|(_, back)| *back);
+            let from = said.map(|(from, _)| from).or_else(|| speaker(lines));
             if from.as_deref() != Some(name.as_str()) {
                 lines.push(DraftLine::Handoff {
                     from,
                     to: name.clone(),
-                    note: note.clone(),
+                    back,
                 });
             }
         }
@@ -258,6 +260,18 @@ pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
         DraftEvent::Saved { message, .. } => lines.push(DraftLine::Note(message.clone())),
         _ => {}
     }
+}
+
+fn handoff_note(note: &str, to: &str) -> Option<(String, bool)> {
+    let rest = note.trim_start_matches('⇢').trim();
+    let rest = rest.strip_suffix(to)?.trim_end();
+    if let Some(from) = rest.strip_suffix("handed back to") {
+        Some((from.trim().to_string(), true))
+    } else {
+        rest.strip_suffix("handed off to")
+            .map(|from| (from.trim().to_string(), false))
+    }
+    .filter(|(from, _)| !from.is_empty())
 }
 
 fn speaker(lines: &[DraftLine]) -> Option<String> {
@@ -547,11 +561,11 @@ fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyV
                 }
                 parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
             }
-            DraftLine::Handoff { from, to, note } => {
+            DraftLine::Handoff { from, to, back } => {
                 if let Some(calls) = card(&mut tools) {
                     parts.push(calls);
                 }
-                parts.push(handoff_view(from, to, note.unwrap_or_default(), false));
+                parts.push(handoff_view(from, to, String::new(), back));
             }
             DraftLine::Divider(text) => {
                 if let Some(calls) = card(&mut tools) {
@@ -824,9 +838,50 @@ mod tests {
             DraftLine::Handoff {
                 from: None,
                 to: "tool_drafter".into(),
-                note: None
+                back: false
             }
         );
         assert_eq!(lines.len(), 2);
+    }
+
+    #[test]
+    fn handoff_notes_name_who_handed_off_and_which_way() {
+        let mut lines = Vec::new();
+        apply(
+            &mut lines,
+            &DraftEvent::ActiveAgent {
+                name: "network_drafter".into(),
+                note: Some("⇢ front_desk handed off to network_drafter".into()),
+            },
+        );
+        apply(
+            &mut lines,
+            &DraftEvent::ActiveAgent {
+                name: "network_drafter".into(),
+                note: None,
+            },
+        );
+        apply(
+            &mut lines,
+            &DraftEvent::ActiveAgent {
+                name: "plan_editor".into(),
+                note: Some("⇢ network_drafter handed back to plan_editor".into()),
+            },
+        );
+        assert_eq!(
+            lines,
+            vec![
+                DraftLine::Handoff {
+                    from: Some("front_desk".into()),
+                    to: "network_drafter".into(),
+                    back: false
+                },
+                DraftLine::Handoff {
+                    from: Some("network_drafter".into()),
+                    to: "plan_editor".into(),
+                    back: true
+                },
+            ]
+        );
     }
 }
