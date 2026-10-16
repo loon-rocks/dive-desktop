@@ -8,14 +8,14 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 |---|---|---|---|---|---|
 | `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) | done (graph #177–#192) |
 | `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) | done (graph #184, #188, #190) |
-| `drafting-engine` | graph | network_drafter architect (interview, sketch, push back), kind drafters as subagent builders, a network draft in the pane, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) | spec only; 3 decisions open |
+| `drafting-engine` | graph | network_drafter architect (interview, sketch, push back), kind drafters as subagent builders, a network draft in the pane, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) | built (graph #197, #199, #200); 3 decisions open |
 | `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) | done |
 | `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) | done; gallery awaiting Tyler's review |
 | `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat | `design-system`, `graph-runtime` | — | v1 done, incl. single-item drafting |
 | `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | [SPEC-tools.md](SPEC-tools.md) | v1 done |
 | `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | [SPEC-packs.md](SPEC-packs.md) | v1 done |
 | `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
-| `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting waits on drafting-engine |
+| `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting in the Chats draft pane |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
 
 Build order: `graph-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`

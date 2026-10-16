@@ -119,16 +119,23 @@ Chats gains drafting mode with the network draft in the right pane, built from d
 
 A subagent run by a builder shows as a collapsed subagent block in the chat, like any other subagent run. The interview is ordinary chat: the architect's guess and confidence are part of its message text.
 
-## Tasks (one PR each against `dev/desktop`)
+## Status
 
-1. **Network draft state:** the sketch plus the node list in place of the single artifact, `set_artifact` keyed by node, and the list persisted with the thread. The TUI shows the list, and the existing screenshot tests are updated deliberately.
-2. **Builders:**
-   - input and output schemas and builder prompts for the three drafters;
-   - drafters' handoffs and `transfer_back` removed;
-   - plan_drafter's routing moved to front_desk and plan_loader.
-3. **`workbench__set_sketch`,** plus forward-reference tolerance while a sketch exists.
-4. **`workbench__test_network` and `workbench__save_network`.**
-5. **The `network_drafter` agent** and its prompt (interview, restate, design principles, push back), front_desk's routing, and the docs pages (the workbench guide and reference) in the same PR.
+Built on 2026-10-15 in graph #197, #199 and #200, plus the Loon Dive pane on `dev/polish`.
+
+What changed from this spec:
+- Builders run in parallel in one round. The sketch gives every node its interface (`takes`, `returns`), and a plan node's job lists its steps.
+- The plan builder writes plan YAML directly instead of running `compose_plan`.
+- Builders use a new `drafter` model role, which falls back to `chat`.
+- The interview and the design comparison each have a tool that ends the architect's turn:
+  - `workbench__set_interview`: reply, confidence, missing, question with guess, and facts;
+  - `workbench__propose_designs`.
+- Draft sessions are saved as threads. Reopening one rebuilds the network by replaying its recorded tool calls, so the store format is unchanged.
+- `workbench__save_network` takes `scope` (project or everywhere) and `skip`.
+
+The network-drafting eval is `.graph/evals/network` in graph. With the architect on Sonnet 5.5 and builders on Haiku 5.5:
+- Drafting takes a median of about 9s, from "build it" to every node drafted.
+- Test time depends on what the network does at run time: 4–46s.
 
 ## Success criteria
 
