@@ -80,6 +80,10 @@ pub fn App() -> impl IntoView {
         drafts.start(start);
         current.set(Section::Chats);
     });
+    let close_draft = Callback::new(move |_: ()| {
+        drafts.close();
+        chats.new_chat();
+    });
     let refresh_items = Callback::new(move |_: ()| {
         agents.reload();
         plans.reload();
@@ -270,7 +274,7 @@ pub fn App() -> impl IntoView {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
                     (None, Section::DesignSystem) => view! { <Gallery /> }.into_any(),
                     (None, Section::Chats) => if drafts.open.get() {
-                        view! { <DraftPage state=drafts /> }.into_any()
+                        view! { <DraftPage state=drafts on_close=close_draft /> }.into_any()
                     } else {
                         view! { <ChatPage state=chats /> }.into_any()
                     },

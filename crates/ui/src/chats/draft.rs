@@ -439,7 +439,7 @@ impl DraftState {
 }
 
 #[component]
-pub fn DraftPage(state: DraftState) -> impl IntoView {
+pub fn DraftPage(state: DraftState, on_close: Callback<()>) -> impl IntoView {
     let follow = super::follow::Follow::new();
     follow.watch(move || {
         state.lines.track();
@@ -454,7 +454,7 @@ pub fn DraftPage(state: DraftState) -> impl IntoView {
                 <h1>"Draft"</h1>
                 {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
                 <span class="ds-spacer"></span>
-                <Button variant=Variant::Ghost on_click=Callback::new(move |_| state.close())>"Close draft"</Button>
+                <Button variant=Variant::Ghost on_click=on_close>"Close draft"</Button>
             </header>
             <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
                 <div class="chat-entries">
