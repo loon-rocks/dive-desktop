@@ -8,7 +8,7 @@ cargo-binstall = "1.25.3"
 "ubi:trunk-rs/trunk" = "0.21.14"
 
 [tasks.dev]
-description = "Run Loon Dive with the UI hot-reloading"
+description = "Run Loon Dive with the UI hot-reloading; signs each build with the \"graph dev\" identity when it exists, so Keychain \"Always Allow\" survives rebuilds"
 dir = "crates/app"
 run = "cargo tauri dev"
 
