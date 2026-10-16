@@ -81,8 +81,12 @@ pub fn App() -> impl IntoView {
         current.set(Section::Chats);
     });
     let delete_draft = Callback::new(move |_: ()| {
-        drafts.delete(Callback::new(move |_: ()| chats.refresh_threads()));
+        drafts.open.set(false);
         chats.new_chat();
+        spawn_local(async move {
+            drafts.delete().await;
+            chats.refresh_threads();
+        });
     });
     let refresh_items = Callback::new(move |_: ()| {
         chats.reload_agents();

@@ -451,14 +451,11 @@ impl DraftState {
         });
     }
 
-    pub fn delete(self, done: Callback<()>) {
+    pub async fn delete(self) {
         self.open.set(false);
-        spawn_local(async move {
-            if let Err(problem) = ipc::draft_delete().await {
-                self.error.set(Some(problem));
-            }
-            done.run(());
-        });
+        if let Err(problem) = ipc::draft_delete().await {
+            self.error.set(Some(problem));
+        }
     }
 }
 
