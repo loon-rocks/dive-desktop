@@ -281,3 +281,8 @@
   font-size: 12px;
   line-height: 17px;
 }
+
+.onboarding-signature {
+  color: var(--ink);
+  font-style: italic;
+}

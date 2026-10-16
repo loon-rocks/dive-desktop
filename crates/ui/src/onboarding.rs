@@ -7,8 +7,9 @@ use loon_dive_ipc::{
     KeyState, ModelsView, Onboarding, ProviderEdit, ProviderProbe, ProviderType, RoleEdit, Settings,
 };
 
-pub const STEPS: u8 = 8;
+pub const STEPS: u8 = 9;
 const SETUP: u8 = 6;
+const OLD_GUARD: u8 = 7;
 
 pub fn showing(settings: &Settings) -> bool {
     !settings.onboarding.finished
@@ -89,7 +90,7 @@ pub fn OnboardingModal(
             models.reload();
         }
     });
-    let closing = move || step() >= SETUP;
+    let closing = move || step() == SETUP || step() == STEPS - 1;
     let finish = Callback::new(move |prompt: String| {
         go(finished());
         start_draft.run(prompt);
@@ -135,6 +136,14 @@ pub fn OnboardingModal(
                             <p>"Once you start building more elaborate networks, packs are great for packaging common behavior to share with friends or teammates."</p>
                         }.into_any(),
                         SETUP => view! { <SetupStep models next skip back /> }.into_any(),
+                        OLD_GUARD => view! {
+                            <h2 id="onboarding-title">"For the old guard"</h2>
+                            <p>"The ones who remember the days when humans wrote code. When "<em>"you"</em>" wrote code…"</p>
+                            <p>"Dive is built around files. Everything you create in Dive is a YAML file you can commit to version control. There's no database, Redis or other external dependency, unless you want one. In which case, you can build tools and create the storage system of your dreams."</p>
+                            <p>"The point is, it's simple, and it should fit into your workflows without much fuss."</p>
+                            <p>"I'm just getting started with Dive, and I hope you like it."</p>
+                            <p class="onboarding-signature">"— The Loon"</p>
+                        }.into_any(),
                         _ => view! { <DraftStep finish skip back /> }.into_any(),
                     }}
                 </div>
