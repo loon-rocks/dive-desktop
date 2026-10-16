@@ -391,7 +391,7 @@ fn NodeItem(state: DraftState, node: DraftNode, index: usize, detail: bool) -> i
     };
     view! {
         <li class="sketch-item" class:selected=selected class:dashed=matches!(node.status, NodeStatus::Sketched | NodeStatus::Proposed)
-            class:active=matches!(node.status, NodeStatus::Drafting | NodeStatus::Question)>
+            class:active=node.status == NodeStatus::Question>
             <button type="button" class="sketch-item-head" on:click=move |_| state.selected.set(Some(name.clone()))>
                 <span class="muted">{index.to_string()}</span>
                 <TypeIcon kind=kind_of(node.kind) size=15 />

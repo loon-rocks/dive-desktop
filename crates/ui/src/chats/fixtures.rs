@@ -382,7 +382,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                 DraftLine::TestAnswer {
                     entry: "release_desk".into(),
                     passed: true,
-                    answer: "38 PRs merged since v0.16.0. Packs install from git; pack authors get new, check, run, test and release.\n\n**Risky:** #163 moves github and slack tools into packs, so `[tools].packs` configs must migrate. #171 renames tools to `github__tool__*`.".into(),
+                    answer: "38 PRs merged since v0.16.0. Packs install from git; pack authors get new, check, run, test and release.\n\n**Risky:** PR 163 moves github and slack tools into packs, so `[tools].packs` configs must migrate. PR 171 renames tools to `github__tool__*`.".into(),
                 },
                 agent("The test passed: 78 calls, all on small models, none reading more than one PR. Save the network when you're ready."),
             ],

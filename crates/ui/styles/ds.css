@@ -104,7 +104,8 @@
 }
 
 .ds-status.status-testing {
-  background: var(--testing-bg);
+  padding: 0;
+  background: transparent;
   color: var(--testing-fg);
 }
 
@@ -126,6 +127,22 @@
 .ds-status.status-neutral {
   background: var(--neutral-bg);
   color: var(--neutral-fg);
+}
+
+.ds-spin {
+  animation: ds-spin 0.9s linear infinite;
+}
+
+@keyframes ds-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-spin {
+    animation: none;
+  }
 }
 
 .ds-spin .track {
