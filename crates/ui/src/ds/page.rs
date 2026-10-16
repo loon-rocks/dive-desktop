@@ -37,6 +37,7 @@ pub fn ItemHead(
     #[prop(into)] tabs_label: String,
     tabs: Vec<Tab>,
     #[prop(optional, into)] description: Option<Signal<Option<String>>>,
+    #[prop(optional, into)] warning: Option<Signal<Option<String>>>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     view! {
@@ -44,6 +45,7 @@ pub fn ItemHead(
             <div class="item-title">
                 <TypeTile kind size=32 />
                 <h1 title=name.clone()>{name.clone()}</h1>
+                {move || warning.and_then(|warning| warning.get()).map(|text| view! { <span class="item-warning"><span class="item-warning-dot" aria-hidden="true"></span>{text}</span> })}
                 <span class="ds-spacer"></span>
                 {children.map(|children| children())}
             </div>

@@ -54,6 +54,7 @@ pub fn App() -> impl IntoView {
     });
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new();
+    provide_context(secrets);
     let models = crate::settings::models::ModelsState::new();
     provide_context(crate::chats::turn::OpenGroups(RwSignal::new(
         std::collections::HashSet::new(),

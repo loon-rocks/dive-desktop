@@ -68,7 +68,14 @@ pub fn ToolList(
         Some(Selection::Tool(name)) => Some(name),
         _ => None,
     };
+    let secrets = use_context::<crate::settings::secrets::SecretsState>();
+    let needs = move |tool: &ToolInfo| {
+        secrets.is_some_and(|secrets| {
+            !crate::tools::secrets::missing(tool, &secrets.view.get()).is_empty()
+        })
+    };
     let row = move |tool: ToolInfo, nested: bool| {
+        let warn_tool = tool.clone();
         let selection = Selection::Tool(tool.name.clone());
         let selected = {
             let selection = selection.clone();
@@ -97,6 +104,7 @@ pub fn ToolList(
             >
                 <TypeIcon kind=Kind::Tool size=13 />
                 <span class="side-name">{tool.name.clone()}</span>
+                {move || needs(&warn_tool).then(|| view! { <span class="side-warn" title="Needs a secret" aria-label="Needs a secret">"!"</span> })}
             </button>
         }
     };
@@ -414,6 +422,7 @@ mod tests {
             path: None,
             runs: None,
             yaml: None,
+            secrets: Vec::new(),
         }
     }
 

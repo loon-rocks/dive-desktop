@@ -37,6 +37,6 @@ pub use settings::{Settings, ThemeChoice};
 pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};
 pub use tools::{
     McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
-    TryResult,
+    ToolSecret, TryResult,
 };
 pub use workspace::{RecentWorkspace, WorkspaceState, WorkspaceStatus};

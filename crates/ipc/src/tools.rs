@@ -26,6 +26,15 @@ pub struct ToolInfo {
     pub runs: Option<ToolRuns>,
     #[serde(default)]
     pub yaml: Option<String>,
+    #[serde(default)]
+    pub secrets: Vec<ToolSecret>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolSecret {
+    pub name: String,
+    pub field: String,
+    pub default: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -35,6 +44,8 @@ pub struct ToolRuns {
     pub output: Option<String>,
     pub model: Option<String>,
     pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,8 +133,10 @@ mod tests {
                     output: Some("json".to_string()),
                     model: None,
                     timeout_secs: Some(10),
+                    env: Vec::new(),
                 }),
                 yaml: Some("name: git_log\n".to_string()),
+                secrets: Vec::new(),
             }],
             servers: vec![McpServerInfo {
                 name: "linear".to_string(),

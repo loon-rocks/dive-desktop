@@ -1,5 +1,6 @@
 pub mod list;
 pub mod page;
+pub mod secrets;
 
 use crate::ipc;
 use leptos::prelude::*;

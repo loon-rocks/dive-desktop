@@ -70,7 +70,7 @@ pub fn ToolPage(
             {move || state.error.get().map(|problem| view! { <p class="run-error tool-error">{problem}</p> })}
             {move || match state.selected.get() {
                 Some(Selection::Tool(name)) => match state.find(&name) {
-                    Some(tool) => view! { <ToolView state tool start_draft agents plans open_pack /> }.into_any(),
+                    Some(tool) => view! { <ToolView state tool start_draft agents plans open_pack secrets open_secret /> }.into_any(),
                     None => view! { <div class="placeholder"><span>"That tool is no longer in the catalog."</span></div> }.into_any(),
                 },
                 Some(Selection::Server(name)) => view! { <ServerView state name agents plans secrets open_secret /> }.into_any(),
@@ -89,8 +89,20 @@ fn ToolView(
     agents: AgentsState,
     plans: PlansState,
     open_pack: Callback<String>,
+    secrets: SecretsState,
+    open_secret: Callback<String>,
 ) -> impl IntoView {
     let yaml = tool.yaml.clone();
+    let head_tool = tool.clone();
+    let warning = Signal::derive(move || {
+        let count = super::secrets::missing(&head_tool, &secrets.view.get()).len();
+        (count > 0).then(|| {
+            format!(
+                "{count} secret{} missing",
+                if count == 1 { "" } else { "s" }
+            )
+        })
+    });
     let editable = tool.group == ToolGroup::User;
     let short = tool.short.clone();
     let body = tool.clone();
@@ -113,6 +125,7 @@ fn ToolView(
             name=tool.name.clone()
             tabs_label="Tool view"
             description=Signal::derive(move || (state.tab.get() != ToolTab::Overview && !description.is_empty()).then(|| description.clone()))
+            warning
             tabs
         >
             {editable.then(|| view! {
@@ -124,7 +137,7 @@ fn ToolView(
         <div class="item-overview">
             {move || match (state.tab.get(), yaml.clone()) {
                 (ToolTab::Yaml, Some(text)) => view! { <div class="item-overview-body"><Yaml text label="Tool file" /></div> }.into_any(),
-                _ => view! { <ToolOverview tool=body.clone() agents plans open_pack /> }.into_any(),
+                _ => view! { <ToolOverview tool=body.clone() agents plans open_pack secrets open_secret /> }.into_any(),
             }}
         </div>
     }
@@ -136,7 +149,13 @@ fn ToolOverview(
     agents: AgentsState,
     plans: PlansState,
     open_pack: Callback<String>,
+    secrets: SecretsState,
+    open_secret: Callback<String>,
 ) -> impl IntoView {
+    let callout_tool = tool.clone();
+    let has_secrets = !tool.secrets.is_empty();
+    let rows_tool = tool.clone();
+    let env_secrets = tool.secrets.clone();
     let inputs = shapes::input_shape(Some(&tool.input_schema), &[], &serde_json::Value::Null);
     let pack = (tool.group == ToolGroup::Pack).then(|| tool.owner.clone());
     let runs = tool.runs.clone();
@@ -163,6 +182,11 @@ fn ToolOverview(
                     </p>
                 }
             })}
+            {move || {
+                let names = super::secrets::missing(&callout_tool, &secrets.view.get());
+                (!names.is_empty()).then(|| view! { <super::secrets::MissingCallout tool=callout_tool.name.clone() names secrets /> })
+            }}
+            {has_secrets.then(|| view! { <super::secrets::SecretRows tool=rows_tool.clone() secrets open_secret /> })}
             <section class="overview-section">
                 <h2 class="page-section">"Inputs"</h2>
                 <InputList shape=inputs empty="This tool takes no inputs." />
@@ -178,6 +202,26 @@ fn ToolOverview(
                             {runs.command.clone().map(|command| view! { <dt>"command"</dt><dd class="mono">{command}</dd> })}
                             {runs.output.clone().map(|output| view! { <dt>"output"</dt><dd class="mono">{output}</dd> })}
                             {runs.model.clone().map(|model| view! { <dt>"model"</dt><dd class="mono">{model}</dd> })}
+                            {(!runs.env.is_empty()).then(|| {
+                                let env_secrets = env_secrets.clone();
+                                view! {
+                                    <dt>"env"</dt>
+                                    <dd class="server-pairs">
+                                        {runs.env.clone().into_iter().map(|(key, value)| {
+                                            let refs: Vec<loon_dive_ipc::ToolSecret> = env_secrets.iter().filter(|secret| value.contains(&format!("${{{}", secret.name))).cloned().collect();
+                                            view! {
+                                                <span class="server-pair">
+                                                    <span class="mono">{format!("{key} = {value}")}</span>
+                                                    {move || {
+                                                        let listing = secrets.view.get();
+                                                        refs.iter().flat_map(|secret| super::secrets::row(secret, &listing).badges.into_iter().take(1)).map(|(tone, text)| view! { <span class=format!("secret-badge {tone}")>{text}</span> }).collect_view()
+                                                    }}
+                                                </span>
+                                            }
+                                        }).collect_view()}
+                                    </dd>
+                                }
+                            })}
                         }
                         .into_any(),
                         None if mcp => view! {
@@ -825,11 +869,31 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
     };
     let read_only = tool.read_only == Some(true);
     let line_name = tool.name.clone();
+    let secrets = use_context::<SecretsState>();
+    let check_tool = tool.clone();
+    let blocked = Memo::new(move |_| {
+        secrets
+            .map(|secrets| super::secrets::missing(&check_tool, &secrets.view.get()))
+            .unwrap_or_default()
+    });
+    let ask_tool = tool.name.clone();
     view! {
         <section class="try-pane" aria-label="Try the tool">
             <div class="try-head">
                 <h2>"Try"</h2>
             </div>
+            {move || {
+                let names = blocked.get();
+                let first = names.first().cloned()?;
+                let secrets = secrets?;
+                let tool = ask_tool.clone();
+                Some(view! {
+                    <div class="secret-callout stacked" role="status">
+                        <span>"Set "<span class="mono">{first.clone()}</span>" first; a run now would fail without it."</span>
+                        <span><button type="button" class="ds-button primary" on:click=move |_| super::secrets::ask(secrets, &tool, first.clone())>"Set it"</button></span>
+                    </div>
+                })
+            }}
             {(!read_only).then(|| view! { <p class="hint">"This tool isn't marked read-only, so trying it may change things outside graph."</p> })}
             <form class="try-fields" on:submit=move |event| { event.prevent_default(); run(); }>
                 {fields.into_iter().map(|field| {
@@ -857,8 +921,8 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
                         </div>
                     }
                 }).collect_view()}
-                <button type="submit" class="ds-button primary try-run" disabled=move || running.get()>
-                    {move || if running.get() { "Running" } else { "Run" }}
+                <button type="submit" class="ds-button try-run" class:primary=move || blocked.get().is_empty() class:secondary=move || !blocked.get().is_empty() disabled=move || running.get()>
+                    {move || if running.get() { "Running" } else if blocked.get().is_empty() { "Run" } else { "Run anyway" }}
                     <span class="mono">{tool.name.clone()}</span>
                 </button>
             </form>
@@ -875,6 +939,25 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
                 <code>{move || terminal(&line_name, &values.get())}</code>
             </div>
         </section>
+    }
+}
+
+#[cfg(test)]
+pub fn sample_tool() -> ToolInfo {
+    ToolInfo {
+        name: "user__changelog_section".into(),
+        short: "changelog_section".into(),
+        description: String::new(),
+        group: ToolGroup::User,
+        owner: "User".into(),
+        official: false,
+        read_only: Some(true),
+        input_schema: serde_json::json!({"type": "object"}),
+        output_schema: None,
+        path: None,
+        runs: None,
+        yaml: None,
+        secrets: Vec::new(),
     }
 }
 
@@ -907,6 +990,7 @@ mod tests {
                 ..Default::default()
             }),
             yaml: None,
+            secrets: Vec::new(),
         };
         assert_eq!(limits(&tool), "read-only \u{b7} 10 s timeout");
         tool.read_only = None;

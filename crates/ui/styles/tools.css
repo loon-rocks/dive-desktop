@@ -823,3 +823,106 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.side-warn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border: 1px solid var(--missing-border);
+  border-radius: 50%;
+  background: var(--missing-bg);
+  color: var(--missing-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.item-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--missing-fg);
+  white-space: nowrap;
+}
+
+.item-warning-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--missing-border);
+}
+
+.secret-callout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--missing-border);
+  border-radius: var(--radius);
+  background: var(--missing-surface);
+  color: var(--missing-fg);
+}
+
+.secret-callout.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.secret-callout-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.secret-callout .mono,
+.tool-secret .mono {
+  font-family: var(--font-mono);
+}
+
+.tool-secrets {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.tool-secret {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.tool-secret + .tool-secret {
+  border-top: 1px solid var(--border);
+}
+
+.tool-secret-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-secret-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tool-secret-meta {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -5,7 +5,7 @@ use graph_core::{NullSink, ToolDef, ToolRegistry};
 use graph_runtime::runtime::{Runtime, Workspace};
 use loon_dive_ipc::{
     McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
-    TryResult,
+    ToolSecret, TryResult,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,30 @@ fn from_doc(
         path: doc.path.as_ref().map(|p| p.display().to_string()),
         runs: Some(runs(&doc.kind)),
         yaml: source_text(doc),
+        secrets: secrets(&doc.kind),
     }
+}
+
+pub fn secrets(kind: &ToolKind) -> Vec<ToolSecret> {
+    let ToolKind::Exec { env, .. } = kind else {
+        return Vec::new();
+    };
+    let mut found: Vec<ToolSecret> = Vec::new();
+    for (key, value) in env {
+        for reference in graph_core::secrets::env_references(value) {
+            if !graph_core::secrets::is_secret_name(reference.name)
+                || found.iter().any(|secret| secret.name == reference.name)
+            {
+                continue;
+            }
+            found.push(ToolSecret {
+                name: reference.name.to_string(),
+                field: format!("env.{key}"),
+                default: reference.default.map(str::to_string),
+            });
+        }
+    }
+    found
 }
 
 fn runs(kind: &ToolKind) -> ToolRuns {
@@ -44,6 +67,7 @@ fn runs(kind: &ToolKind) -> ToolRuns {
             args,
             timeout_secs,
             output,
+            env,
             ..
         } => ToolRuns {
             kind: "exec".to_string(),
@@ -57,6 +81,10 @@ fn runs(kind: &ToolKind) -> ToolRuns {
             ),
             model: None,
             timeout_secs: *timeout_secs,
+            env: env
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
         },
         ToolKind::Prompt { model, .. } => ToolRuns {
             kind: "prompt".to_string(),
@@ -170,6 +198,7 @@ pub fn from_def(def: &ToolDef, server: &str) -> ToolInfo {
         path: None,
         runs: None,
         yaml: None,
+        secrets: Vec::new(),
     }
 }
 
