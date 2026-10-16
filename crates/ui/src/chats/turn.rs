@@ -1,4 +1,5 @@
 use super::markdown;
+use crate::ds::chip::Chip;
 use crate::ds::icons::{GlyphIcon, TypeIcon};
 use crate::ds::identity::Avatar;
 use crate::ds::state::Glyph;
@@ -34,6 +35,22 @@ fn open_links(event: leptos::ev::MouseEvent) {
             let _ = ipc::open_link(&href).await;
         });
     }
+}
+
+pub fn handoff_view(from: Option<String>, to: String, message: String, back: bool) -> AnyView {
+    view! {
+        <div class="msg-handoff">
+            <span class="rule"></span>
+            <span class="msg-handoff-text">
+                {from.map(|from| view! { <Chip kind=Kind::Agent name=from /> })}
+                <span>{if back { "handed back to" } else { "handed off to" }}</span>
+                <Chip kind=Kind::Agent name=to />
+                {(!message.is_empty()).then(|| view! { <span>{format!("\u{201c}{message}\u{201d}")}</span> })}
+            </span>
+            <span class="rule"></span>
+        </div>
+    }
+    .into_any()
 }
 
 pub fn markdown_view(text: &str) -> impl IntoView {

@@ -1,5 +1,5 @@
 use super::blocks::{duration, group, Block, Call, Part};
-use super::turn::{markdown_view, tool_row, TurnHead};
+use super::turn::{handoff_view, markdown_view, tool_row, TurnHead};
 use super::ChatState;
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
@@ -107,19 +107,12 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
 fn render_block(block: Block) -> AnyView {
     match block {
         Block::User(text) => view! { <div class="msg-user">{text}</div> }.into_any(),
-        Block::Handoff { from, to, message, back } => view! {
-            <div class="msg-handoff">
-                <span class="rule"></span>
-                <span class="msg-handoff-text">
-                    <Chip kind=Kind::Agent name=from />
-                    <span>{if back { "handed back to" } else { "handed off to" }}</span>
-                    <Chip kind=Kind::Agent name=to />
-                    {(!message.is_empty()).then(|| view! { <span>{format!("\u{201c}{message}\u{201d}")}</span> })}
-                </span>
-                <span class="rule"></span>
-            </div>
-        }
-        .into_any(),
+        Block::Handoff {
+            from,
+            to,
+            message,
+            back,
+        } => handoff_view(Some(from), to, message, back),
         Block::Agent { author, parts } => view! {
             <div class="turn">
                 <TurnHead author />
@@ -196,6 +189,10 @@ fn render_live(lines: Vec<Line>) -> impl IntoView {
             Line::Note(text) => {
                 flush(&mut tools, &mut parts);
                 parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
+            }
+            Line::Handoff { from, to } => {
+                flush(&mut tools, &mut parts);
+                parts.push(handoff_view(Some(from), to, String::new(), false));
             }
         }
     }

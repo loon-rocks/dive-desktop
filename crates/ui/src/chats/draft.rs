@@ -1,4 +1,5 @@
-use super::turn::{markdown_view, tool_row, TurnHead};
+use super::blocks::is_handoff_tool;
+use super::turn::{handoff_view, markdown_view, tool_row, TurnHead};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::header::DetailHeader;
@@ -29,6 +30,11 @@ pub enum DraftLine {
         state: Option<bool>,
     },
     Note(String),
+    Handoff {
+        from: Option<String>,
+        to: String,
+        note: Option<String>,
+    },
     Divider(String),
     Subagent {
         run: u64,
@@ -162,6 +168,8 @@ pub fn kind_of(kind: DraftKind) -> Kind {
 
 pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
     match event {
+        DraftEvent::ToolStarted { name } | DraftEvent::ToolFinished { name, .. }
+            if is_handoff_tool(name) => {}
         DraftEvent::ToolStarted { name } if name.starts_with("agent__") => {}
         DraftEvent::ToolFinished { name, .. } if name.starts_with("agent__") => {}
         DraftEvent::SubagentStarted { run, agent, node } => lines.push(DraftLine::Subagent {
@@ -236,14 +244,30 @@ pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
                 *state = Some(!*is_error);
             }
         }
-        DraftEvent::ActiveAgent { name, note } => lines.push(DraftLine::Note(match note {
-            Some(note) => format!("now with {name}: {note}"),
-            None => format!("now with {name}"),
-        })),
+        DraftEvent::ActiveAgent { name, note } => {
+            let from = speaker(lines);
+            if from.as_deref() != Some(name.as_str()) {
+                lines.push(DraftLine::Handoff {
+                    from,
+                    to: name.clone(),
+                    note: note.clone(),
+                });
+            }
+        }
         DraftEvent::Notice { text } => lines.push(DraftLine::Note(text.clone())),
         DraftEvent::Saved { message, .. } => lines.push(DraftLine::Note(message.clone())),
         _ => {}
     }
+}
+
+fn speaker(lines: &[DraftLine]) -> Option<String> {
+    lines.iter().rev().find_map(|line| match line {
+        DraftLine::Agent { author, .. }
+        | DraftLine::Interview { author, .. }
+        | DraftLine::Restate { author, .. } => Some(author.clone()),
+        DraftLine::Handoff { to, .. } => Some(to.clone()),
+        _ => None,
+    })
 }
 
 impl DraftState {
@@ -523,6 +547,12 @@ fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyV
                 }
                 parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
             }
+            DraftLine::Handoff { from, to, note } => {
+                if let Some(calls) = card(&mut tools) {
+                    parts.push(calls);
+                }
+                parts.push(handoff_view(from, to, note.unwrap_or_default(), false));
+            }
             DraftLine::Divider(text) => {
                 if let Some(calls) = card(&mut tools) {
                     parts.push(calls);
@@ -771,6 +801,12 @@ mod tests {
         );
         apply(
             &mut lines,
+            &DraftEvent::ToolStarted {
+                name: "transfer_to_tool_drafter".into(),
+            },
+        );
+        apply(
+            &mut lines,
             &DraftEvent::ActiveAgent {
                 name: "tool_drafter".into(),
                 note: None,
@@ -783,6 +819,14 @@ mod tests {
                 state: Some(true)
             }
         );
-        assert_eq!(lines[1], DraftLine::Note("now with tool_drafter".into()));
+        assert_eq!(
+            lines[1],
+            DraftLine::Handoff {
+                from: None,
+                to: "tool_drafter".into(),
+                note: None
+            }
+        );
+        assert_eq!(lines.len(), 2);
     }
 }

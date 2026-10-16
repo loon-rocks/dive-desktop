@@ -1,3 +1,4 @@
+use crate::chats::blocks::is_handoff_tool;
 use crate::shell::ask::{fields, Field};
 use loon_dive_ipc::RunEvent;
 
@@ -6,6 +7,7 @@ pub enum Line {
     Text(String),
     Tool { name: String, state: ToolState },
     Note(String),
+    Handoff { from: String, to: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,8 @@ impl Transcript {
                     _ => self.lines.push(Line::Text(text)),
                 }
             }
+            RunEvent::ToolStarted { name, .. } | RunEvent::ToolFinished { name, .. }
+                if is_handoff_tool(&name) => {}
             RunEvent::ToolStarted { name, .. } => self.lines.push(Line::Tool {
                 name,
                 state: ToolState::Running,
@@ -55,9 +59,7 @@ impl Transcript {
                     };
                 }
             }
-            RunEvent::Handoff { from, to, .. } => self
-                .lines
-                .push(Line::Note(format!("{from} handed off to {to}"))),
+            RunEvent::Handoff { from, to, .. } => self.lines.push(Line::Handoff { from, to }),
             RunEvent::Usage { summary } => self.lines.push(Line::Note(summary)),
             RunEvent::Ask {
                 id, prompt, schema, ..
