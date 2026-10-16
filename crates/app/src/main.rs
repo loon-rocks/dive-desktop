@@ -222,7 +222,11 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
     let detail = graph_runtime::ops::thread::show(store.as_ref(), &id)
         .await
         .map_err(|error| format!("{error:#}"))?;
-    Ok(chat::view(&detail, &runtime.config.pricing))
+    Ok(chat::view(
+        &detail,
+        &runtime.config.pricing,
+        &chat::roles(&runtime),
+    ))
 }
 
 #[tauri::command]

@@ -14,6 +14,7 @@ pub enum Call {
         steps: usize,
     },
     Model {
+        role: Option<String>,
         model: String,
         input: u64,
         output: u64,
@@ -53,11 +54,21 @@ pub struct Segment {
     pub failed: bool,
     pub ms: u64,
     pub label: String,
+    pub shade: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleTime {
+    pub role: String,
+    pub models: Vec<String>,
+    pub ms: u64,
+    pub calls: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TurnStats {
     pub segments: Vec<Segment>,
+    pub roles: Vec<RoleTime>,
     pub model_calls: usize,
     pub model_ms: u64,
     pub tool_calls: usize,
@@ -88,6 +99,7 @@ fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
         failed: batch.iter().any(|(_, failed, _)| *failed),
         ms,
         label: names.join(" \u{b7} "),
+        shade: 0,
     });
     batch.clear();
 }
@@ -104,6 +116,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
     }) {
         match call {
             Call::Model {
+                role,
                 model,
                 input,
                 output,
@@ -112,6 +125,25 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
             } => {
                 flush_batch(&mut stats, &mut batch);
                 let ms = ms.unwrap_or(0);
+                let name = role.clone().unwrap_or_else(|| model.clone());
+                let shade = match stats.roles.iter().position(|seen| seen.role == name) {
+                    Some(index) => index,
+                    None => {
+                        stats.roles.push(RoleTime {
+                            role: name.clone(),
+                            models: Vec::new(),
+                            ms: 0,
+                            calls: 0,
+                        });
+                        stats.roles.len() - 1
+                    }
+                };
+                let entry = &mut stats.roles[shade];
+                entry.ms += ms;
+                entry.calls += 1;
+                if !entry.models.contains(model) {
+                    entry.models.push(model.clone());
+                }
                 stats.model_calls += 1;
                 stats.model_ms += ms;
                 stats.input += input;
@@ -121,7 +153,8 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     model: true,
                     failed: false,
                     ms,
-                    label: format!("{model} {}", duration(ms)),
+                    label: format!("{name} \u{b7} {model} \u{b7} {}", duration(ms)),
+                    shade,
                 });
             }
             Call::Tool {
@@ -197,6 +230,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
             EntryView::User { text, at } => blocks.push(Block::User { text, sent: at }),
             EntryView::Model {
                 author,
+                role,
                 model,
                 input_tokens,
                 output_tokens,
@@ -208,6 +242,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                     &mut blocks,
                     &author,
                     Call::Model {
+                        role,
                         model,
                         input: input_tokens,
                         output: output_tokens,
@@ -395,6 +430,7 @@ mod tests {
     fn model(author: &str, ms: u64, cost: Option<u64>, at: i64) -> EntryView {
         EntryView::Model {
             author: author.into(),
+            role: Some("chat".into()),
             model: "haiku".into(),
             input_tokens: 1000,
             output_tokens: 50,
@@ -471,6 +507,43 @@ mod tests {
             Part::Calls(calls) => calls,
             Part::Text(_) => panic!("{parts:?}"),
         }));
+    }
+
+    #[test]
+    fn each_role_in_a_turn_gets_its_own_shade_and_time() {
+        let call = |role: &str, model: &str, ms: u64| Call::Model {
+            role: Some(role.into()),
+            model: model.into(),
+            input: 1,
+            output: 1,
+            ms: Some(ms),
+            cost_micros: None,
+        };
+        let stats = stats(&[Part::Calls(vec![
+            call("chat", "sonnet", 1000),
+            call("drafter", "haiku", 300),
+            call("chat", "sonnet", 500),
+        ])])
+        .unwrap();
+        let shades: Vec<usize> = stats.segments.iter().map(|segment| segment.shade).collect();
+        assert_eq!(shades, vec![0, 1, 0]);
+        assert_eq!(
+            stats.roles,
+            vec![
+                RoleTime {
+                    role: "chat".into(),
+                    models: vec!["sonnet".into()],
+                    ms: 1500,
+                    calls: 2
+                },
+                RoleTime {
+                    role: "drafter".into(),
+                    models: vec!["haiku".into()],
+                    ms: 300,
+                    calls: 1
+                },
+            ]
+        );
     }
 
     #[test]

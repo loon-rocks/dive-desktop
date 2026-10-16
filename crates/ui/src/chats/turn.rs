@@ -194,12 +194,13 @@ pub fn markdown_view(text: &str) -> impl IntoView {
     view! { <div class="markdown" inner_html=markdown::to_html(text) on:click=open_links></div> }
 }
 
-pub fn model_row(model: String, detail: String, took: Option<String>) -> AnyView {
+pub fn model_row(role: String, model: String, detail: String, took: Option<String>) -> AnyView {
+    let hover = format!("{role} role \u{b7} {model}");
     view! {
         <div class="call-row model">
             <span class="call-status model" aria-label="model response">"\u{25c6}"</span>
-            <span class="call-name">
-                {model}
+            <span class="call-name" title=hover>
+                {role}
                 <span class="call-meta">{detail}</span>
             </span>
             {took.map(|took| view! { <span class="call-took">{took}</span> })}

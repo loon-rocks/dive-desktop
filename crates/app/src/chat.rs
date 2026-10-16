@@ -20,10 +20,22 @@ pub fn summary(thread: &RuntimeSummary) -> ThreadSummary {
     }
 }
 
-pub fn view(detail: &ThreadDetail, prices: &BTreeMap<String, ModelPrice>) -> ThreadView {
+pub fn roles(runtime: &Runtime) -> BTreeMap<String, String> {
+    runtime
+        .agent_set()
+        .iter()
+        .map(|doc| (doc.name.clone(), doc.model.clone()))
+        .collect()
+}
+
+pub fn view(
+    detail: &ThreadDetail,
+    prices: &BTreeMap<String, ModelPrice>,
+    roles: &BTreeMap<String, String>,
+) -> ThreadView {
     ThreadView {
         summary: summary(&detail.summary),
-        entries: entries(&detail.entries, prices),
+        entries: entries(&detail.entries, prices, roles),
         usage: usage(&detail.entries, prices),
     }
 }
@@ -76,7 +88,11 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
     rows.into_iter().map(|(row, _)| row).collect()
 }
 
-pub fn entries(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> Vec<EntryView> {
+pub fn entries(
+    entries: &[ThreadEntry],
+    prices: &BTreeMap<String, ModelPrice>,
+    roles: &BTreeMap<String, String>,
+) -> Vec<EntryView> {
     let mut views = Vec::new();
     for entry in entries {
         match &entry.body {
@@ -84,6 +100,7 @@ pub fn entries(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -
                 if let (Some(used), ChatMessage::Assistant { .. }) = (&entry.usage, message) {
                     views.push(EntryView::Model {
                         author: entry.author.clone(),
+                        role: roles.get(&entry.author).cloned(),
                         model: used.model.clone(),
                         input_tokens: used.input_tokens
                             + used.cache_creation_input_tokens
@@ -362,7 +379,7 @@ mod tests {
                 },
             ),
         ];
-        let views = super::entries(&entries, &BTreeMap::new());
+        let views = super::entries(&entries, &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(
             views[0],
             EntryView::User {
@@ -506,6 +523,7 @@ mod tests {
                 result,
             ],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         );
         assert!(matches!(&views[0], EntryView::Tool { ms: Some(1400), .. }));
     }
@@ -539,11 +557,16 @@ mod tests {
                 cache_read: Some(0.0),
             },
         )]);
-        let views = super::entries(&[said], &prices);
+        let views = super::entries(
+            &[said],
+            &prices,
+            &BTreeMap::from([("researcher".to_string(), "chat".to_string())]),
+        );
         assert_eq!(
             views[0],
             EntryView::Model {
                 author: "researcher".into(),
+                role: Some("chat".into()),
                 model: "haiku".into(),
                 input_tokens: 3000,
                 output_tokens: 100,
@@ -562,7 +585,8 @@ mod tests {
                         content: "x".into()
                     })
                 )),
-                &prices
+                &prices,
+                &BTreeMap::new()
             )[0],
             EntryView::User { at: Some(0), .. }
         ));

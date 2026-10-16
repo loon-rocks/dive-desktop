@@ -29,6 +29,7 @@ impl EventSink for ChannelSink {
             return;
         }
         (self.emit)(RunEvent::ModelCall {
+            role: call.role.clone(),
             model: call.model.clone(),
             input_tokens: call.usage.input_tokens
                 + call.usage.cache_creation_input_tokens

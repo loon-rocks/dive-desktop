@@ -16,6 +16,7 @@ pub enum Line {
         to: String,
     },
     Model {
+        role: String,
         model: String,
         input: u64,
         output: u64,
@@ -164,12 +165,14 @@ impl Transcript {
             }
             RunEvent::Accepted { run_id } => self.run_id = Some(run_id),
             RunEvent::ModelCall {
+                role,
                 model,
                 input_tokens,
                 output_tokens,
                 millis,
                 cost_usd,
             } => self.lines.push(Line::Model {
+                role,
                 model,
                 input: input_tokens,
                 output: output_tokens,
@@ -227,6 +230,7 @@ mod tests {
         assert_eq!(transcript.in_flight(2500.0), Some((true, 1500)));
         transcript.apply_at(
             RunEvent::ModelCall {
+                role: "chat".into(),
                 model: "haiku".into(),
                 input_tokens: 10,
                 output_tokens: 2,

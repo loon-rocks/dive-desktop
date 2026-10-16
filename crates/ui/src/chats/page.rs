@@ -179,11 +179,17 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 
 fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
     let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
+    let last_shade = stats
+        .segments
+        .iter()
+        .rev()
+        .find(|segment| segment.model)
+        .map_or(0, |segment| segment.shade % 4);
     let pending = in_flight.map(|(model, ms)| {
         let class = if model {
-            "turn-strip-seg model pending"
+            format!("turn-strip-seg model shade-{last_shade} pending")
         } else {
-            "turn-strip-seg tool pending"
+            "turn-strip-seg tool pending".to_string()
         };
         view! { <span class=class style=format!("flex-grow: {}", ms.max(1))></span> }
     });
@@ -192,9 +198,9 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
         .iter()
         .map(|segment| {
             let class = match (segment.model, segment.failed) {
-                (true, _) => "turn-strip-seg model",
-                (false, true) => "turn-strip-seg failed",
-                (false, false) => "turn-strip-seg tool",
+                (true, _) => format!("turn-strip-seg model shade-{}", segment.shade % 4),
+                (false, true) => "turn-strip-seg failed".to_string(),
+                (false, false) => "turn-strip-seg tool".to_string(),
             };
             view! { <span class=class style=format!("flex-grow: {}", segment.ms.max(1)) title=segment.label.clone()></span> }
         })
@@ -219,9 +225,15 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
                 <span class="turn-took">{duration(wall)}</span>
             </div>
             <div class="turn-legend">
-                {(stats.model_calls > 0).then(|| view! {
-                    <span><span class="turn-key model" aria-hidden="true"></span>{format!("model {} \u{b7} {}", duration(stats.model_ms), plural(stats.model_calls, "call", "calls"))}</span>
-                })}
+                {stats.roles.iter().enumerate().map(|(index, role)| {
+                    let hover = format!("{} role \u{b7} {}", role.role, role.models.join(", "));
+                    view! {
+                        <span title=hover>
+                            <span class=format!("turn-key model shade-{}", index % 4) aria-hidden="true"></span>
+                            {format!("{} {} \u{b7} {}", role.role, duration(role.ms), plural(role.calls, "call", "calls"))}
+                        </span>
+                    }
+                }).collect_view()}
                 {(stats.tool_calls > 0).then(|| view! {
                     <span><span class="turn-key tool" aria-hidden="true"></span>{format!("tools {} \u{b7} {}", duration(stats.tool_ms), plural(stats.tool_calls, "call", "calls"))}</span>
                 })}
@@ -268,13 +280,13 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
                     ms,
                 }
             }
-            Call::Model { model, input, output, ms, cost_micros } => {
+            Call::Model { role, model, input, output, ms, cost_micros } => {
                 let detail = match cost_micros {
                     Some(cost) => format!("{} \u{2192} {} \u{b7} {}", tokens(input), tokens(output), dollars(cost)),
                     None => format!("{} \u{2192} {}", tokens(input), tokens(output)),
                 };
                 GroupRow {
-                    view: model_row(model, detail, ms.map(duration)),
+                    view: model_row(role.unwrap_or_else(|| model.clone()), model, detail, ms.map(duration)),
                     running: false,
                     failed: false,
                     ms,
@@ -309,12 +321,14 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
         .iter()
         .filter_map(|line| match line {
             Line::Model {
+                role,
                 model,
                 input,
                 output,
                 ms,
                 cost_micros,
             } => Some(Call::Model {
+                role: Some(role.clone()),
                 model: model.clone(),
                 input: *input,
                 output: *output,
@@ -345,7 +359,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
 
 enum LiveRow {
     Tool(String, ToolState, Option<u64>),
-    Model(String, String, u64),
+    Model(String, String, String, u64),
 }
 
 fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
@@ -393,8 +407,8 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                         ms,
                     }
                 }
-                LiveRow::Model(model, detail, ms) => GroupRow {
-                    view: model_row(model, detail, Some(duration(ms))),
+                LiveRow::Model(role, model, detail, ms) => GroupRow {
+                    view: model_row(role, model, detail, Some(duration(ms))),
                     running: false,
                     failed: false,
                     ms: Some(ms),
@@ -416,6 +430,7 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                 rows.push(LiveRow::Tool(name, state, ms));
             }
             Line::Model {
+                role,
                 model,
                 input,
                 output,
@@ -432,7 +447,7 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                     ),
                     None => format!("{} \u{2192} {}", tokens(input), tokens(output)),
                 };
-                rows.push(LiveRow::Model(model, detail, ms));
+                rows.push(LiveRow::Model(role, model, detail, ms));
             }
             Line::Text(text) => {
                 flush(&mut rows, &mut parts, &mut models, &mut tools);

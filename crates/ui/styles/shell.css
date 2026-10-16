@@ -3077,3 +3077,18 @@ button.shape-row:not(:disabled):hover {
     animation: turn-strip-pulse 1.2s ease-in-out infinite;
   }
 }
+
+.turn-strip-seg.model.shade-1,
+.turn-key.model.shade-1 {
+  background: color-mix(in srgb, var(--agent) 55%, var(--surface));
+}
+
+.turn-strip-seg.model.shade-2,
+.turn-key.model.shade-2 {
+  background: color-mix(in srgb, var(--agent) 70%, var(--ink));
+}
+
+.turn-strip-seg.model.shade-3,
+.turn-key.model.shade-3 {
+  background: color-mix(in srgb, var(--agent) 30%, var(--surface));
+}

@@ -46,6 +46,7 @@ pub enum RunEvent {
         millis: u64,
     },
     ModelCall {
+        role: String,
         model: String,
         input_tokens: u64,
         output_tokens: u64,
