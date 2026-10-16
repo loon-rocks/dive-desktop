@@ -10,9 +10,16 @@ All drafting goes through one architect agent, `network_drafter`. It works the w
 2. **Restate.** Outcome, success, constraint and out of scope, confirmed with an explicit yes.
 3. **Sketch.** A design of the whole network: every node (tool, plan, agent), its job, its model role, the edges between nodes, and the design principles each one applies.
 4. **Push back.** When the user asks for something wasteful, the architect argues once for a concrete better design, then builds what the user chooses.
-5. **Build.** It calls the tool, plan and agent drafters as subagents, one per node, each from its slice of the sketch.
-6. **Validate.** It test-runs the unsaved network and fixes or re-delegates what fails.
-7. **Save.** The user saves the network from the draft pane.
+5. **Feedback.** Until the user says to build, they change the sketch in chat. The architect handles feedback the way it interviews:
+   - A change inside the confirmed restate is applied with `set_sketch` and explained in a line.
+   - A change it can't settle, or one that contradicts the restate (adding something that was out of scope), sends it back to questions, one at a time with its guess, while its confidence recovers.
+   - It confirms the changed restate line before it re-sketches.
+   - The pushback rule still applies to every change.
+
+   There is no Adjust button: changes happen only in chat.
+6. **Build.** It calls the tool, plan and agent drafters as subagents, one per node, each from its slice of the sketch.
+7. **Validate.** It test-runs the unsaved network and fixes or re-delegates what fails.
+8. **Save.** The user saves the network from the draft pane.
 
 A single tool is a network of one node, so it gets the same interview, scaled down by the confidence rule. A clear request may take one question or none.
 
