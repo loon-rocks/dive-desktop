@@ -5,6 +5,7 @@ use loon_dive_ipc::WorkspaceState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
+    NewProject,
     OpenFolder,
     Global,
     Recent {
@@ -15,7 +16,7 @@ pub enum Entry {
 }
 
 pub fn entries(state: &WorkspaceState) -> Vec<Entry> {
-    let mut entries = vec![Entry::OpenFolder];
+    let mut entries = vec![Entry::NewProject, Entry::OpenFolder];
     if !state.is_default {
         entries.push(Entry::Global);
     }
@@ -34,6 +35,7 @@ pub fn WorkspaceSwitcher(workspace: RwSignal<Option<WorkspaceState>>) -> impl In
         open.set(false);
         spawn_local(async move {
             let next = match entry {
+                Entry::NewProject => ipc::new_workspace().await.ok().flatten(),
                 Entry::OpenFolder => ipc::pick_workspace().await.ok().flatten(),
                 Entry::Global => ipc::open_workspace(None).await.ok(),
                 Entry::Recent { root, .. } => ipc::open_workspace(Some(root)).await.ok(),
@@ -84,6 +86,7 @@ pub fn WorkspaceSwitcher(workspace: RwSignal<Option<WorkspaceState>>) -> impl In
 
 fn menu_item(entry: Entry, choose: impl Fn(Entry) + Copy + 'static) -> impl IntoView {
     let (title, detail, separated) = match &entry {
+        Entry::NewProject => ("New project…".to_string(), None, false),
         Entry::OpenFolder => ("Open folder…".to_string(), None, false),
         Entry::Global => (
             "Global".to_string(),
@@ -133,15 +136,16 @@ mod tests {
     #[test]
     fn a_project_offers_the_global_workspace_then_its_recents() {
         let entries = entries(&state(false));
-        assert_eq!(entries[0], Entry::OpenFolder);
-        assert_eq!(entries[1], Entry::Global);
-        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[0], Entry::NewProject);
+        assert_eq!(entries[1], Entry::OpenFolder);
+        assert_eq!(entries[2], Entry::Global);
+        assert_eq!(entries.len(), 5);
     }
 
     #[test]
     fn the_global_workspace_does_not_offer_itself() {
         let entries = entries(&state(true));
         assert!(!entries.contains(&Entry::Global));
-        assert_eq!(entries.len(), 3);
+        assert_eq!(entries.len(), 4);
     }
 }

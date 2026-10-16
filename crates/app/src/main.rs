@@ -79,6 +79,33 @@ async fn pick_workspace(
     Ok(Some(state))
 }
 
+#[tauri::command]
+async fn new_workspace(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
+) -> Result<Option<WorkspaceState>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("New project")
+        .set_file_name("untitled")
+        .save_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Some(picked) = rx.await.map_err(|error| error.to_string())? else {
+        return Ok(None);
+    };
+    let root = picked.into_path().map_err(|error| error.to_string())?;
+    workspace::create(&root).map_err(|error| format!("{error:#}"))?;
+    if !ready_to_switch(&app, &runs).await {
+        return Ok(None);
+    }
+    let state = shell.open(Some(root)).await;
+    let _ = app.emit("workspace-changed", &state);
+    Ok(Some(state))
+}
+
 struct AppSettings {
     data_dir: PathBuf,
     current: Mutex<Settings>,
@@ -833,6 +860,7 @@ fn main() {
             draft_delete,
             open_workspace,
             pick_workspace,
+            new_workspace,
             shots::shot_script,
             shots::shot_prepare,
             shots::shot_capture,

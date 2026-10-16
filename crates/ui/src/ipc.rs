@@ -53,6 +53,10 @@ pub async fn open_workspace(root: Option<String>) -> Result<WorkspaceState, Stri
     invoke("open_workspace", &OpenArgs { root }).await
 }
 
+pub async fn new_workspace() -> Result<Option<WorkspaceState>, String> {
+    invoke("new_workspace", &NoArgs {}).await
+}
+
 pub async fn pick_workspace() -> Result<Option<WorkspaceState>, String> {
     invoke("pick_workspace", &NoArgs {}).await
 }

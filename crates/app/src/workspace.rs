@@ -111,9 +111,51 @@ pub fn state(
     }
 }
 
+pub fn create(root: &Path) -> anyhow::Result<()> {
+    if root.is_file() {
+        anyhow::bail!("{} is a file, not a folder", root.display());
+    }
+    std::fs::create_dir_all(root)
+        .map_err(|error| anyhow::anyhow!("creating {}: {error}", root.display()))?;
+    let config = root.join(".graph").join("config.toml");
+    if config.exists() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(root.join(".graph"))
+        .map_err(|error| anyhow::anyhow!("creating {}: {error}", root.join(".graph").display()))?;
+    std::fs::write(
+        &config,
+        format!(
+            "{} = {}\n",
+            graph_config::FORMAT_KEY,
+            graph_config::CONFIG_FORMAT
+        ),
+    )
+    .map_err(|error| anyhow::anyhow!("writing {}: {error}", config.display()))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_project_gets_a_folder_and_a_starter_config_and_keeps_an_existing_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("research");
+        create(&root).unwrap();
+        let config = root.join(".graph").join("config.toml");
+        assert_eq!(
+            std::fs::read_to_string(&config).unwrap(),
+            format!("version = {}\n", graph_config::CONFIG_FORMAT)
+        );
+        std::fs::write(&config, "version = 5\n").unwrap();
+        create(&root).unwrap();
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), "version = 5\n");
+        let file = dir.path().join("note.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert!(create(&file).is_err());
+    }
 
     #[test]
     fn opening_moves_a_project_to_the_front_and_caps_the_list() {
