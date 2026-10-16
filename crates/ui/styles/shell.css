@@ -3037,10 +3037,6 @@ button.shape-row:not(:disabled):hover {
   opacity: 0.6;
 }
 
-.call-row.model {
-  color: var(--muted);
-}
-
 .call-status.model {
   color: var(--agent);
   font-size: 10px;
