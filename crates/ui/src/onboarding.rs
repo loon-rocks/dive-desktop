@@ -125,10 +125,10 @@ pub fn OnboardingModal(
                         }.into_any(),
                         1 => view! {
                             <h2 id="onboarding-title">"Dive helps you build, test and deploy agent networks"</h2>
-                            <p><b>"What's an agent network?"</b>" A network is a graph of loon primitives with a couple extra bells and whistles, designed to build cost-effective, high-performance agentic systems."</p>
-                            <Term kind="agent" name="Agents" text="domain experts that call tools and plans, and hand off to or run other agents as subagents" />
-                            <Term kind="plan" name="Plans" text="think of these like structured skills" />
-                            <Term kind="tool" name="Tools" text="define your agents' access to the outside world" />
+                            <p><b>"What's an agent network?"</b>" A network is a graph of agents and plans that enable you to build the AI experiences of your dreams."</p>
+                            <Term kind="agent" name="Agents" text="are experts at one job. They talk with you, call tools and plans, and hand work to other agents." />
+                            <Term kind="plan" name="Plans" text="are repeatable skills: fixed steps that run the same way every time, fast and cheap." />
+                            <Term kind="tool" name="Tools" text="are how agents reach the outside world: APIs, MCP servers, scripts and more." />
                         }.into_any(),
                         2 => view! {
                             <h2 id="onboarding-title">"What's a plan?"</h2>
