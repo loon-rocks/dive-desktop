@@ -262,6 +262,28 @@ pub fn App() -> impl IntoView {
         }
     });
 
+    Effect::new(move |before: Option<panes::Detail>| {
+        let section = current.get();
+        let key = match section {
+            Section::Plans => plans.step.get(),
+            Section::Agents => agents.selected.get(),
+            Section::Tools => tools.trial_tool().map(|tool| tool.name),
+            Section::Settings if settings_tab.get() == Tab::Secrets => secrets.selected.get(),
+            Section::Settings if settings_tab.get() == Tab::Models => {
+                Some(format!("{:?}", models.selected.get()))
+            }
+            _ => None,
+        };
+        let now = (section, key);
+        let from_nothing = matches!(section, Section::Plans | Section::Tools);
+        if panes::reveals(before.as_ref(), &now, from_nothing)
+            && !settings.get_untracked().right_pane
+        {
+            toggle(Pane::Right);
+        }
+        now
+    });
+
     let left = move || settings.get().left_pane;
     let right = move || settings.get().right_pane;
     let problems = move || match workspace.get().map(|state| state.status) {

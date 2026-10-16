@@ -15,6 +15,15 @@ pub fn toggle(settings: &Settings, pane: Pane) -> Settings {
     next
 }
 
+pub type Detail = (crate::section::Section, Option<String>);
+
+pub fn reveals(before: Option<&Detail>, now: &Detail, from_nothing: bool) -> bool {
+    let Some((section, key)) = before else {
+        return false;
+    };
+    *section == now.0 && now.1.is_some() && *key != now.1 && (key.is_some() || from_nothing)
+}
+
 pub fn shortcut(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<Pane> {
     if !meta || shift || ctrl || code != "KeyB" {
         return None;
@@ -39,6 +48,23 @@ mod tests {
         assert_eq!(shortcut(false, false, false, false, "KeyB"), None);
         assert_eq!(shortcut(true, false, true, false, "KeyB"), None);
         assert_eq!(shortcut(true, false, false, false, "KeyN"), None);
+    }
+
+    #[test]
+    fn a_new_selection_in_the_same_section_reveals_the_detail_pane() {
+        use crate::section::Section;
+        let step = |key: Option<&str>| (Section::Plans, key.map(str::to_string));
+        assert!(reveals(Some(&step(Some("E1"))), &step(Some("E2")), false));
+        assert!(reveals(Some(&step(None)), &step(Some("E2")), true));
+        assert!(!reveals(Some(&step(None)), &step(Some("E2")), false));
+        assert!(!reveals(Some(&step(Some("E2"))), &step(Some("E2")), true));
+        assert!(!reveals(Some(&step(Some("E2"))), &step(None), true));
+        assert!(!reveals(None, &step(Some("E2")), true));
+        assert!(!reveals(
+            Some(&(Section::Agents, Some("chat".into()))),
+            &step(Some("E2")),
+            true
+        ));
     }
 
     #[test]
