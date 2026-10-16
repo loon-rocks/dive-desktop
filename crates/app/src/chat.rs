@@ -28,14 +28,42 @@ pub fn roles(runtime: &Runtime) -> BTreeMap<String, String> {
         .collect()
 }
 
+pub fn decision_roles(runtime: &Runtime) -> Vec<String> {
+    let config = &runtime.config;
+    roles(runtime)
+        .into_values()
+        .filter(|role| {
+            config
+                .models
+                .resolve(role)
+                .and_then(|choice| config.providers.get(&choice.provider))
+                .is_some_and(|provider| {
+                    provider.kind.model_kind() == graph_config::ModelKind::Decision
+                })
+        })
+        .collect()
+}
+
 pub fn view(
     detail: &ThreadDetail,
     prices: &BTreeMap<String, ModelPrice>,
     roles: &BTreeMap<String, String>,
+    decisions: &[String],
 ) -> ThreadView {
+    let mut entries = entries(&detail.entries, prices, roles);
+    for entry in &mut entries {
+        if let EntryView::Model {
+            role: Some(role),
+            decision,
+            ..
+        } = entry
+        {
+            *decision = decisions.contains(role);
+        }
+    }
     ThreadView {
         summary: summary(&detail.summary),
-        entries: entries(&detail.entries, prices, roles),
+        entries,
         usage: usage(&detail.entries, prices),
     }
 }
@@ -101,6 +129,7 @@ pub fn entries(
                     views.push(EntryView::Model {
                         author: entry.author.clone(),
                         role: roles.get(&entry.author).cloned(),
+                        decision: false,
                         model: used.model.clone(),
                         input_tokens: used.input_tokens
                             + used.cache_creation_input_tokens
@@ -567,6 +596,7 @@ mod tests {
             EntryView::Model {
                 author: "researcher".into(),
                 role: Some("chat".into()),
+                decision: false,
                 model: "haiku".into(),
                 input_tokens: 3000,
                 output_tokens: 100,

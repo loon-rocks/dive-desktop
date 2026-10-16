@@ -131,8 +131,8 @@ fn OriginPill(origin: EntryOrigin, global_workspace: bool) -> impl IntoView {
 
 fn kind_pill(kind: Option<ModelType>) -> impl IntoView {
     kind.map(|kind| match kind {
-        ModelType::Chat => view! { <Pill text="LLM" class="neutral" /> },
-        ModelType::Decision => view! { <Pill text="Decision" class="neutral" /> },
+        ModelType::Chat => view! { <span class="pm-pill neutral model-kind"><crate::ds::icons::ModelIcon decision=false size=11 />"LLM"</span> },
+        ModelType::Decision => view! { <span class="pm-pill neutral model-kind"><crate::ds::icons::ModelIcon decision=true size=11 />"Decision"</span> },
     })
 }
 

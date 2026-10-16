@@ -15,6 +15,7 @@ pub enum Call {
     },
     Model {
         role: Option<String>,
+        decision: bool,
         model: String,
         input: u64,
         output: u64,
@@ -60,6 +61,7 @@ pub struct Segment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleTime {
     pub role: String,
+    pub decision: bool,
     pub models: Vec<String>,
     pub ms: u64,
     pub calls: usize,
@@ -117,6 +119,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
         match call {
             Call::Model {
                 role,
+                decision,
                 model,
                 input,
                 output,
@@ -131,6 +134,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     None => {
                         stats.roles.push(RoleTime {
                             role: name.clone(),
+                            decision: *decision,
                             models: Vec::new(),
                             ms: 0,
                             calls: 0,
@@ -231,6 +235,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
             EntryView::Model {
                 author,
                 role,
+                decision,
                 model,
                 input_tokens,
                 output_tokens,
@@ -243,6 +248,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                     &author,
                     Call::Model {
                         role,
+                        decision,
                         model,
                         input: input_tokens,
                         output: output_tokens,
@@ -431,6 +437,7 @@ mod tests {
         EntryView::Model {
             author: author.into(),
             role: Some("chat".into()),
+            decision: false,
             model: "haiku".into(),
             input_tokens: 1000,
             output_tokens: 50,
@@ -513,6 +520,7 @@ mod tests {
     fn each_role_in_a_turn_gets_its_own_shade_and_time() {
         let call = |role: &str, model: &str, ms: u64| Call::Model {
             role: Some(role.into()),
+            decision: false,
             model: model.into(),
             input: 1,
             output: 1,
@@ -532,12 +540,14 @@ mod tests {
             vec![
                 RoleTime {
                     role: "chat".into(),
+                    decision: false,
                     models: vec!["sonnet".into()],
                     ms: 1500,
                     calls: 2
                 },
                 RoleTime {
                     role: "drafter".into(),
+                    decision: false,
                     models: vec!["haiku".into()],
                     ms: 300,
                     calls: 1

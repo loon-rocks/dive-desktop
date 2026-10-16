@@ -3089,3 +3089,32 @@ button.shape-row:not(:disabled):hover {
 .turn-key.model.shade-3 {
   background: color-mix(in srgb, var(--agent) 30%, var(--surface));
 }
+
+.model-mark {
+  display: inline-flex;
+}
+
+.turn-key-icon {
+  display: inline-flex;
+  margin-right: 6px;
+  vertical-align: -1px;
+  color: var(--agent);
+}
+
+.turn-key-icon.shade-1 {
+  color: color-mix(in srgb, var(--agent) 55%, var(--surface));
+}
+
+.turn-key-icon.shade-2 {
+  color: color-mix(in srgb, var(--agent) 70%, var(--ink));
+}
+
+.turn-key-icon.shade-3 {
+  color: color-mix(in srgb, var(--agent) 30%, var(--surface));
+}
+
+.pm-pill.model-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

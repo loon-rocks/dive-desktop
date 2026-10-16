@@ -37,6 +37,8 @@ pub enum EntryView {
         author: String,
         #[serde(default)]
         role: Option<String>,
+        #[serde(default)]
+        decision: bool,
         model: String,
         input_tokens: u64,
         output_tokens: u64,

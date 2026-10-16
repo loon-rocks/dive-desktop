@@ -226,6 +226,7 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
         &detail,
         &runtime.config.pricing,
         &chat::roles(&runtime),
+        &chat::decision_roles(&runtime),
     ))
 }
 

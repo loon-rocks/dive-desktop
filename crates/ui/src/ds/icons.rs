@@ -23,6 +23,33 @@ impl Tone {
 }
 
 #[component]
+pub fn ModelIcon(decision: bool, #[prop(default = 12)] size: u32) -> impl IntoView {
+    let shape = if decision {
+        view! {
+            <path d="M7 7h10M7 7l5 10M17 7l-5 10" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="6" cy="7" r="3.2" fill="currentColor" />
+            <circle cx="18" cy="7" r="3.2" fill="currentColor" />
+            <circle cx="12" cy="18" r="3.2" fill="currentColor" />
+        }
+        .into_any()
+    } else {
+        view! {
+            <rect x="3" y="9" width="3" height="6" rx="1.5" fill="currentColor" />
+            <rect x="8" y="5" width="3" height="14" rx="1.5" fill="currentColor" />
+            <rect x="13" y="2" width="3" height="20" rx="1.5" fill="currentColor" />
+            <rect x="18" y="7" width="3" height="10" rx="1.5" fill="currentColor" />
+        }
+        .into_any()
+    };
+    let label = if decision { "decision model" } else { "LLM" };
+    view! {
+        <svg class="ds-model-icon" width=size height=size viewBox="0 0 24 24" role="img" aria-label=label>
+            {shape}
+        </svg>
+    }
+}
+
+#[component]
 pub fn TypeIcon(
     kind: Kind,
     #[prop(default = 14)] size: u32,

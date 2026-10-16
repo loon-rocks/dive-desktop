@@ -30,6 +30,7 @@ impl EventSink for ChannelSink {
         }
         (self.emit)(RunEvent::ModelCall {
             role: call.role.clone(),
+            decision: call.kind == graph_config::ModelKind::Decision,
             model: call.model.clone(),
             input_tokens: call.usage.input_tokens
                 + call.usage.cache_creation_input_tokens

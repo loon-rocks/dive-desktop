@@ -237,7 +237,7 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
                     let hover = format!("{} role \u{b7} {}", role.role, role.models.join(", "));
                     view! {
                         <span title=hover>
-                            <span class=format!("turn-key model shade-{}", index % 4) aria-hidden="true"></span>
+                            <span class=format!("turn-key-icon shade-{}", index % 4)><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
                             {format!("{} {} \u{b7} {}", role.role, duration(role.ms), plural(role.calls, "call", "calls"))}
                         </span>
                     }
@@ -288,10 +288,10 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
                     ms,
                 }
             }
-            Call::Model { role, model, input, output, ms, cost_micros } => {
+            Call::Model { role, decision, model, input, output, ms, cost_micros } => {
                 let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
                 GroupRow {
-                    view: model_row(role.unwrap_or_else(|| model.clone()), model, detail, priced(cost_micros, ms)),
+                    view: model_row(role.unwrap_or_else(|| model.clone()), model, decision, detail, priced(cost_micros, ms)),
                     running: false,
                     failed: false,
                     ms,
@@ -327,6 +327,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
         .filter_map(|line| match line {
             Line::Model {
                 role,
+                decision,
                 model,
                 input,
                 output,
@@ -334,6 +335,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 cost_micros,
             } => Some(Call::Model {
                 role: Some(role.clone()),
+                decision: *decision,
                 model: model.clone(),
                 input: *input,
                 output: *output,
@@ -364,7 +366,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
 
 enum LiveRow {
     Tool(String, ToolState, Option<u64>),
-    Model(String, String, String, u64, Option<u64>),
+    Model(String, String, bool, String, u64, Option<u64>),
 }
 
 fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
@@ -412,8 +414,8 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                         ms,
                     }
                 }
-                LiveRow::Model(role, model, detail, ms, cost) => GroupRow {
-                    view: model_row(role, model, detail, priced(cost, Some(ms))),
+                LiveRow::Model(role, model, decision, detail, ms, cost) => GroupRow {
+                    view: model_row(role, model, decision, detail, priced(cost, Some(ms))),
                     running: false,
                     failed: false,
                     ms: Some(ms),
@@ -436,6 +438,7 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
             }
             Line::Model {
                 role,
+                decision,
                 model,
                 input,
                 output,
@@ -444,7 +447,14 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
             } => {
                 models += 1;
                 let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
-                rows.push(LiveRow::Model(role, model, detail, ms, cost_micros));
+                rows.push(LiveRow::Model(
+                    role,
+                    model,
+                    decision,
+                    detail,
+                    ms,
+                    cost_micros,
+                ));
             }
             Line::Text(text) => {
                 flush(&mut rows, &mut parts, &mut models, &mut tools);
