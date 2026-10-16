@@ -408,8 +408,15 @@ async fn remove_mcp_server(shell: State<'_, Shell>, name: String) -> Result<Tool
 
 #[tauri::command]
 async fn installed_packs(shell: State<'_, Shell>) -> Result<Vec<PackInfo>, String> {
-    let runtime = open_runtime(&shell).await?;
-    Ok(packs::installed(&runtime))
+    Ok(pack_context(&shell).await?.installed)
+}
+
+async fn pack_context(shell: &Shell) -> Result<packs::Context, String> {
+    let runtime = shell.runtime().await;
+    let root = shell.root().await;
+    tauri::async_runtime::spawn_blocking(move || packs::context(runtime.as_deref(), &root))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -553,9 +560,7 @@ async fn remove_secret(
 
 #[tauri::command]
 async fn pack_registry(shell: State<'_, Shell>) -> Result<Registry, String> {
-    let runtime = open_runtime(&shell).await?;
-    let installed = packs::installed(&runtime);
-    let servers = runtime.config.mcp.keys().cloned().collect();
+    let packs::Context { installed, servers } = pack_context(&shell).await?;
     let root = shell.root().await;
     tauri::async_runtime::spawn_blocking(move || packs::registry(&installed, &root, &servers))
         .await
@@ -564,8 +569,7 @@ async fn pack_registry(shell: State<'_, Shell>) -> Result<Registry, String> {
 
 #[tauri::command]
 async fn preview_pack(shell: State<'_, Shell>, source: String) -> Result<PackInfo, String> {
-    let runtime = open_runtime(&shell).await?;
-    let servers = runtime.config.mcp.keys().cloned().collect();
+    let servers = pack_context(&shell).await?.servers;
     tauri::async_runtime::spawn_blocking(move || packs::preview(&source, &servers))
         .await
         .map_err(|error| error.to_string())?

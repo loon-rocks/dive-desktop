@@ -1,3 +1,4 @@
+use graph_config::pack::PackLayer;
 use graph_core::agent::doc::AgentDoc;
 use graph_core::packs::LoadedPack;
 use graph_core::pipeline::doc::PlanDoc;
@@ -6,9 +7,8 @@ use graph_runtime::ops::pack::{self as ops, AddRequest, LayerChoice, PackError};
 use graph_runtime::packs::author;
 use graph_runtime::packs::git::RemoteRefs;
 use graph_runtime::packs::refs::Target;
-use graph_runtime::packs::RequirementReport;
-use graph_runtime::runtime::Runtime;
-use graph_runtime::runtime::Workspace;
+use graph_runtime::packs::{InstalledPacks, RequirementReport};
+use graph_runtime::runtime::{load_config, Runtime, Workspace};
 use loon_dive_ipc::{
     AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registry, Requirements,
 };
@@ -156,10 +156,57 @@ fn describe_loaded(loaded: &LoadedPack, servers: &BTreeSet<String>) -> PackInfo 
     }
 }
 
-pub fn installed(runtime: &Runtime) -> Vec<PackInfo> {
-    let servers: BTreeSet<String> = runtime.config.mcp.keys().cloned().collect();
-    let mut packs: Vec<PackInfo> = runtime
-        .packs
+pub struct Context {
+    pub installed: Vec<PackInfo>,
+    pub servers: BTreeSet<String>,
+}
+
+pub fn context(runtime: Option<&Runtime>, root: &Path) -> Result<Context, String> {
+    if let Some(runtime) = runtime {
+        let servers: BTreeSet<String> = runtime.config.mcp.keys().cloned().collect();
+        return Ok(Context {
+            installed: installed(&runtime.packs, &servers),
+            servers,
+        });
+    }
+    let loaded = load_config(&Workspace::new(root)).map_err(|error| format!("{error:#}"))?;
+    let servers: BTreeSet<String> = loaded.config.mcp.keys().cloned().collect();
+    let missing = missing_packs(&loaded.pack_layers);
+    let present: Vec<PackLayer> = loaded
+        .pack_layers
+        .iter()
+        .map(|layer| PackLayer {
+            packs: layer
+                .packs
+                .iter()
+                .filter(|(name, _)| !missing.contains(*name))
+                .map(|(name, entry)| (name.clone(), entry.clone()))
+                .collect(),
+            ..layer.clone()
+        })
+        .collect();
+    let installed = InstalledPacks::load(&present, &servers)
+        .map(|packs| installed(&packs, &servers))
+        .unwrap_or_default();
+    Ok(Context { installed, servers })
+}
+
+fn missing_packs(layers: &[PackLayer]) -> BTreeSet<String> {
+    layers
+        .iter()
+        .flat_map(|layer| {
+            let dir = layer.packs_dir();
+            layer
+                .packs
+                .keys()
+                .filter(move |name| !dir.join(name).is_dir())
+                .cloned()
+        })
+        .collect()
+}
+
+pub fn installed(packs: &InstalledPacks, servers: &BTreeSet<String>) -> Vec<PackInfo> {
+    let mut packs: Vec<PackInfo> = packs
         .packs
         .iter()
         .map(|pack| PackInfo {
@@ -168,7 +215,7 @@ pub fn installed(runtime: &Runtime) -> Vec<PackInfo> {
             git: pack.entry.git.clone(),
             official: pack.entry.git == graph_config::pack::DEFAULT_REPO,
             modified: pack.modified(),
-            ..describe_loaded(&pack.loaded, &servers)
+            ..describe_loaded(&pack.loaded, servers)
         })
         .collect();
     packs.sort_by(|a, b| a.name.cmp(&b.name));
@@ -380,6 +427,30 @@ pub fn remove(root: &Path, name: &str, global: bool) -> Result<PackChange, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_configured_pack_without_its_directory_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("packs/github")).unwrap();
+        let entry = graph_config::pack::PackEntry {
+            git: graph_config::pack::DEFAULT_REPO.to_string(),
+            path: String::new(),
+            reference: None,
+            include: Vec::new(),
+            exclude: Vec::new(),
+        };
+        let layer = PackLayer {
+            kind: graph_config::pack::LayerKind::Project,
+            dir: dir.path().to_path_buf(),
+            packs: [("github", &entry), ("slack", &entry)]
+                .map(|(name, entry)| (name.to_string(), entry.clone()))
+                .into(),
+        };
+        assert_eq!(
+            missing_packs(&[layer]),
+            BTreeSet::from(["slack".to_string()])
+        );
+    }
 
     #[test]
     fn the_registry_offers_each_pack_at_its_newest_version() {
