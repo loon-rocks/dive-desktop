@@ -447,7 +447,11 @@ pub fn DraftPage(state: DraftState) -> impl IntoView {
                     <div class="composer-box">
                         <textarea
                             rows="2"
-                            placeholder=move || format!("Reply to {}", state.active.get())
+                            placeholder=move || if state.network.get().testing.is_some() {
+                                "Wait for the test to finish".to_string()
+                            } else {
+                                format!("Reply to {}", state.active.get())
+                            }
                             aria-label="Message"
                             prop:value=move || state.draft.get()
                             on:input=move |event| state.draft.set(event_target_value(&event))
