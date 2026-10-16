@@ -13,6 +13,13 @@ pub enum Call {
         finished: bool,
         steps: usize,
     },
+    Model {
+        model: String,
+        input: u64,
+        output: u64,
+        ms: Option<u64>,
+        cost_micros: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +30,10 @@ pub enum Part {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
-    User(String),
+    User {
+        text: String,
+        sent: Option<i64>,
+    },
     Handoff {
         from: String,
         to: String,
@@ -33,7 +43,123 @@ pub enum Block {
     Agent {
         author: String,
         parts: Vec<Part>,
+        done: Option<i64>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Segment {
+    pub model: bool,
+    pub failed: bool,
+    pub ms: u64,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TurnStats {
+    pub segments: Vec<Segment>,
+    pub model_calls: usize,
+    pub model_ms: u64,
+    pub tool_calls: usize,
+    pub tool_ms: u64,
+    pub input: u64,
+    pub output: u64,
+    pub cost_micros: Option<u64>,
+}
+
+impl TurnStats {
+    pub fn wall_ms(&self) -> u64 {
+        self.model_ms + self.tool_ms
+    }
+}
+
+fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
+    if batch.is_empty() {
+        return;
+    }
+    let ms = batch.iter().map(|(_, _, ms)| *ms).max().unwrap_or(0);
+    let names: Vec<String> = batch
+        .iter()
+        .map(|(name, _, ms)| format!("{name} {}", duration(*ms)))
+        .collect();
+    stats.tool_ms += ms;
+    stats.segments.push(Segment {
+        model: false,
+        failed: batch.iter().any(|(_, failed, _)| *failed),
+        ms,
+        label: names.join(" \u{b7} "),
+    });
+    batch.clear();
+}
+
+pub fn stats(parts: &[Part]) -> Option<TurnStats> {
+    let mut stats = TurnStats {
+        cost_micros: Some(0),
+        ..TurnStats::default()
+    };
+    let mut batch: Vec<(String, bool, u64)> = Vec::new();
+    for call in parts.iter().flat_map(|part| match part {
+        Part::Calls(calls) => calls.as_slice(),
+        Part::Text(_) => &[],
+    }) {
+        match call {
+            Call::Model {
+                model,
+                input,
+                output,
+                ms,
+                cost_micros,
+            } => {
+                flush_batch(&mut stats, &mut batch);
+                let ms = ms.unwrap_or(0);
+                stats.model_calls += 1;
+                stats.model_ms += ms;
+                stats.input += input;
+                stats.output += output;
+                stats.cost_micros = stats.cost_micros.zip(*cost_micros).map(|(a, b)| a + b);
+                stats.segments.push(Segment {
+                    model: true,
+                    failed: false,
+                    ms,
+                    label: format!("{model} {}", duration(ms)),
+                });
+            }
+            Call::Tool {
+                name, state, ms, ..
+            } => {
+                stats.tool_calls += 1;
+                batch.push((
+                    name.clone(),
+                    *state == ToolCallState::Failed,
+                    ms.unwrap_or(0),
+                ));
+            }
+            Call::Subagent { .. } => {}
+        }
+    }
+    flush_batch(&mut stats, &mut batch);
+    (stats.model_calls > 0).then_some(stats)
+}
+
+pub fn has_calls(calls: &[Call]) -> bool {
+    calls.iter().any(|call| !matches!(call, Call::Model { .. }))
+}
+
+pub fn tokens(count: u64) -> String {
+    if count < 1000 {
+        count.to_string()
+    } else {
+        format!("{:.1}k", count as f64 / 1000.0)
+    }
+}
+
+pub fn dollars(micros: u64) -> String {
+    let value = micros as f64 / 1_000_000.0;
+    if value < 1.0 {
+        format!("${value:.3}")
+    } else {
+        format!("${value:.2}")
+    }
 }
 
 fn turn<'a>(blocks: &'a mut Vec<Block>, who: &str) -> &'a mut Vec<Part> {
@@ -42,6 +168,7 @@ fn turn<'a>(blocks: &'a mut Vec<Block>, who: &str) -> &'a mut Vec<Part> {
         blocks.push(Block::Agent {
             author: who.to_string(),
             parts: Vec::new(),
+            done: None,
         });
     }
     match blocks.last_mut() {
@@ -67,7 +194,31 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
     let mut blocks = Vec::new();
     for entry in entries {
         match entry {
-            EntryView::User { text } => blocks.push(Block::User(text)),
+            EntryView::User { text, at } => blocks.push(Block::User { text, sent: at }),
+            EntryView::Model {
+                author,
+                model,
+                input_tokens,
+                output_tokens,
+                ms,
+                cost_micros,
+                at,
+            } => {
+                add_call(
+                    &mut blocks,
+                    &author,
+                    Call::Model {
+                        model,
+                        input: input_tokens,
+                        output: output_tokens,
+                        ms,
+                        cost_micros,
+                    },
+                );
+                if let Some(Block::Agent { done, .. }) = blocks.last_mut() {
+                    *done = at.max(*done);
+                }
+            }
             EntryView::Handoff {
                 from,
                 to,
@@ -114,7 +265,28 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
             EntryView::Agent { author, text } => turn(&mut blocks, &author).push(Part::Text(text)),
         }
     }
+    started(&mut blocks);
     blocks
+}
+
+fn started(blocks: &mut [Block]) {
+    for index in 0..blocks.len() {
+        let Block::User { sent: Some(at), .. } = &blocks[index] else {
+            continue;
+        };
+        let at = *at;
+        let wall: u64 = blocks[index + 1..]
+            .iter()
+            .take_while(|block| !matches!(block, Block::User { .. }))
+            .filter_map(|block| match block {
+                Block::Agent { parts, .. } => stats(parts).map(|stats| stats.wall_ms()),
+                _ => None,
+            })
+            .sum();
+        if let Block::User { sent, .. } = &mut blocks[index] {
+            *sent = Some(at - wall as i64);
+        }
+    }
 }
 
 pub fn duration(ms: u64) -> String {
@@ -152,14 +324,17 @@ mod tests {
     #[test]
     fn one_agent_s_text_and_tool_calls_stay_in_one_turn_in_order() {
         let blocks = group(vec![
-            EntryView::User { text: "hi".into() },
+            EntryView::User {
+                text: "hi".into(),
+                at: None,
+            },
             said("triage", "Let me look."),
             tool("triage", "a"),
             tool("triage", "b"),
             said("triage", "done"),
         ]);
         assert_eq!(blocks.len(), 2);
-        let Block::Agent { author, parts } = &blocks[1] else {
+        let Block::Agent { author, parts, .. } = &blocks[1] else {
             panic!("{blocks:?}");
         };
         assert_eq!(author, "triage");
@@ -173,7 +348,10 @@ mod tests {
         let blocks = group(vec![
             said("triage", "first"),
             tool("release_notes", "b"),
-            EntryView::User { text: "ok".into() },
+            EntryView::User {
+                text: "ok".into(),
+                at: None,
+            },
             said("release_notes", "second"),
         ]);
         assert_eq!(blocks.len(), 4, "{blocks:?}");
@@ -212,6 +390,95 @@ mod tests {
         ]);
         assert_eq!(blocks.len(), 1, "{blocks:?}");
         assert!(matches!(blocks[0], Block::Handoff { .. }));
+    }
+
+    fn model(author: &str, ms: u64, cost: Option<u64>, at: i64) -> EntryView {
+        EntryView::Model {
+            author: author.into(),
+            model: "haiku".into(),
+            input_tokens: 1000,
+            output_tokens: 50,
+            ms: Some(ms),
+            cost_micros: cost,
+            at: Some(at),
+        }
+    }
+
+    fn timed(name: &str, ms: u64, state: ToolCallState) -> EntryView {
+        EntryView::Tool {
+            id: name.into(),
+            author: "researcher".into(),
+            name: name.into(),
+            state,
+            summary: String::new(),
+            ms: Some(ms),
+        }
+    }
+
+    #[test]
+    fn a_turn_s_stats_add_model_calls_and_count_a_batch_of_tools_by_its_slowest_call() {
+        let blocks = group(vec![
+            EntryView::User {
+                text: "q".into(),
+                at: Some(20_000),
+            },
+            model("researcher", 1400, Some(3000), 20_000),
+            timed("search", 900, ToolCallState::Done),
+            timed("fetch", 3800, ToolCallState::Failed),
+            model("researcher", 2600, Some(7000), 20_000),
+            said("researcher", "done"),
+        ]);
+        let Block::User { sent, .. } = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(*sent, Some(20_000 - 7_800));
+        let Block::Agent { parts, done, .. } = &blocks[1] else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(*done, Some(20_000));
+        let stats = stats(parts).unwrap();
+        assert_eq!((stats.model_calls, stats.model_ms), (2, 4000));
+        assert_eq!((stats.tool_calls, stats.tool_ms), (2, 3800));
+        assert_eq!(stats.cost_micros, Some(10_000));
+        assert_eq!((stats.input, stats.output), (2000, 100));
+        let shape: Vec<(bool, bool, u64)> = stats
+            .segments
+            .iter()
+            .map(|segment| (segment.model, segment.failed, segment.ms))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (true, false, 1400),
+                (false, true, 3800),
+                (true, false, 2600)
+            ]
+        );
+        assert!(has_calls(match &parts[0] {
+            Part::Calls(calls) => calls,
+            Part::Text(_) => panic!("{parts:?}"),
+        }));
+    }
+
+    #[test]
+    fn one_unpriced_model_call_hides_the_turn_s_cost() {
+        let blocks = group(vec![model("a", 100, Some(5), 0), model("a", 100, None, 0)]);
+        let Block::Agent { parts, .. } = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(stats(parts).unwrap().cost_micros, None);
+        assert!(!has_calls(match &parts[0] {
+            Part::Calls(calls) => calls,
+            Part::Text(_) => panic!("{parts:?}"),
+        }));
+    }
+
+    #[test]
+    fn tokens_and_dollars_read_like_the_board() {
+        assert_eq!(tokens(610), "610");
+        assert_eq!(tokens(14_100), "14.1k");
+        assert_eq!(dollars(14_000), "$0.014");
+        assert_eq!(dollars(2_500_000), "$2.50");
     }
 
     #[test]

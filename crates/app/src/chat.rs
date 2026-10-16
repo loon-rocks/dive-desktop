@@ -23,7 +23,7 @@ pub fn summary(thread: &RuntimeSummary) -> ThreadSummary {
 pub fn view(detail: &ThreadDetail, prices: &BTreeMap<String, ModelPrice>) -> ThreadView {
     ThreadView {
         summary: summary(&detail.summary),
-        entries: entries(&detail.entries),
+        entries: entries(&detail.entries, prices),
         usage: usage(&detail.entries, prices),
     }
 }
@@ -76,12 +76,27 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
     rows.into_iter().map(|(row, _)| row).collect()
 }
 
-pub fn entries(entries: &[ThreadEntry]) -> Vec<EntryView> {
+pub fn entries(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> Vec<EntryView> {
     let mut views = Vec::new();
     for entry in entries {
         match &entry.body {
             EntryBody::Message { message } => {
-                push_message(&mut views, &entry.author, message, entry.ms)
+                if let (Some(used), ChatMessage::Assistant { .. }) = (&entry.usage, message) {
+                    views.push(EntryView::Model {
+                        author: entry.author.clone(),
+                        model: used.model.clone(),
+                        input_tokens: used.input_tokens
+                            + used.cache_creation_input_tokens
+                            + used.cache_read_input_tokens,
+                        output_tokens: used.output_tokens,
+                        ms: entry.ms,
+                        cost_micros: prices
+                            .get(&used.model)
+                            .map(|price| (cost(price, used) * 1_000_000.0).round() as u64),
+                        at: Some(entry.at),
+                    });
+                }
+                push_message(&mut views, &entry.author, message, entry.ms, entry.at)
             }
             EntryBody::Handoff {
                 from,
@@ -147,10 +162,12 @@ fn push_message(
     author: &str,
     message: &ChatMessage,
     took: Option<u64>,
+    at: i64,
 ) {
     match message {
         ChatMessage::User { content } => views.push(EntryView::User {
             text: content.clone(),
+            at: Some(at),
         }),
         ChatMessage::Assistant {
             content,
@@ -345,11 +362,12 @@ mod tests {
                 },
             ),
         ];
-        let views = super::entries(&entries);
+        let views = super::entries(&entries, &BTreeMap::new());
         assert_eq!(
             views[0],
             EntryView::User {
-                text: "Notes?".into()
+                text: "Notes?".into(),
+                at: Some(0),
             }
         );
         assert!(
@@ -470,22 +488,83 @@ mod tests {
             }),
         );
         result.ms = Some(1400);
-        let views = super::entries(&[
-            entry(
-                0,
-                "triage",
-                message(ChatMessage::Assistant {
-                    content: None,
-                    tool_calls: vec![graph_llm::types::ToolCall {
-                        id: "c1".into(),
-                        name: "t".into(),
-                        arguments: json!({}),
-                    }],
-                    thinking: Vec::new(),
-                }),
-            ),
-            result,
-        ]);
+        let views = super::entries(
+            &[
+                entry(
+                    0,
+                    "triage",
+                    message(ChatMessage::Assistant {
+                        content: None,
+                        tool_calls: vec![graph_llm::types::ToolCall {
+                            id: "c1".into(),
+                            name: "t".into(),
+                            arguments: json!({}),
+                        }],
+                        thinking: Vec::new(),
+                    }),
+                ),
+                result,
+            ],
+            &BTreeMap::new(),
+        );
         assert!(matches!(&views[0], EntryView::Tool { ms: Some(1400), .. }));
+    }
+
+    #[test]
+    fn a_model_response_with_usage_comes_before_what_it_said_with_its_time_and_price() {
+        let mut said = entry(
+            0,
+            "researcher",
+            message(ChatMessage::Assistant {
+                content: Some("Hi.".into()),
+                tool_calls: Vec::new(),
+                thinking: Vec::new(),
+            }),
+        );
+        said.at = 5_000;
+        said.ms = Some(1400);
+        said.usage = Some(graph_core::EntryUsage {
+            model: "haiku".into(),
+            input_tokens: 2000,
+            output_tokens: 100,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 1000,
+        });
+        let prices = BTreeMap::from([(
+            "haiku".to_string(),
+            ModelPrice {
+                input: 1.0,
+                output: 5.0,
+                cache_write: None,
+                cache_read: Some(0.0),
+            },
+        )]);
+        let views = super::entries(&[said], &prices);
+        assert_eq!(
+            views[0],
+            EntryView::Model {
+                author: "researcher".into(),
+                model: "haiku".into(),
+                input_tokens: 3000,
+                output_tokens: 100,
+                ms: Some(1400),
+                cost_micros: Some(2500),
+                at: Some(5_000),
+            }
+        );
+        assert!(matches!(&views[1], EntryView::Agent { text, .. } if text == "Hi."));
+        assert!(matches!(
+            super::entries(
+                std::slice::from_ref(&entry(
+                    0,
+                    "a",
+                    message(ChatMessage::User {
+                        content: "x".into()
+                    })
+                )),
+                &prices
+            )[0],
+            EntryView::User { at: Some(0), .. }
+        ));
     }
 }

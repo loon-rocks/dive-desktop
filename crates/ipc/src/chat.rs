@@ -30,6 +30,20 @@ pub enum ToolCallState {
 pub enum EntryView {
     User {
         text: String,
+        #[serde(default)]
+        at: Option<i64>,
+    },
+    Model {
+        author: String,
+        model: String,
+        input_tokens: u64,
+        output_tokens: u64,
+        #[serde(default)]
+        ms: Option<u64>,
+        #[serde(default)]
+        cost_micros: Option<u64>,
+        #[serde(default)]
+        at: Option<i64>,
     },
     Agent {
         author: String,
@@ -100,6 +114,7 @@ mod tests {
             entries: vec![
                 EntryView::User {
                     text: "hi".to_string(),
+                    at: Some(1),
                 },
                 EntryView::Tool {
                     id: "c1".to_string(),

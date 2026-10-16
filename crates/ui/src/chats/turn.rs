@@ -64,6 +64,11 @@ pub struct GroupRow {
     pub ms: Option<u64>,
 }
 
+pub struct GroupSummary {
+    pub label: String,
+    pub took: String,
+}
+
 pub struct Folded {
     pub completed: usize,
     pub failed: usize,
@@ -94,6 +99,10 @@ pub fn fold(rows: &[(bool, bool, Option<u64>)]) -> (Vec<usize>, Vec<usize>, Fold
 }
 
 pub fn call_group(key: String, rows: Vec<GroupRow>) -> AnyView {
+    call_group_with(key, rows, None)
+}
+
+pub fn call_group_with(key: String, rows: Vec<GroupRow>, custom: Option<GroupSummary>) -> AnyView {
     let facts: Vec<(bool, bool, Option<u64>)> = rows
         .iter()
         .map(|row| (row.running, row.failed, row.ms))
@@ -128,11 +137,18 @@ pub fn call_group(key: String, rows: Vec<GroupRow>) -> AnyView {
         }),
         None => local.update(|open| *open = !*open),
     };
-    let label = format!(
-        "{} completed call{}",
-        summary.completed,
-        if summary.completed == 1 { "" } else { "s" }
-    );
+    let plain = custom.is_none();
+    let (label, took) = match custom {
+        Some(custom) => (custom.label, Some(custom.took)),
+        None => (
+            format!(
+                "{} completed call{}",
+                summary.completed,
+                if summary.completed == 1 { "" } else { "s" }
+            ),
+            summary.ms.map(super::blocks::duration),
+        ),
+    };
     let known: Vec<u64> = facts.iter().filter_map(|(_, _, ms)| *ms).collect();
     let typical = if known.is_empty() {
         1
@@ -162,9 +178,10 @@ pub fn call_group(key: String, rows: Vec<GroupRow>) -> AnyView {
                     <path d="M9 6l6 6-6 6" />
                 </svg>
                 <span class="call-group-label">{label}</span>
-                <span class="call-strip" aria-hidden="true">{strip}</span>
+                {plain.then(|| view! { <span class="call-strip" aria-hidden="true">{strip}</span> })}
+                {(!plain).then(|| view! { <span class="ds-spacer"></span> })}
                 {(summary.failed > 0).then(|| view! { <span class="call-group-failed">{format!("\u{b7} {} failed", summary.failed)}</span> })}
-                {summary.ms.map(|ms| view! { <span class="call-took">{super::blocks::duration(ms)}</span> })}
+                {took.map(|took| view! { <span class="call-took">{took}</span> })}
             </button>
             <div class="call-group-rows" class:open=shows>{folded_views}</div>
             {shown_views}
@@ -175,6 +192,32 @@ pub fn call_group(key: String, rows: Vec<GroupRow>) -> AnyView {
 
 pub fn markdown_view(text: &str) -> impl IntoView {
     view! { <div class="markdown" inner_html=markdown::to_html(text) on:click=open_links></div> }
+}
+
+pub fn model_row(model: String, detail: String, took: Option<String>) -> AnyView {
+    view! {
+        <div class="call-row model">
+            <span class="call-status model" aria-label="model response">"\u{25c6}"</span>
+            <span class="call-name">
+                {model}
+                <span class="call-meta">{detail}</span>
+            </span>
+            {took.map(|took| view! { <span class="call-took">{took}</span> })}
+        </div>
+    }
+    .into_any()
+}
+
+pub fn clock(at: i64) -> (String, String) {
+    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(at as f64));
+    let locale = web_sys::window()
+        .and_then(|window| window.navigator().language())
+        .unwrap_or_else(|| "en-US".to_string());
+    (
+        date.to_locale_time_string(&locale).into(),
+        date.to_locale_string(&locale, &wasm_bindgen::JsValue::UNDEFINED)
+            .into(),
+    )
 }
 
 pub fn tool_row(

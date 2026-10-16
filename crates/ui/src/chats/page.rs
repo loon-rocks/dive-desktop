@@ -1,5 +1,10 @@
-use super::blocks::{duration, group, Block, Call, Part};
-use super::turn::{call_group, handoff_view, markdown_view, tool_row, GroupRow, TurnHead};
+use super::blocks::{
+    dollars, duration, group, has_calls, stats, tokens, Block, Call, Part, TurnStats,
+};
+use super::turn::{
+    call_group, call_group_with, clock, handoff_view, markdown_view, model_row, tool_row, GroupRow,
+    GroupSummary, TurnHead,
+};
 use super::ChatState;
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
@@ -106,27 +111,114 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
 
 fn render_block(key: String, block: Block) -> AnyView {
     match block {
-        Block::User(text) => view! { <div class="msg-user">{text}</div> }.into_any(),
+        Block::User { text, sent } => view! {
+            <div class="msg-user">{text}</div>
+            {sent.map(|at| stamp("Sent", at, "msg-time sent"))}
+        }
+        .into_any(),
         Block::Handoff {
             from,
             to,
             message,
             back,
         } => handoff_view(Some(from), to, message, back),
-        Block::Agent { author, parts } => view! {
-            <div class="turn">
-                <TurnHead author />
-                {parts.into_iter().enumerate().map(|(index, part)| match part {
-                    Part::Calls(calls) => call_card(format!("{key}/{index}"), calls),
-                    Part::Text(text) => markdown_view(&text).into_any(),
-                }).collect_view()}
-            </div>
+        Block::Agent {
+            author,
+            parts,
+            done,
+        } => {
+            let summary = stats(&parts);
+            view! {
+                <div class="turn">
+                    <TurnHead author />
+                    {summary.map(waterfall)}
+                    {parts.into_iter().enumerate().map(|(index, part)| match part {
+                        Part::Calls(calls) if !has_calls(&calls) => ().into_any(),
+                        Part::Calls(calls) => call_card(format!("{key}/{index}"), calls),
+                        Part::Text(text) => markdown_view(&text).into_any(),
+                    }).collect_view()}
+                    {done.map(|at| stamp("Done", at, "msg-time done"))}
+                </div>
+            }
+            .into_any()
         }
-        .into_any(),
     }
 }
 
+fn stamp(word: &'static str, at: i64, class: &'static str) -> AnyView {
+    let (time, full) = clock(at);
+    view! { <time class=class title=full>{format!("{word} {time}")}</time> }.into_any()
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+fn waterfall(stats: TurnStats) -> AnyView {
+    let wall = stats.wall_ms();
+    let segments = stats
+        .segments
+        .iter()
+        .map(|segment| {
+            let class = match (segment.model, segment.failed) {
+                (true, _) => "turn-strip-seg model",
+                (false, true) => "turn-strip-seg failed",
+                (false, false) => "turn-strip-seg tool",
+            };
+            view! { <span class=class style=format!("flex-grow: {}", segment.ms.max(1)) title=segment.label.clone()></span> }
+        })
+        .collect_view();
+    let usage = match stats.cost_micros {
+        Some(cost) => format!(
+            "{} in \u{b7} {} out \u{b7} {}",
+            tokens(stats.input),
+            tokens(stats.output),
+            dollars(cost)
+        ),
+        None => format!(
+            "{} in \u{b7} {} out",
+            tokens(stats.input),
+            tokens(stats.output)
+        ),
+    };
+    view! {
+        <div class="turn-timing">
+            <div class="turn-strip-line">
+                <span class="turn-strip" aria-hidden="true">{segments}</span>
+                <span class="turn-took">{duration(wall)}</span>
+            </div>
+            <div class="turn-legend">
+                <span><span class="turn-key model" aria-hidden="true"></span>{format!("model {} \u{b7} {}", duration(stats.model_ms), plural(stats.model_calls, "call", "calls"))}</span>
+                {(stats.tool_calls > 0).then(|| view! {
+                    <span><span class="turn-key tool" aria-hidden="true"></span>{format!("tools {} \u{b7} {}", duration(stats.tool_ms), plural(stats.tool_calls, "call", "calls"))}</span>
+                })}
+                <span class="mono">{usage}</span>
+            </div>
+        </div>
+    }
+    .into_any()
+}
+
 fn call_card(key: String, calls: Vec<Call>) -> AnyView {
+    let part_stats = stats(&[Part::Calls(calls.clone())]);
+    let tool_count = calls
+        .iter()
+        .filter(|call| !matches!(call, Call::Model { .. }))
+        .count();
+    let custom = part_stats.map(|part| {
+        let took = match part.cost_micros {
+            Some(cost) => format!("{} \u{b7} {}", duration(part.wall_ms()), dollars(cost)),
+            None => duration(part.wall_ms()),
+        };
+        GroupSummary {
+            label: format!(
+                "{} \u{b7} {}",
+                plural(tool_count, "tool", "tools"),
+                plural(part.model_calls, "model call", "model calls")
+            ),
+            took,
+        }
+    });
     let rows = calls
         .into_iter()
         .map(|call| match call {
@@ -140,6 +232,18 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
                     view: tool_row(name, glyph, class, label, summary, ms.map(duration)),
                     running: false,
                     failed: state == ToolCallState::Failed,
+                    ms,
+                }
+            }
+            Call::Model { model, input, output, ms, cost_micros } => {
+                let detail = match cost_micros {
+                    Some(cost) => format!("{} \u{2192} {} \u{b7} {}", tokens(input), tokens(output), dollars(cost)),
+                    None => format!("{} \u{2192} {}", tokens(input), tokens(output)),
+                };
+                GroupRow {
+                    view: model_row(model, detail, ms.map(duration)),
+                    running: false,
+                    failed: false,
                     ms,
                 }
             }
@@ -161,7 +265,10 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
             },
         })
         .collect();
-    call_group(key, rows)
+    match custom {
+        Some(custom) => call_group_with(key, rows, Some(custom)),
+        None => call_group(key, rows),
+    }
 }
 
 fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {

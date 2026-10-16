@@ -19,7 +19,9 @@ pub fn participants(view: &ThreadView) -> Vec<String> {
     add(&view.summary.owner);
     for entry in &view.entries {
         match entry {
-            EntryView::Agent { author, .. } | EntryView::Tool { author, .. } => add(author),
+            EntryView::Agent { author, .. }
+            | EntryView::Tool { author, .. }
+            | EntryView::Model { author, .. } => add(author),
             EntryView::Handoff { from, to, .. } => {
                 add(from);
                 add(to);
@@ -244,7 +246,10 @@ mod tests {
             },
             usage: Vec::new(),
             entries: vec![
-                EntryView::User { text: "hi".into() },
+                EntryView::User {
+                    text: "hi".into(),
+                    at: None,
+                },
                 EntryView::Tool {
                     id: "c".into(),
                     author: "triage".into(),
