@@ -119,8 +119,9 @@ pub fn OnboardingModal(
                 <div class="onboarding-body" class:closing=closing>
                     {move || match step() {
                         0 => view! {
-                            <h2 id="onboarding-title">"Dive will give you wings"</h2>
-                            <p>"Get started building incredibly powerful, cost-effective agent networks in literal seconds. Dive integrates with anything that speaks MCP. And if it doesn't, Dive will build the tool and integrate it in seconds."</p>
+                            <h2 id="onboarding-title">"Welcome to Dive!"</h2>
+                            <p>"Dive is a new way to bring your best AI-deas to life. Get it? AI ide… Forget it."</p>
+                            <p>"Get started building incredibly powerful, cost-effective agent networks in literal seconds. Dive has some pretty cool tricks up its sleeve, so let's get into it!"</p>
                         }.into_any(),
                         1 => view! {
                             <h2 id="onboarding-title">"What's an agent network?"</h2>
