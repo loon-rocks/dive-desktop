@@ -66,7 +66,7 @@ pub fn file_name(now: &js_sys::Date) -> String {
 }
 
 pub fn stamped(year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> String {
-    format!("Loon Dive {year:04}-{month:02}-{day:02} at {hour:02}.{minute:02}.{second:02}.png")
+    format!("Dive {year:04}-{month:02}-{day:02} at {hour:02}.{minute:02}.{second:02}.png")
 }
 
 #[component]
@@ -106,7 +106,7 @@ mod tests {
     fn file_names_sort_by_time_and_pad_every_field() {
         assert_eq!(
             stamped(2026, 3, 7, 9, 5, 2),
-            "Loon Dive 2026-03-07 at 09.05.02.png"
+            "Dive 2026-03-07 at 09.05.02.png"
         );
         assert!(stamped(2026, 10, 15, 9, 0, 0) < stamped(2026, 10, 15, 10, 0, 0));
     }

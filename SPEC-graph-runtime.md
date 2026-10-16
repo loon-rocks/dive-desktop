@@ -40,7 +40,7 @@ Today graph-cli is a binary with no `lib.rs`. These parts move into `graph-runti
 
 **`packs/` (about 2,700 lines)**
 - Moves whole.
-- Every git operation in graph's Rust code moves from shelling out to `git` (`packs/git.rs`) to gix: installs and updates (`ls_remote`, `clone_at`) and the author commands (`toplevel`, `uncommitted`, `local_tags`, `export`, `annotated_tag`). Test fixtures that build repos switch to a gix helper too. Neither graph nor Loon Dive needs `git` installed afterwards. Packs' own tools, such as the github pack's, still call `git` themselves.
+- Every git operation in graph's Rust code moves from shelling out to `git` (`packs/git.rs`) to gix: installs and updates (`ls_remote`, `clone_at`) and the author commands (`toplevel`, `uncommitted`, `local_tags`, `export`, `annotated_tag`). Test fixtures that build repos switch to a gix helper too. Neither graph nor Dive needs `git` installed afterwards. Packs' own tools, such as the github pack's, still call `git` themselves.
 
 **Workbench engine**
 
@@ -168,7 +168,7 @@ Additional rules for this crate:
 5. `cargo run -p graph-runtime --example headless` runs a chat turn with a handoff and drafts, tries and saves a tool, using mock providers, inside a temp workspace.
 6. With `git` absent from PATH, `graph pack add github` installs the pack, and the resulting lock matches the one the git implementation writes.
 7. Each of a chat turn, a plan run and a workbench run can be cancelled mid-tool and returns within 1 second of the tool call ending.
-8. graph's `dev/desktop` branch contains `graph-runtime`, and Loon Dive builds against it.
+8. graph's `dev/desktop` branch contains `graph-runtime`, and Dive builds against it.
 
 ## Plan sketch
 

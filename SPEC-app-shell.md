@@ -40,7 +40,7 @@ The UI talks to Tauri through `wasm-bindgen` bindings to `window.__TAURI__.core`
 
 ```bash
 mise run dev       # cargo tauri dev (Trunk serves the UI, the core reloads on change)
-mise run build     # cargo tauri build --no-bundle on Linux; an unsigned Loon Dive.app on macOS
+mise run build     # cargo tauri build --no-bundle on Linux; an unsigned Dive.app on macOS
 mise run test      # cargo test --workspace
 mise run lint      # cargo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p loon-dive-ui --target wasm32-unknown-unknown -D warnings
 ```
@@ -141,7 +141,7 @@ pub fn Nav(current: RwSignal<Section>) -> impl IntoView {
 5. Theme offers System, Light and Dark. Dark uses the Dimmed tokens (ground #22272E, surface #2D333B, ink #E6EDF3). Switching applies without a reload, and System follows the OS setting live.
 6. A streamed run delivers runtime events to the UI in emission order over a per-run channel. An interlocutor question raised in the runtime appears in the UI, and the answer resumes the run.
 7. Quitting while an MCP server is connected leaves no child process behind, checked with `ps` after quit.
-8. `mise run build` produces an app that launches from Finder on macOS, named Loon Dive, with bundle identifier `cool.davis.loondive`.
+8. `mise run build` produces an app that launches from Finder on macOS, named Dive, with bundle identifier `cool.davis.loondive`.
 9. `mise run lint` and `mise run test` pass.
 
 ## Decisions

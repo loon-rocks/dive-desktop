@@ -1,6 +1,6 @@
-# Capability map: Loon Dive v1
+# Capability map: Dive v1
 
-Loon Dive, the desktop app for [graph](https://github.com/tylerdavis/graph): everything the workbench does, a chat experience, pack installs and tool management, running the graph engine in-process over the same files the CLI reads.
+Dive, the desktop app for [graph](https://github.com/tylerdavis/graph): everything the workbench does, a chat experience, pack installs and tool management, running the graph engine in-process over the same files the CLI reads.
 
 Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). The UI reference is the "graph desktop v1" design canvas. Each module spec links the boards it implements.
 

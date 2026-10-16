@@ -36,10 +36,11 @@ fi
 cd "$root/crates/app"
 cargo tauri build "${args[@]}"
 
-app="$bundle/macos/Loon Dive.app"
+app="$bundle/macos/Dive.app"
 dmg="$(ls -t "$bundle"/dmg/*.dmg | head -1)"
 codesign --verify --deep --strict "$app"
 spctl --assess --type execute --verbose=2 "$app"
 xcrun stapler validate "$app"
+osascript -l JavaScript -e 'function run(argv) { ObjC.import("AppKit"); if (!$.NSWorkspace.sharedWorkspace.setIconForFileOptions($.NSImage.alloc.initWithContentsOfFile(argv[0]), argv[1], 0)) throw new Error("setting the DMG icon failed") }' "$root/crates/app/icons/icon.icns" "$dmg"
 echo
 echo "Ready to share: $dmg"

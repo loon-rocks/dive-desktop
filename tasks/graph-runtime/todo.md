@@ -31,7 +31,7 @@ Each task is one PR against graph's `dev/desktop` branch, built in a worktree an
     - `cargo run -p graph-runtime --example headless`.
     - `graph chat` live against the scratch config.
   - Files: `graph-runtime/src/chat.rs`, `graph-runtime/examples/headless.rs`, `graph-cli/src/commands/{chat_cmd,ask}.rs`
-  - Checkpoint: the spike's days 1–3 exit, after which Loon Dive's `app-shell` starts.
+  - Checkpoint: the spike's days 1–3 exit, after which Dive's `app-shell` starts.
 
 - [x] **3. Cancellation**
   - Acceptance:

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Loon Dive is the desktop app for [graph](https://github.com/tylerdavis/graph): Tauri 2 core plus a Leptos (wasm) UI, running graph's engine in-process through `graph-runtime` over the same files the `graph` CLI reads (a project's `./.graph` layered over `~/.config/graph`). Repo: `ssh://git@code.home.davis.cool/tmd/graph-desktop.git` (Forgejo).
+Dive is the desktop app for [graph](https://github.com/tylerdavis/graph): Tauri 2 core plus a Leptos (wasm) UI, running graph's engine in-process through `graph-runtime` over the same files the `graph` CLI reads (a project's `./.graph` layered over `~/.config/graph`). Repo: `ssh://git@code.home.davis.cool/tmd/graph-desktop.git` (Forgejo).
 
 ## Commands
 

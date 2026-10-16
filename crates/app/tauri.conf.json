@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Loon Dive",
+  "productName": "Dive",
   "version": "0.1.0",
   "identifier": "cool.davis.loondive",
   "build": {
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Loon Dive",
+        "title": "Dive",
         "width": 1280,
         "height": 820,
         "minWidth": 900,

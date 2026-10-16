@@ -44,7 +44,7 @@ pub async fn take_screenshot(
 pub fn reveal_screenshot(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
     if !inside(&folder(&app)?, &path) {
-        return Err(format!("{} isn't a Loon Dive screenshot", path.display()));
+        return Err(format!("{} isn't a Dive screenshot", path.display()));
     }
     std::process::Command::new("open")
         .arg("-R")
@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn only_a_bare_png_name_is_accepted() {
-        assert!(plain_png_name("Loon Dive 2026-10-15 at 09.30.00.png"));
+        assert!(plain_png_name("Dive 2026-10-15 at 09.30.00.png"));
         assert!(!plain_png_name("../escape.png"));
         assert!(!plain_png_name("sub/shot.png"));
         assert!(!plain_png_name("shot.jpg"));

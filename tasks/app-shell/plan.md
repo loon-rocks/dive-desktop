@@ -53,7 +53,7 @@ If the runtime fails to open, the workspace still counts as open, but in a faile
 
 ## Checkpoints
 
-- **After task 1:** `mise run dev` opens Loon Dive with the nav. This is the first thing to look at.
+- **After task 1:** `mise run dev` opens Dive with the nav. This is the first thing to look at.
 - **After task 2:** opening `~/Development/graph` shows its path in the header. A broken config shows the check text instead.
 - **After task 5:** `mise run build` produces an app that launches from Finder, quitting leaves no MCP children, and every spec success criterion is checked.
 

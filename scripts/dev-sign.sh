@@ -7,7 +7,7 @@ if [[ -z "$identity" || "$(uname)" != "Darwin" ]]; then
 fi
 
 target="${CARGO_TARGET_DIR:-$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')}"
-app="$target/release/bundle/macos/Loon Dive.app"
+app="$target/release/bundle/macos/Dive.app"
 codesign --force --deep --sign "$identity" "$app"
 codesign --verify --verbose=1 "$app"
 echo "Signed $app with \"$identity\""

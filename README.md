@@ -1,4 +1,4 @@
-# Loon Dive
+# Dive
 
 A desktop app for [graph](https://github.com/tylerdavis/graph). It runs graph's engine in-process (`graph-runtime`) over the same files the `graph` CLI reads: a project's `./.graph` layered over `~/.config/graph`.
 
@@ -25,7 +25,7 @@ A desktop app for [graph](https://github.com/tylerdavis/graph). It runs graph's 
 ```bash
 mise install      # Rust 1.94 + wasm32, Tauri CLI, Trunk
 mise run dev      # the app with the UI hot-reloading
-mise run build    # Loon Dive.app (unsigned) in the shared target dir
+mise run build    # Dive.app (unsigned) in the shared target dir
 mise run test     # all tests (never touches the Keychain)
 mise run lint     # fmt, clippy for the core and the wasm UI, and the colour-token check
 mise run shots    # PNGs of every screen in light and dark, in target/shots (macOS)
@@ -37,7 +37,7 @@ For a stable Keychain identity across rebuilds, set `GRAPH_DEV_SIGN_IDENTITY` in
 
 ## Release builds
 
-`mise run release` builds `Loon Dive.app` and a DMG, signs both with a Developer ID Application certificate, notarizes them with Apple and staples the ticket, then checks the result with `spctl`. The DMG lands in `target/release/bundle/dmg/`. `mise run release -- --universal` builds for Apple silicon and Intel together.
+`mise run release` builds `Dive.app` and a DMG, signs both with a Developer ID Application certificate, notarizes them with Apple and staples the ticket, then checks the result with `spctl`. The DMG lands in `target/release/bundle/dmg/`. `mise run release -- --universal` builds for Apple silicon and Intel together.
 
 It needs four values in `mise.local.toml`: `APPLE_SIGNING_IDENTITY` (`Developer ID Application: …`), `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password from account.apple.com) and `APPLE_TEAM_ID`. The version is `version` in `crates/app/tauri.conf.json`.
 

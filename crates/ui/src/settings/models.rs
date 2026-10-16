@@ -835,7 +835,7 @@ fn ProviderForm(
                                             {if met {
                                                 " is set"
                                             } else if live == Some(KeyState::Unreadable) {
-                                                " is stored, but the Keychain wouldn't let Loon Dive read it. Unlock the login keychain, or allow this app on the entry in Keychain Access."
+                                                " is stored, but the Keychain wouldn't let Dive read it. Unlock the login keychain, or allow this app on the entry in Keychain Access."
                                             } else {
                                                 " is not set"
                                             }}

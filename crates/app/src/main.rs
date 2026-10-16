@@ -869,7 +869,7 @@ fn main() {
             screenshot::reveal_screenshot
         ])
         .build(tauri::generate_context!())
-        .expect("Loon Dive failed to start")
+        .expect("Dive failed to start")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if SHUTTING_DOWN.swap(true, Ordering::SeqCst) {

@@ -142,8 +142,8 @@ Local builds are signed with an Apple Development certificate, so macOS's "Alway
 
 - `GRAPH_DEV_SIGN_IDENTITY` in the gitignored `mise.local.toml` names the certificate, e.g. `Apple Development: name (ID)`.
 - Signing happens only when it is set:
-  - Loon Dive's `mise run dev` re-signs each rebuild through `scripts/cargo-signed.sh`, the runner `cargo tauri dev` builds with;
-  - Loon Dive's `mise run build` re-signs the built app;
+  - Dive's `mise run dev` re-signs each rebuild through `scripts/cargo-signed.sh`, the runner `cargo tauri dev` builds with;
+  - Dive's `mise run build` re-signs the built app;
   - graph's `mise run install` re-signs the installed `graph` binary, so the CLI shares the Team ID and one "Always allow" covers both.
 - Unset, builds stay ad-hoc signed and Keychain prompts after each rebuild.
 - Nothing checked in depends on the identity; graph's CI and release workflows never reference it.

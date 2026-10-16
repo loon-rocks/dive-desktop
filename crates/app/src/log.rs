@@ -29,8 +29,8 @@ pub fn start() {
         return;
     };
     match open(&path).and_then(|file| tee(&file).map(|_| file)) {
-        Ok(_) => eprintln!("Loon Dive is logging to {}", path.display()),
-        Err(error) => eprintln!("Loon Dive can't log to {}: {error}", path.display()),
+        Ok(_) => eprintln!("Dive is logging to {}", path.display()),
+        Err(error) => eprintln!("Dive can't log to {}: {error}", path.display()),
     }
 }
 
@@ -51,7 +51,7 @@ fn open(path: &Path) -> std::io::Result<File> {
         .unwrap_or_default();
     writeln!(
         file,
-        "==== Loon Dive pid {} started at unix {started} ====",
+        "==== Dive pid {} started at unix {started} ====",
         std::process::id()
     )?;
     Ok(file)
@@ -131,6 +131,6 @@ mod tests {
         drop(open(&path).unwrap());
         drop(open(&path).unwrap());
         let text = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text.matches("==== Loon Dive pid").count(), 2, "{text}");
+        assert_eq!(text.matches("==== Dive pid").count(), 2, "{text}");
     }
 }

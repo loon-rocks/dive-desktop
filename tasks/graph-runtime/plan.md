@@ -11,7 +11,7 @@ The engine resolves the project from the process's working directory:
 - the workbench's `FsTools`;
 - pack layers.
 
-Loon Dive sets the process cwd to the workspace root when it opens a workspace. When no project is open, it opens the global config folder, `~/.config/graph`, whose config resolves exactly as the CLI's would there. Switching workspaces stops running turns first. `graph-runtime` never changes the cwd itself.
+Dive sets the process cwd to the workspace root when it opens a workspace. When no project is open, it opens the global config folder, `~/.config/graph`, whose config resolves exactly as the CLI's would there. Switching workspaces stops running turns first. `graph-runtime` never changes the cwd itself.
 
 Threading an explicit root through graph-config and graph-core instead stays possible later, without changing the desktop's API.
 
@@ -80,7 +80,7 @@ Tasks that can run in parallel once task 1 lands: 2–3, 4–7, and 8–9.
 
 ## Checkpoints
 
-- **After task 2:** `examples/headless.rs` runs a chat turn through the public API. This is the spike's days 1–3 exit, and Loon Dive's `app-shell` starts against `dev/desktop`.
+- **After task 2:** `examples/headless.rs` runs a chat turn through the public API. This is the spike's days 1–3 exit, and Dive's `app-shell` starts against `dev/desktop`.
 - **After task 7:** a container with no `git` installs the github pack.
 - **After task 9:** the workbench screenshot tests pass unchanged, and the headless example drafts, tries and saves a tool.
 

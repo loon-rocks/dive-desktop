@@ -6,7 +6,7 @@ One PR per task, to main. "Verify" always includes `mise run lint` and `mise run
   - Acceptance:
     - A workspace with `crates/app` (Tauri 2.12.3), `crates/ui` (Leptos 0.8.22, CSR, Trunk) and `crates/ipc`.
     - `mise.toml` declares the toolchain and the dev, build, test and lint tasks.
-    - One window titled Loon Dive shows the nav (Chats, Agents, Plans, Tools and Packs, with Settings at the bottom) using the filled type icons for Agents, Plans and Tools. Selecting a section shows its placeholder.
+    - One window titled Dive shows the nav (Chats, Agents, Plans, Tools and Packs, with Settings at the bottom) using the filled type icons for Agents, Plans and Tools. Selecting a section shows its placeholder.
     - `styles/tokens.css` carries the light tokens, the 4px radius and the bundled Geist fonts.
   - Verify:
     - From a clean clone, `mise install && mise run dev` opens the window.
@@ -50,7 +50,7 @@ One PR per task, to main. "Verify" always includes `mise run lint` and `mise run
   - Acceptance:
     - Quit blocks on `runtime.shutdown()` for at most 5 s.
     - ⌘K opens an empty palette that later sections register entries into.
-    - `mise run build` produces an unsigned Loon Dive.app with bundle id `cool.davis.loondive`.
+    - `mise run build` produces an unsigned Dive.app with bundle id `cool.davis.loondive`.
     - `mise run dev-cert` creates the `graph dev` signing identity, and `mise run build` re-signs with it when `GRAPH_DEV_SIGN_IDENTITY` is set.
   - Verify:
     - Live: quit with an MCP server connected, then `ps` shows no child.

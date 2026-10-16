@@ -121,7 +121,7 @@ A subagent run by a builder shows as a collapsed subagent block in the chat, lik
 
 ## Status
 
-Built on 2026-10-15 in graph #197, #199 and #200, plus the Loon Dive pane on `dev/polish`.
+Built on 2026-10-15 in graph #197, #199 and #200, plus the Dive pane on `dev/polish`.
 
 What changed from this spec:
 - Builders run in parallel in one round. The sketch gives every node its interface (`takes`, `returns`), and a plan node's job lists its steps.
