@@ -209,6 +209,8 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
     }
 }
 
+const REPLAYED_RUNS: u64 = 1 << 40;
+
 pub fn history(entries: &[graph_core::NewEntry]) -> Vec<DraftHistory> {
     use graph_core::store::EntryBody;
     use graph_llm::types::ChatMessage;
@@ -294,7 +296,7 @@ pub fn history(entries: &[graph_core::NewEntry]) -> Vec<DraftHistory> {
                 ..
             } => {
                 runs += 1;
-                let run = u64::MAX - runs;
+                let run = REPLAYED_RUNS + runs;
                 out.push(DraftHistory::Event {
                     event: DraftEvent::SubagentStarted {
                         run,
@@ -596,6 +598,12 @@ mod tests {
             ),
         ];
         let replayed = history(&entries);
+        assert!(replayed.iter().all(|entry| match entry {
+            DraftHistory::Event {
+                event: DraftEvent::SubagentStarted { run, .. },
+            } => *run < (1 << 53),
+            _ => true,
+        }));
         let kinds: Vec<String> = replayed
             .iter()
             .map(|entry| match entry {
