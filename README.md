@@ -35,6 +35,12 @@ mise run shots    # PNGs of every screen in light and dark, in target/shots (mac
 
 For a stable Keychain identity across rebuilds, set `GRAPH_DEV_SIGN_IDENTITY` in `mise.local.toml` to your Apple Development certificate (`security find-identity -v -p codesigning` lists it). `mise run dev` and `mise run build` then sign with it.
 
+## Release builds
+
+`mise run release` builds `Loon Dive.app` and a DMG, signs both with a Developer ID Application certificate, notarizes them with Apple and staples the ticket, then checks the result with `spctl`. The DMG lands in `target/release/bundle/dmg/`. `mise run release -- --universal` builds for Apple silicon and Intel together.
+
+It needs four values in `mise.local.toml`: `APPLE_SIGNING_IDENTITY` (`Developer ID Application: …`), `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password from account.apple.com) and `APPLE_TEAM_ID`. The version is `version` in `crates/app/tauri.conf.json`.
+
 ## Logs
 
 Dev builds copy everything the app prints, including panics and MCP servers' stderr, to `~/Library/Logs/cool.davis.loondive/dev.log`, with a header line per launch. `LOON_DIVE_LOG=<path>` logs somewhere else, in any build, and `LOON_DIVE_LOG=off` turns it off. trunk's and cargo's own output stays in the terminal.
