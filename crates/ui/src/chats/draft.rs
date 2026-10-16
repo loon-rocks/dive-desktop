@@ -262,6 +262,18 @@ pub fn apply(lines: &mut Vec<DraftLine>, event: &DraftEvent) {
     }
 }
 
+pub fn replay(history: Vec<DraftHistory>) -> Vec<DraftLine> {
+    let mut lines = Vec::new();
+    for entry in history {
+        match entry {
+            DraftHistory::User { text } => lines.push(DraftLine::User(text)),
+            DraftHistory::Agent { author, text } => lines.push(DraftLine::Agent { author, text }),
+            DraftHistory::Event { event } => apply(&mut lines, &event),
+        }
+    }
+    lines
+}
+
 fn handoff_note(note: &str, to: &str) -> Option<(String, bool)> {
     let rest = note.trim_start_matches('⇢').trim();
     let rest = rest.strip_suffix(to)?.trim_end();
@@ -318,22 +330,24 @@ impl DraftState {
                     self.active.set(opened.active);
                     self.item.set(opened.item);
                     self.network.set(opened.network);
-                    self.lines.set(
-                        opened
-                            .history
-                            .into_iter()
-                            .map(|entry| match entry {
-                                DraftHistory::User { text } => DraftLine::User(text),
-                                DraftHistory::Agent { author, text } => {
-                                    DraftLine::Agent { author, text }
-                                }
-                            })
-                            .collect(),
-                    );
+                    self.lines.set(replay(opened.history));
                 }
                 Err(problem) => self.error.set(Some(problem)),
             }
             self.busy.set(false);
+        });
+    }
+
+    pub fn secret_set(self, name: &str) {
+        self.network.update(|network| {
+            for secret in network
+                .nodes
+                .iter_mut()
+                .flat_map(|node| node.secrets.iter_mut())
+                .filter(|secret| secret.name == name)
+            {
+                secret.set = true;
+            }
         });
     }
 
@@ -717,7 +731,11 @@ fn ApprovalForm(state: DraftState, approval: Approval, waiting: usize) -> impl I
 }
 
 #[component]
-pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
+pub fn DraftPane(
+    state: DraftState,
+    refresh: Callback<()>,
+    set_secret: Callback<(String, String)>,
+) -> impl IntoView {
     let saving = RwSignal::new(false);
     let save = Callback::new(move |choice: SaveChoice| {
         saving.set(true);
@@ -747,7 +765,7 @@ pub fn DraftPane(state: DraftState, refresh: Callback<()>) -> impl IntoView {
         <section class="detail-panel" aria-label="Draft pane">
             {move || {
                 let network = state.network.get();
-                (!network.is_empty()).then(|| view! { <super::network::NetworkPane state network save discard saving /> })
+                (!network.is_empty()).then(|| view! { <super::network::NetworkPane state network save discard saving set_secret /> })
             }}
             {move || state.network.get().is_empty().then(|| view! { <h2>"Draft pane"</h2> })}
             {move || if !state.network.get().is_empty() { ().into_any() } else { match state.item.get() {
@@ -841,6 +859,58 @@ mod tests {
             }
         );
         assert_eq!(lines.len(), 2);
+    }
+
+    #[test]
+    fn reopened_history_replays_into_the_same_lines_as_the_live_view() {
+        let lines = replay(vec![
+            DraftHistory::User { text: "hi".into() },
+            DraftHistory::Event {
+                event: DraftEvent::ActiveAgent {
+                    name: "network_drafter".into(),
+                    note: Some("\u{21e2} front_desk handed off to network_drafter".into()),
+                },
+            },
+            DraftHistory::Event {
+                event: DraftEvent::ToolStarted {
+                    name: "transfer_to_network_drafter".into(),
+                },
+            },
+            DraftHistory::Event {
+                event: DraftEvent::ToolStarted {
+                    name: "workbench__set_sketch".into(),
+                },
+            },
+            DraftHistory::Event {
+                event: DraftEvent::ToolFinished {
+                    name: "workbench__set_sketch".into(),
+                    is_error: false,
+                },
+            },
+            DraftHistory::Agent {
+                author: "network_drafter".into(),
+                text: "Sketched.".into(),
+            },
+        ]);
+        assert_eq!(
+            lines,
+            vec![
+                DraftLine::User("hi".into()),
+                DraftLine::Handoff {
+                    from: Some("front_desk".into()),
+                    to: "network_drafter".into(),
+                    back: false,
+                },
+                DraftLine::Tool {
+                    name: "workbench__set_sketch".into(),
+                    state: Some(true),
+                },
+                DraftLine::Agent {
+                    author: "network_drafter".into(),
+                    text: "Sketched.".into(),
+                },
+            ]
+        );
     }
 
     #[test]

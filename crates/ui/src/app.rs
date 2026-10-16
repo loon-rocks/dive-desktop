@@ -85,6 +85,7 @@ pub fn App() -> impl IntoView {
         chats.new_chat();
     });
     let refresh_items = Callback::new(move |_: ()| {
+        chats.reload_agents();
         agents.reload();
         plans.reload();
         tools.reload();
@@ -369,7 +370,15 @@ pub fn App() -> impl IntoView {
                         }
                         .into_any(),
                         Section::Chats => if drafts.open.get() {
-                            view! { <DraftPane state=drafts refresh=refresh_items /> }.into_any()
+                            view! {
+                                <DraftPane
+                                    state=drafts
+                                    refresh=refresh_items
+                                    set_secret=Callback::new(move |(name, why): (String, String)| {
+                                        secrets.set(name, Some(why), false, loon_dive_ipc::SecretScope::Project);
+                                    })
+                                />
+                            }.into_any()
                         } else {
                             view! {
                                 <ChatDetail
@@ -396,6 +405,7 @@ pub fn App() -> impl IntoView {
             <SecretDialog
                 state=secrets
                 saved=Callback::new(move |name: String| {
+                    drafts.secret_set(&name);
                     packs.secret_set(&name);
                     packs.reload();
                     models.reload();

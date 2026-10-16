@@ -407,6 +407,7 @@ fn NodeItem(state: DraftState, node: DraftNode, index: usize, detail: bool) -> i
                 </div>
             })}
             {node.note.clone().map(|note| view! { <p class=tone>{note}</p> })}
+            {node.secrets.iter().filter(|secret| !secret.set).map(|secret| view! { <p class="note warn">{format!("needs {}", secret.name)}</p> }).collect_view()}
             {(!node.sketched).then(|| view! { <p class="note">"not in the sketch"</p> })}
         </li>
     }
@@ -524,6 +525,49 @@ fn SaveView(
     }
 }
 
+pub fn needed_secrets(nodes: &[DraftNode]) -> Vec<(String, Vec<String>)> {
+    let mut needs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for node in nodes {
+        for secret in node.secrets.iter().filter(|secret| !secret.set) {
+            needs
+                .entry(secret.name.clone())
+                .or_default()
+                .push(node.name.clone());
+        }
+    }
+    needs.into_iter().collect()
+}
+
+#[component]
+fn SecretsNeeded(
+    needs: Vec<(String, Vec<String>)>,
+    set_secret: Callback<(String, String)>,
+) -> impl IntoView {
+    let count = needs.len();
+    view! {
+        <div class="secrets-needed" role="status">
+            <p class="secrets-needed-head">
+                {if count == 1 { "1 secret to set before this network can run".to_string() } else { format!("{count} secrets to set before this network can run") }}
+            </p>
+            <ul>
+                {needs.into_iter().map(|(name, users)| {
+                    let target = name.clone();
+                    let tools = users.join(", ");
+                    let why = format!("{tools} reads {name} from its environment.");
+                    view! {
+                        <li>
+                            <span class="mono">{name.clone()}</span>
+                            <span class="muted">{format!("used by {tools}")}</span>
+                            <span class="ds-spacer"></span>
+                            <button type="button" class="link-button" on:click=move |_| set_secret.run((target.clone(), why.clone()))>"Set it"</button>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+        </div>
+    }
+}
+
 #[component]
 pub fn NetworkPane(
     state: DraftState,
@@ -531,8 +575,10 @@ pub fn NetworkPane(
     save: Callback<SaveChoice>,
     discard: Callback<()>,
     saving: RwSignal<bool>,
+    set_secret: Callback<(String, String)>,
 ) -> impl IntoView {
     let (title, badge) = heading(&network);
+    let needs = needed_secrets(&network.nodes);
     let current = phase(&network);
     let detail = matches!(current, Phase::Sketch | Phase::Designs);
     let revising = reopened(&network).cloned();
@@ -572,6 +618,7 @@ pub fn NetworkPane(
                         {(!restate.out_of_scope.is_empty()).then(|| view! { <dt>"Out of scope"</dt><dd>{restate.out_of_scope.join(" · ")}</dd> })}
                     </dl>
                 })}
+                {(!needs.is_empty()).then(|| view! { <SecretsNeeded needs=needs.clone() set_secret /> })}
                 <Diagram network=network.clone() />
                 {(current != Phase::Save).then(|| view! {
                     <ol class="sketch-list">
@@ -658,7 +705,8 @@ pub fn SubagentBlock(
 ) -> impl IntoView {
     let finished = seconds.is_some();
     let meta = match seconds {
-        Some(seconds) => format!("{} · {:.1} s", calls(tools.len()), seconds),
+        Some(seconds) if seconds > 0.0 => format!("{} · {:.1} s", calls(tools.len()), seconds),
+        Some(_) => calls(tools.len()),
         None => format!("{} · running", calls(tools.len())),
     };
     let tone = if is_error || status.as_deref() == Some("failed") {
@@ -738,6 +786,7 @@ mod tests {
             last_run: None,
             builder: None,
             note: None,
+            secrets: Vec::new(),
         }
     }
 

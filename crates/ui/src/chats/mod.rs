@@ -54,15 +54,27 @@ impl ChatState {
         self.view.set(None);
         self.error.set(None);
         self.refresh_threads();
+        self.agent.set(String::new());
+        self.reload_agents();
+    }
+
+    pub fn reload_agents(self) {
         spawn_local(async move {
             let agents = ipc::agents().await.unwrap_or_default();
-            let fallback = agents
+            let current = self.agent.get_untracked();
+            let pick = agents
                 .iter()
-                .any(|agent| agent.name == DEFAULT_AGENT)
-                .then(|| DEFAULT_AGENT.to_string())
+                .any(|agent| agent.name == current)
+                .then_some(current)
+                .or_else(|| {
+                    agents
+                        .iter()
+                        .any(|agent| agent.name == DEFAULT_AGENT)
+                        .then(|| DEFAULT_AGENT.to_string())
+                })
                 .or_else(|| agents.first().map(|agent| agent.name.clone()))
                 .unwrap_or_default();
-            self.agent.set(fallback);
+            self.agent.set(pick);
             self.agents.set(agents);
         });
     }

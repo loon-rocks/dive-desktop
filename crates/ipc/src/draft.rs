@@ -126,6 +126,14 @@ pub struct DraftNode {
     pub builder: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    #[serde(default)]
+    pub secrets: Vec<NodeSecret>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeSecret {
+    pub name: String,
+    pub set: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -254,6 +262,7 @@ pub struct DraftOpened {
 pub enum DraftHistory {
     User { text: String },
     Agent { author: String, text: String },
+    Event { event: DraftEvent },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -317,6 +326,7 @@ mod tests {
             last_run: None,
             builder: None,
             note: None,
+            secrets: Vec::new(),
         };
         let network = DraftNetwork {
             restate: Some(DraftRestate::default()),

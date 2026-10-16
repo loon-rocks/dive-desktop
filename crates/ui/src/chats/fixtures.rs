@@ -79,7 +79,16 @@ fn node(name: &str, kind: DraftKind, status: NodeStatus) -> DraftNode {
         last_run: None,
         builder: None,
         note: None,
+        secrets: Vec::new(),
     }
+}
+
+fn needing(mut nodes: Vec<DraftNode>, name: &str) -> Vec<DraftNode> {
+    nodes[0].secrets.push(loon_dive_ipc::NodeSecret {
+        name: name.into(),
+        set: false,
+    });
+    nodes
 }
 
 fn edges() -> Vec<DraftEdge> {
@@ -360,7 +369,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                     answer: "11 of 38 PRs flagged risky; the filter judged diff size, not the restate's criteria.".into(),
                 }],
                 testing: Some("release_desk".into()),
-                ..sketch_network(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready]))
+                ..sketch_network(needing(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready]), "GITHUB_TOKEN"))
             },
             vec![
                 DraftLine::User("The latest GitHub release.".into()),

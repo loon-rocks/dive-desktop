@@ -20,7 +20,7 @@ pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use draft::{
     DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftHistory, DraftInterview,
     DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart,
-    DraftTest, FactState, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
+    DraftTest, FactState, NodeSecret, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
 };
 pub use models::{
     falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,

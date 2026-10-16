@@ -624,3 +624,43 @@
   height: 1px;
   background: var(--border);
 }
+
+.secrets-needed {
+  border: 1px solid var(--missing-border);
+  background: var(--missing-surface);
+  border-radius: 4px;
+  padding: 10px 12px;
+  margin: 0 0 14px;
+}
+
+.secrets-needed-head {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: var(--missing-fg);
+}
+
+.secrets-needed ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.secrets-needed li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.secrets-needed li .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secrets-needed li .link-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
