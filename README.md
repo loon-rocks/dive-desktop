@@ -33,7 +33,7 @@ mise run shots    # PNGs of every screen in light and dark, in target/shots (mac
 
 `mise run dev`, `mise run build` and `mise run shots` can't run at the same time, because they all use the UI's `dist/`.
 
-For a stable Keychain identity across rebuilds, run `mise run dev-cert` once. Then build with `GRAPH_DEV_SIGN_IDENTITY="graph dev" mise run build`.
+For a stable Keychain identity across rebuilds, set `GRAPH_DEV_SIGN_IDENTITY` in `mise.local.toml` to your Apple Development certificate (`security find-identity -v -p codesigning` lists it). `mise run dev` and `mise run build` then sign with it.
 
 ## Logs
 

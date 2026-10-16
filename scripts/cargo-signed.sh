@@ -7,8 +7,8 @@ if [[ "${1:-}" != "build" || "$(uname)" != "Darwin" ]]; then
   exit 0
 fi
 
-identity="${GRAPH_DEV_SIGN_IDENTITY:-graph dev}"
-if ! security find-certificate -c "$identity" >/dev/null 2>&1; then
+identity="${GRAPH_DEV_SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]]; then
   exit 0
 fi
 
@@ -21,5 +21,5 @@ bin="$target/$profile/loon-dive"
 [[ -f "$bin" ]] || exit 0
 
 if ! codesign --force --sign "$identity" --identifier cool.davis.loondive "$bin" 2>/dev/null; then
-  echo "cargo-signed: couldn't sign with \"$identity\"; running unsigned. Allow codesign to use its key: security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k <login password> ~/Library/Keychains/login.keychain-db" >&2
+  echo "cargo-signed: couldn't sign with \"$identity\"; running unsigned. Check it with: security find-identity -v -p codesigning" >&2
 fi

@@ -138,17 +138,16 @@ graph's `CLAUDE.md` conventions apply. Secret-specific rules:
 
 ## Dev signing
 
-Local builds are signed with a self-signed certificate, so macOS's "Always allow" on a Keychain item survives rebuilds.
+Local builds are signed with an Apple Development certificate, so macOS's "Always allow" on a Keychain item survives rebuilds. Keychain keys an item's access to the signer's Team ID; a build signed without one (ad-hoc or self-signed) is keyed to its exact binary, so every rebuild prompts again.
 
-- `mise run dev-cert` in Loon Dive creates a code-signing certificate named `graph dev` in the login keychain, trusted for code signing only. It is created once per machine; the private key never leaves the keychain.
-- Signing happens only when `GRAPH_DEV_SIGN_IDENTITY` is set (`graph dev`):
-  - Loon Dive's `mise run build` re-signs the built app with it;
-  - graph's `mise run install` re-signs the installed `graph` binary with it.
-- Unset, both stay ad-hoc signed, exactly as today, and Keychain prompts after each rebuild.
-- Nothing else uses the identity:
-  - graph's `release.yaml`, its container image and CI never reference it;
-  - no build checked into either repo depends on it.
-- Distributed builds, if they ever exist, use a Developer ID instead.
+- `GRAPH_DEV_SIGN_IDENTITY` in the gitignored `mise.local.toml` names the certificate, e.g. `Apple Development: name (ID)`.
+- Signing happens only when it is set:
+  - Loon Dive's `mise run dev` re-signs each rebuild through `scripts/cargo-signed.sh`, the runner `cargo tauri dev` builds with;
+  - Loon Dive's `mise run build` re-signs the built app;
+  - graph's `mise run install` re-signs the installed `graph` binary, so the CLI shares the Team ID and one "Always allow" covers both.
+- Unset, builds stay ad-hoc signed and Keychain prompts after each rebuild.
+- Nothing checked in depends on the identity; graph's CI and release workflows never reference it.
+- Distributed builds use a Developer ID Application certificate from the same team, and are notarized.
 
 ## Open questions
 
