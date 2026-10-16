@@ -11,18 +11,6 @@ pub fn ThreadList(
         <div class="threads">
             <div class="threads-head">
                 <span>"Threads"</span>
-                <span class="ds-spacer"></span>
-                <button
-                    type="button"
-                    class="icon-button"
-                    aria-label="New draft"
-                    title="Draft an agent, plan or tool"
-                    on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: None })
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M14 6l4 4" />
-                    </svg>
-                </button>
             </div>
             <div class="threads-list">
                 {move || {

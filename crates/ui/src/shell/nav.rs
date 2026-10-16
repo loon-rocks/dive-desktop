@@ -55,6 +55,23 @@ pub fn Nav(
                             </div>
                         }
                         .into_any(),
+                        Section::Agents => view! {
+                            <div class="nav-row">
+                                <NavItem section current />
+                                <button
+                                    type="button"
+                                    class="icon-button nav-row-action"
+                                    aria-label="New draft"
+                                    title="Draft a new agent network"
+                                    on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: None })
+                                >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                                        <path d="M12 5v14M5 12h14" />
+                                    </svg>
+                                </button>
+                            </div>
+                        }
+                        .into_any(),
                         _ => view! { <NavItem section current /> }.into_any(),
                     })
                     .collect_view()}
