@@ -55,6 +55,9 @@ pub fn App() -> impl IntoView {
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new();
     let models = crate::settings::models::ModelsState::new();
+    provide_context(crate::chats::turn::OpenGroups(RwSignal::new(
+        std::collections::HashSet::new(),
+    )));
     provide_context(crate::ds::link::Opener(Callback::new(
         move |(kind, name): (crate::ds::Kind, String)| match kind {
             crate::ds::Kind::Agent => {

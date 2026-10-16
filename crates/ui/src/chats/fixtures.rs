@@ -199,6 +199,12 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
             },
             vec![
                 request,
+                DraftLine::Tool { name: "plan__search_tools".into(), state: Some(true) },
+                DraftLine::Tool { name: "builtin__catalog_tools".into(), state: Some(true) },
+                DraftLine::Tool { name: "builtin__score_candidates".into(), state: Some(true) },
+                DraftLine::Tool { name: "builtin__describe_tools".into(), state: Some(false) },
+                DraftLine::Tool { name: "workbench__list_artifacts".into(), state: Some(true) },
+                DraftLine::Tool { name: "workbench__set_interview".into(), state: Some(true) },
                 DraftLine::Interview {
                     author: "network_drafter".into(),
                     intro: "My read: a briefing the team reads before shipping, drawn from what merged since the last release.".into(),

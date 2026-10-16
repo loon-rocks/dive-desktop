@@ -2865,3 +2865,100 @@ button.shape-row:not(:disabled):hover {
   align-items: center;
   gap: 4px;
 }
+
+.call-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--row-divider);
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.call-group:hover {
+  background: var(--raised);
+}
+
+.call-group:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.call-group .call-took {
+  flex: none;
+  font-family: var(--font-mono);
+}
+
+.call-group-label {
+  flex: none;
+}
+
+.call-strip {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 40px;
+  height: 6px;
+}
+
+.call-strip-seg {
+  flex-basis: 0;
+  min-width: 3px;
+  border-radius: 2px;
+}
+
+.call-strip-seg.done {
+  background: var(--ready-fg);
+  opacity: 0.6;
+}
+
+.call-strip-seg.failed {
+  background: var(--failed-fg);
+}
+
+.call-strip-seg.running {
+  background: var(--testing-fg);
+  opacity: 0.5;
+}
+
+.call-group-failed {
+  flex: none;
+  color: var(--failed-fg);
+}
+
+.call-group-chev {
+  flex: none;
+  transition: transform 120ms ease-out;
+}
+
+.call-group-chev.open {
+  transform: rotate(90deg);
+}
+
+.call-group-rows {
+  display: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--row-divider);
+}
+
+.call-group-rows.open {
+  display: flex;
+}
+
+.call-group-rows .call-row:last-child {
+  border-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-group-chev {
+    transition: none;
+  }
+}

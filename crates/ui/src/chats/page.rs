@@ -1,5 +1,5 @@
 use super::blocks::{duration, group, Block, Call, Part};
-use super::turn::{handoff_view, markdown_view, tool_row, TurnHead};
+use super::turn::{call_group, handoff_view, markdown_view, tool_row, GroupRow, TurnHead};
 use super::ChatState;
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
@@ -71,13 +71,13 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
             <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
                 <div class="chat-entries">
                     {move || {
-                        state
-                            .view
-                            .get()
-                            .map(|view| group(view.entries))
+                        let view = state.view.get();
+                        let thread = view.as_ref().map(|view| view.summary.id.clone()).unwrap_or_default();
+                        view.map(|view| group(view.entries))
                             .unwrap_or_default()
                             .into_iter()
-                            .map(render_block)
+                            .enumerate()
+                            .map(|(index, block)| render_block(format!("{thread}/{index}"), block))
                             .collect_view()
                     }}
                     {move || state.pending.get().map(|text| view! { <div class="msg-user">{text}</div> })}
@@ -90,7 +90,7 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
                         view! {
                             <div class="turn live">
                                 <TurnHead author />
-                                {render_live(live.lines)}
+                                {render_live(format!("live/{}", live.run_id.unwrap_or_default()), live.lines)}
                                 {(!live.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
                             </div>
                             {live.question.map(|question| view! { <QuestionForm question /> })}
@@ -104,7 +104,7 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
     }
 }
 
-fn render_block(block: Block) -> AnyView {
+fn render_block(key: String, block: Block) -> AnyView {
     match block {
         Block::User(text) => view! { <div class="msg-user">{text}</div> }.into_any(),
         Block::Handoff {
@@ -116,8 +116,8 @@ fn render_block(block: Block) -> AnyView {
         Block::Agent { author, parts } => view! {
             <div class="turn">
                 <TurnHead author />
-                {parts.into_iter().map(|part| match part {
-                    Part::Calls(calls) => view! { <CallCard calls /> }.into_any(),
+                {parts.into_iter().enumerate().map(|(index, part)| match part {
+                    Part::Calls(calls) => call_card(format!("{key}/{index}"), calls),
                     Part::Text(text) => markdown_view(&text).into_any(),
                 }).collect_view()}
             </div>
@@ -126,20 +126,25 @@ fn render_block(block: Block) -> AnyView {
     }
 }
 
-#[component]
-fn CallCard(calls: Vec<Call>) -> impl IntoView {
-    view! {
-        <div class="call-card">
-            {calls.into_iter().map(|call| match call {
-                Call::Tool { name, state, summary, ms } => {
-                    let (glyph, class, label) = match state {
-                        ToolCallState::Done => (Some(Glyph::Check), "call-status done", "done"),
-                        ToolCallState::Failed => (Some(Glyph::Cross), "call-status failed", "failed"),
-                        ToolCallState::Pending => (None, "call-status pending", "no result"),
-                    };
-                    tool_row(name, glyph, class, label, summary, ms.map(duration))
+fn call_card(key: String, calls: Vec<Call>) -> AnyView {
+    let rows = calls
+        .into_iter()
+        .map(|call| match call {
+            Call::Tool { name, state, summary, ms } => {
+                let (glyph, class, label) = match state {
+                    ToolCallState::Done => (Some(Glyph::Check), "call-status done", "done"),
+                    ToolCallState::Failed => (Some(Glyph::Cross), "call-status failed", "failed"),
+                    ToolCallState::Pending => (None, "call-status pending", "no result"),
+                };
+                GroupRow {
+                    view: tool_row(name, glyph, class, label, summary, ms.map(duration)),
+                    running: false,
+                    failed: state == ToolCallState::Failed,
+                    ms,
                 }
-                Call::Subagent { agent, finished, steps } => view! {
+            }
+            Call::Subagent { agent, finished, steps } => GroupRow {
+                view: view! {
                     <div class="call-row subagent">
                         <span class="call-status done">{finished.then(|| view! { <GlyphIcon glyph=Glyph::Check /> })}</span>
                         <span class="call-name">
@@ -150,38 +155,50 @@ fn CallCard(calls: Vec<Call>) -> impl IntoView {
                     </div>
                 }
                 .into_any(),
-            }).collect_view()}
-        </div>
-    }
+                running: false,
+                failed: false,
+                ms: None,
+            },
+        })
+        .collect();
+    call_group(key, rows)
 }
 
-fn render_live(lines: Vec<Line>) -> impl IntoView {
+fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
     let mut parts: Vec<AnyView> = Vec::new();
-    let mut tools: Vec<(String, ToolState)> = Vec::new();
-    let flush = |tools: &mut Vec<(String, ToolState)>, parts: &mut Vec<AnyView>| {
+    let mut tools: Vec<(String, ToolState, Option<u64>)> = Vec::new();
+    let flush = |tools: &mut Vec<(String, ToolState, Option<u64>)>, parts: &mut Vec<AnyView>| {
         if tools.is_empty() {
             return;
         }
-        let rows = std::mem::take(tools);
-        parts.push(
-            view! {
-                <div class="call-card">
-                    {rows.into_iter().map(|(name, state)| {
-                        let (glyph, class, label) = match state {
-                            ToolState::Running => (Glyph::Spin, "call-status running", "running"),
-                            ToolState::Done => (Glyph::Check, "call-status done", "done"),
-                            ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
-                        };
-                        tool_row(name, Some(glyph), class, label, String::new(), None)
-                    }).collect_view()}
-                </div>
-            }
-            .into_any(),
-        );
+        let rows = std::mem::take(tools)
+            .into_iter()
+            .map(|(name, state, ms)| {
+                let (glyph, class, label) = match state {
+                    ToolState::Running => (Glyph::Spin, "call-status running", "running"),
+                    ToolState::Done => (Glyph::Check, "call-status done", "done"),
+                    ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
+                };
+                GroupRow {
+                    view: tool_row(
+                        name,
+                        Some(glyph),
+                        class,
+                        label,
+                        String::new(),
+                        ms.map(duration),
+                    ),
+                    running: state == ToolState::Running,
+                    failed: state == ToolState::Failed,
+                    ms,
+                }
+            })
+            .collect();
+        parts.push(call_group(format!("{key}/{}", parts.len()), rows));
     };
     for line in lines {
         match line {
-            Line::Tool { name, state } => tools.push((name, state)),
+            Line::Tool { name, state, ms } => tools.push((name, state, ms)),
             Line::Text(text) => {
                 flush(&mut tools, &mut parts);
                 parts.push(markdown_view(&text).into_any());

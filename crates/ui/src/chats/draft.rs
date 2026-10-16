@@ -1,5 +1,5 @@
 use super::blocks::is_handoff_tool;
-use super::turn::{handoff_view, markdown_view, tool_row, TurnHead};
+use super::turn::{call_group, handoff_view, markdown_view, tool_row, GroupRow, TurnHead};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::header::DetailHeader;
@@ -512,11 +512,12 @@ pub fn DraftPage(state: DraftState) -> impl IntoView {
 
 fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyView> {
     let mut parts: Vec<AnyView> = Vec::new();
-    let mut tools: Vec<AnyView> = Vec::new();
-    let card = |tools: &mut Vec<AnyView>| {
+    let mut tools: Vec<GroupRow> = Vec::new();
+    let mut groups = 0usize;
+    let mut card = |tools: &mut Vec<GroupRow>| {
         (!tools.is_empty()).then(|| {
-            let rows = std::mem::take(tools);
-            view! { <div class="call-card">{rows}</div> }.into_any()
+            groups += 1;
+            call_group(format!("draft/{groups}"), std::mem::take(tools))
         })
     };
     for line in lines {
@@ -527,14 +528,12 @@ fn render_lines(lines: Vec<DraftLine>, live: String, active: String) -> Vec<AnyV
                     Some(true) => (Glyph::Check, "call-status done", "done"),
                     Some(false) => (Glyph::Cross, "call-status failed", "failed"),
                 };
-                tools.push(tool_row(
-                    name,
-                    Some(glyph),
-                    class,
-                    label,
-                    String::new(),
-                    None,
-                ));
+                tools.push(GroupRow {
+                    view: tool_row(name, Some(glyph), class, label, String::new(), None),
+                    running: state.is_none(),
+                    failed: state == Some(false),
+                    ms: None,
+                });
             }
             DraftLine::Agent { author, text } => {
                 let calls = card(&mut tools);

@@ -7,6 +7,7 @@ use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use std::collections::HashSet;
 use wasm_bindgen::JsCast;
 
 #[component]
@@ -53,6 +54,124 @@ pub fn handoff_view(from: Option<String>, to: String, message: String, back: boo
     .into_any()
 }
 
+#[derive(Clone, Copy)]
+pub struct OpenGroups(pub RwSignal<HashSet<String>>);
+
+pub struct GroupRow {
+    pub view: AnyView,
+    pub running: bool,
+    pub failed: bool,
+    pub ms: Option<u64>,
+}
+
+pub struct Folded {
+    pub completed: usize,
+    pub failed: usize,
+    pub ms: Option<u64>,
+}
+
+pub fn fold(rows: &[(bool, bool, Option<u64>)]) -> (Vec<usize>, Vec<usize>, Folded) {
+    let running = rows.iter().any(|(running, _, _)| *running);
+    let (folded, shown): (Vec<usize>, Vec<usize>) = if running {
+        (0..rows.len()).partition(|&i| !rows[i].0)
+    } else {
+        let last = rows.len().saturating_sub(1);
+        (0..rows.len()).partition(|&i| i != last)
+    };
+    let done: Vec<usize> = (0..rows.len()).filter(|&i| !rows[i].0).collect();
+    let timed: Vec<u64> = done.iter().filter_map(|&i| rows[i].2).collect();
+    let summary = Folded {
+        completed: done.len(),
+        failed: done.iter().filter(|&&i| rows[i].1).count(),
+        ms: (!timed.is_empty()).then(|| timed.iter().sum()),
+    };
+    if folded.is_empty() {
+        (Vec::new(), (0..rows.len()).collect(), summary)
+    } else {
+        (folded, shown, summary)
+    }
+}
+
+pub fn call_group(key: String, rows: Vec<GroupRow>) -> AnyView {
+    let facts: Vec<(bool, bool, Option<u64>)> = rows
+        .iter()
+        .map(|row| (row.running, row.failed, row.ms))
+        .collect();
+    let (folded, _, summary) = fold(&facts);
+    let mut folded_views = Vec::new();
+    let mut shown_views = Vec::new();
+    for (i, row) in rows.into_iter().enumerate() {
+        if folded.contains(&i) {
+            folded_views.push(row.view);
+        } else {
+            shown_views.push(row.view);
+        }
+    }
+    if folded_views.is_empty() {
+        return view! { <div class="call-card">{shown_views}</div> }.into_any();
+    }
+    let groups = use_context::<OpenGroups>();
+    let local = RwSignal::new(false);
+    let open = {
+        let key = key.clone();
+        move || match groups {
+            Some(groups) => groups.0.with(|set| set.contains(&key)),
+            None => local.get(),
+        }
+    };
+    let toggle = move |_| match groups {
+        Some(groups) => groups.0.update(|set| {
+            if !set.remove(&key) {
+                set.insert(key.clone());
+            }
+        }),
+        None => local.update(|open| *open = !*open),
+    };
+    let label = format!(
+        "{} completed call{}",
+        summary.completed,
+        if summary.completed == 1 { "" } else { "s" }
+    );
+    let known: Vec<u64> = facts.iter().filter_map(|(_, _, ms)| *ms).collect();
+    let typical = if known.is_empty() {
+        1
+    } else {
+        (known.iter().sum::<u64>() / known.len() as u64).max(1)
+    };
+    let strip = facts
+        .iter()
+        .map(|(running, failed, ms)| {
+            let class = if *running {
+                "call-strip-seg running"
+            } else if *failed {
+                "call-strip-seg failed"
+            } else {
+                "call-strip-seg done"
+            };
+            let grow = ms.unwrap_or(typical).max(1);
+            view! { <span class=class style=format!("flex-grow: {grow}")></span> }
+        })
+        .collect_view();
+    let expanded = open.clone();
+    let shows = open.clone();
+    view! {
+        <div class="call-card">
+            <button type="button" class="call-group" aria-expanded=move || expanded().to_string() on:click=toggle>
+                <svg class="call-group-chev" class:open=open width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                </svg>
+                <span class="call-group-label">{label}</span>
+                <span class="call-strip" aria-hidden="true">{strip}</span>
+                {(summary.failed > 0).then(|| view! { <span class="call-group-failed">{format!("\u{b7} {} failed", summary.failed)}</span> })}
+                {summary.ms.map(|ms| view! { <span class="call-took">{super::blocks::duration(ms)}</span> })}
+            </button>
+            <div class="call-group-rows" class:open=shows>{folded_views}</div>
+            {shown_views}
+        </div>
+    }
+    .into_any()
+}
+
 pub fn markdown_view(text: &str) -> impl IntoView {
     view! { <div class="markdown" inner_html=markdown::to_html(text) on:click=open_links></div> }
 }
@@ -78,4 +197,47 @@ pub fn tool_row(
         </div>
     }
     .into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_finished_group_folds_all_but_the_latest_call() {
+        let rows = [
+            (false, false, Some(1900)),
+            (false, true, Some(200)),
+            (false, false, Some(500)),
+        ];
+        let (folded, shown, summary) = fold(&rows);
+        assert_eq!(folded, vec![0, 1]);
+        assert_eq!(shown, vec![2]);
+        assert_eq!(summary.completed, 3);
+        assert_eq!(summary.failed, 1);
+        assert_eq!(summary.ms, Some(2600));
+    }
+
+    #[test]
+    fn running_calls_keep_their_rows_and_completed_ones_fold() {
+        let rows = [
+            (false, false, None),
+            (true, false, None),
+            (false, false, None),
+            (true, false, None),
+        ];
+        let (folded, shown, summary) = fold(&rows);
+        assert_eq!(folded, vec![0, 2]);
+        assert_eq!(shown, vec![1, 3]);
+        assert_eq!(summary.completed, 2);
+        assert_eq!(summary.ms, None);
+    }
+
+    #[test]
+    fn a_lone_call_or_lone_running_calls_show_without_a_group() {
+        assert_eq!(fold(&[(false, false, None)]).0, Vec::<usize>::new());
+        let (folded, shown, _) = fold(&[(true, false, None), (true, false, None)]);
+        assert!(folded.is_empty());
+        assert_eq!(shown, vec![0, 1]);
+    }
 }

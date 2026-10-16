@@ -5,9 +5,16 @@ use loon_dive_ipc::RunEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Line {
     Text(String),
-    Tool { name: String, state: ToolState },
+    Tool {
+        name: String,
+        state: ToolState,
+        ms: Option<u64>,
+    },
     Note(String),
-    Handoff { from: String, to: String },
+    Handoff {
+        from: String,
+        to: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,12 +53,18 @@ impl Transcript {
             RunEvent::ToolStarted { name, .. } => self.lines.push(Line::Tool {
                 name,
                 state: ToolState::Running,
+                ms: None,
             }),
-            RunEvent::ToolFinished { name, is_error, .. } => {
+            RunEvent::ToolFinished {
+                name,
+                is_error,
+                millis,
+            } => {
                 let running = self.lines.iter_mut().rev().find(|line| {
-                    matches!(line, Line::Tool { name: n, state: ToolState::Running } if *n == name)
+                    matches!(line, Line::Tool { name: n, state: ToolState::Running, .. } if *n == name)
                 });
-                if let Some(Line::Tool { state, .. }) = running {
+                if let Some(Line::Tool { state, ms, .. }) = running {
+                    *ms = Some(millis);
                     *state = if is_error {
                         ToolState::Failed
                     } else {
@@ -119,7 +132,8 @@ mod tests {
                 Line::Text("Hello".into()),
                 Line::Tool {
                     name: "git_log".into(),
-                    state: ToolState::Done
+                    state: ToolState::Done,
+                    ms: Some(5)
                 },
                 Line::Text("Done".into()),
             ]
