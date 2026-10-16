@@ -1,3 +1,4 @@
+use crate::chats::start::STARTERS;
 use crate::ipc;
 use crate::settings::models::ModelsState;
 use leptos::prelude::*;
@@ -6,26 +7,8 @@ use loon_dive_ipc::{
     KeyState, ModelsView, Onboarding, ProviderEdit, ProviderProbe, ProviderType, RoleEdit, Settings,
 };
 
-pub const STEPS: u8 = 7;
-const SETUP: u8 = 5;
-
-pub const STARTERS: [(&str, &str, &str); 3] = [
-    (
-        "Brief me every morning",
-        "News, feeds and my calendar in one five-minute read, same shape every day.",
-        "Build me an agent that briefs me every morning: news, feeds and my calendar in one five-minute read, same shape every day.",
-    ),
-    (
-        "Build a support agent",
-        "Talks customers through answers from your help center, escalates what it can't solve, and follows up.",
-        "Build a support agent that talks customers through answers from our help center, escalates what it can't solve, and follows up.",
-    ),
-    (
-        "Enrich inbound leads",
-        "Research each new lead as it arrives, score its fit, and route it to the right rep.",
-        "Build an agent that enriches inbound leads: research each new lead as it arrives, score its fit, and route it to the right rep.",
-    ),
-];
+pub const STEPS: u8 = 8;
+const SETUP: u8 = 6;
 
 pub fn showing(settings: &Settings) -> bool {
     !settings.onboarding.finished
@@ -81,7 +64,7 @@ pub fn prompt_for(custom: &str, starter: Option<usize>) -> Option<String> {
     }
     starter
         .and_then(|index| STARTERS.get(index))
-        .map(|(_, _, prompt)| prompt.to_string())
+        .map(|starter| starter.prompt.to_string())
 }
 
 #[component]
@@ -131,16 +114,21 @@ pub fn OnboardingModal(
                             <Term kind="tool" name="Tools" text="are how agents reach the outside world: APIs, MCP servers, scripts and more." />
                         }.into_any(),
                         2 => view! {
+                            <h2 id="onboarding-title">"What's an agent?"</h2>
+                            <p>"An agent is a model with a job: instructions, the tools it's allowed to call, and the model role it runs on. It decides what to do next, one step at a time."</p>
+                            <p>"Agents hand the conversation to each other, or call one another as subagents for a focused task. Give each one a narrow job and the right-sized model, and your network stays fast and cheap."</p>
+                        }.into_any(),
+                        3 => view! {
                             <h2 id="onboarding-title">"What's a plan?"</h2>
                             <p>"A DAG composed of tool calls and inference, structured with control flow. Step inputs can reference past step outputs, building and refining context."</p>
                             <p>"Start by deploying a simple agent with a bunch of tools. Dive will identify common or high-cost patterns and implement them as plans, reducing token spend and increasing accuracy and consistency."</p>
                         }.into_any(),
-                        3 => view! {
+                        4 => view! {
                             <h2 id="onboarding-title">"What's a tool?"</h2>
                             <p>"Anything an agent or a plan step can call: a shell command wrapped in a small YAML file, a tool from an MCP server, a prompt to a model, or another plan or agent."</p>
                             <p>"If you've used an MCP, you'll be right at home."</p>
                         }.into_any(),
-                        4 => view! {
+                        5 => view! {
                             <h2 id="onboarding-title">"What's a pack?"</h2>
                             <p>"A bundle of agents, plans and tools someone else wrote, installed from a git repo and pinned to a version, like "<code>"github"</code>" or "<code>"linear"</code>"."</p>
                             <p>"Packs are great for packaging common tools and behavior. Publish them for your team or the world."</p>
@@ -422,7 +410,7 @@ fn DraftStep(finish: Callback<String>, skip: Callback<()>, back: Callback<()>) -
         <h2 id="onboarding-title">"Build your first agent"</h2>
         <p>"The drafter interviews you, sketches the agents, plans and tools, builds them, and tests the whole thing before anything is saved. Pick a starting point or describe your own."</p>
         <div class="onboarding-starters">
-            {STARTERS.iter().enumerate().map(|(index, (title, detail, _))| view! {
+            {STARTERS.iter().take(3).enumerate().map(|(index, item)| view! {
                 <button
                     type="button"
                     class="onboarding-starter"
@@ -432,8 +420,8 @@ fn DraftStep(finish: Callback<String>, skip: Callback<()>, back: Callback<()>) -
                         custom.set(String::new());
                     }
                 >
-                    <span class="onboarding-starter-title">{*title}</span>
-                    <span class="onboarding-starter-detail">{*detail}</span>
+                    <span class="onboarding-starter-title">{item.title}</span>
+                    <span class="onboarding-starter-detail">{item.detail}</span>
                 </button>
             }).collect_view()}
         </div>
@@ -517,7 +505,10 @@ mod tests {
 
     #[test]
     fn typed_goals_win_over_the_picked_starter() {
-        assert_eq!(prompt_for("  ", Some(1)).as_deref(), Some(STARTERS[1].2));
+        assert_eq!(
+            prompt_for("  ", Some(1)).as_deref(),
+            Some(STARTERS[1].prompt)
+        );
         assert_eq!(
             prompt_for(" watch prices ", Some(1)).as_deref(),
             Some("watch prices")

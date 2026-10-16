@@ -20,7 +20,11 @@ use leptos::task::spawn_local;
 use loon_dive_ipc::ToolCallState;
 
 #[component]
-pub fn ChatPage(state: ChatState) -> impl IntoView {
+pub fn ChatPage(
+    state: ChatState,
+    plans: crate::plans::PlansState,
+    start_draft: Callback<loon_dive_ipc::DraftStart>,
+) -> impl IntoView {
     let title = move || {
         state
             .view
@@ -74,6 +78,10 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
         follow.pin();
     });
     view! {
+        <Show
+            when=move || !super::start::chat_blank(state)
+            fallback=move || view! { <super::start::ChatStart state plans start_draft /> }
+        >
         <section class="chat" aria-label="Chat">
             <header class="chat-head">
                 <h1 title=title>{title}</h1>
@@ -129,6 +137,7 @@ pub fn ChatPage(state: ChatState) -> impl IntoView {
             </div>
             <Composer state />
         </section>
+        </Show>
     }
 }
 

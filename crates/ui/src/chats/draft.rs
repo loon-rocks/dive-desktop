@@ -470,6 +470,10 @@ pub fn DraftPage(state: DraftState, on_delete: Callback<()>) -> impl IntoView {
         state.error.track();
     });
     view! {
+        <Show
+            when=move || !super::start::draft_blank(state)
+            fallback=move || view! { <super::start::DraftStartPage state /> }
+        >
         <section class="chat" aria-label="Draft">
             <header class="chat-head">
                 <h1>"Draft"</h1>
@@ -528,6 +532,7 @@ pub fn DraftPage(state: DraftState, on_delete: Callback<()>) -> impl IntoView {
                 </div>
             </form>
         </section>
+        </Show>
     }
 }
 

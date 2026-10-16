@@ -298,7 +298,16 @@ pub fn App() -> impl IntoView {
     });
 
     let left = move || settings.get().left_pane;
-    let right = move || settings.get().right_pane;
+    let blank = move || {
+        current.get() == Section::Chats
+            && problems_free(workspace)
+            && if drafts.open.get() {
+                crate::chats::start::draft_blank(drafts)
+            } else {
+                crate::chats::start::chat_blank(chats)
+            }
+    };
+    let right = move || settings.get().right_pane && !blank();
     let problems = move || match workspace.get().map(|state| state.status) {
         Some(WorkspaceStatus::Failed { problems }) => Some(problems),
         _ => None,
@@ -316,7 +325,7 @@ pub fn App() -> impl IntoView {
                     (None, Section::Chats) => if drafts.open.get() {
                         view! { <DraftPage state=drafts on_delete=delete_draft /> }.into_any()
                     } else {
-                        view! { <ChatPage state=chats /> }.into_any()
+                        view! { <ChatPage state=chats plans start_draft /> }.into_any()
                     },
                     (None, Section::Plans) => view! { <PlanPage state=plans start_draft tools /> }.into_any(),
                     (None, Section::Tools) => view! {
@@ -371,7 +380,7 @@ pub fn App() -> impl IntoView {
                 <Show when=move || !left()>
                     <PaneButton pane=Pane::Left shown=false on_click=Callback::new(move |_| toggle(Pane::Left)) />
                 </Show>
-                <Show when=move || !right()>
+                <Show when=move || !right() && !blank()>
                     <PaneButton pane=Pane::Right shown=false on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </Show>
             </main>
@@ -469,6 +478,13 @@ pub fn App() -> impl IntoView {
             <ScreenshotNotice screenshots />
         </div>
     }
+}
+
+fn problems_free(workspace: RwSignal<Option<WorkspaceState>>) -> bool {
+    !matches!(
+        workspace.get().map(|state| state.status),
+        Some(WorkspaceStatus::Failed { .. })
+    )
 }
 
 fn watch_os_theme(os_dark: RwSignal<bool>) {

@@ -188,6 +188,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
         seconds: Some(seconds),
     };
     Some(match name {
+        "empty" => (DraftNetwork::default(), Vec::new()),
         "interview" => (
             DraftNetwork {
                 interview: Some(interview(

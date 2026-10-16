@@ -7,6 +7,7 @@ pub mod list;
 pub mod markdown;
 pub mod network;
 pub mod page;
+pub mod start;
 pub mod turn;
 
 use crate::ipc;
