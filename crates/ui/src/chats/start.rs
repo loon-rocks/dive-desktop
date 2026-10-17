@@ -1,3 +1,4 @@
+use super::conversation::{AgentSelect, MessageInput, SendButton};
 use super::draft::DraftState;
 use super::{ChatState, DEFAULT_AGENT};
 use crate::ds::icons::TypeIcon;
@@ -97,25 +98,11 @@ fn StartComposer(
 ) -> impl IntoView {
     view! {
         <form class="start-composer" on:submit=move |event| { event.prevent_default(); send.run(()); }>
-            <textarea
-                rows="3"
-                aria-label="Message"
-                placeholder=move || placeholder.get()
-                prop:value=move || draft.get()
-                on:input=move |event| draft.set(event_target_value(&event))
-                on:keydown=move |event| {
-                    if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
-                        event.prevent_default();
-                        send.run(());
-                    }
-                }
-            ></textarea>
+            <MessageInput draft placeholder send rows=3 />
             <div class="start-composer-row">
                 {children()}
                 <span class="ds-spacer"></span>
-                <button type="submit" class="composer-send" aria-label="Send" title="Send (Enter)">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
-                </button>
+                <SendButton />
             </div>
         </form>
     }
@@ -141,15 +128,7 @@ pub fn ChatStart(
                     <label class="start-agent">
                         <TypeIcon kind=Kind::Agent size=13 />
                         <span class="visually-hidden">"Agent"</span>
-                        <select
-                            prop:value=move || state.agent.get()
-                            on:change=move |event| state.agent.set(event_target_value(&event))
-                        >
-                            {move || state.agents.get().into_iter().map(|agent| {
-                                let value = agent.name.clone();
-                                view! { <option value=value title=agent.description.clone()>{agent.name}</option> }
-                            }).collect_view()}
-                        </select>
+                        <AgentSelect agents=state.agents agent=state.agent />
                     </label>
                 </StartComposer>
                 <div class="start-quick">

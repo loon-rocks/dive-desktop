@@ -1,4 +1,5 @@
 pub mod blocks;
+pub mod conversation;
 pub mod detail;
 pub mod draft;
 pub mod fixtures;

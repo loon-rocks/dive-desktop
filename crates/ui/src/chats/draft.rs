@@ -1,3 +1,4 @@
+use super::conversation::{ChatHead, Composer, Conversation};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::header::DetailHeader;
@@ -247,72 +248,54 @@ pub fn DraftPage(state: DraftState, on_delete: Callback<()>) -> impl IntoView {
             fallback=move || view! { <super::start::DraftStartPage state /> }
         >
         <section class="chat" aria-label="Draft">
-            <header class="chat-head">
-                <div class="chat-head-title">
-                    <h1>"Draft"</h1>
-                    {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
-                </div>
-                <Button variant=Variant::Ghost on_click=on_delete>"Delete"</Button>
-            </header>
-            <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
-                <div class="chat-entries">
-                    <super::thread::ThreadEntries
-                        view=Signal::derive(move || state.view.get())
-                        pending=Signal::derive(move || state.pending.get())
-                        live=Signal::derive(move || state.live.get())
-                        author=Signal::derive(move || state.active.get())
-                    />
-                    {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
-                    {move || {
-                        let queue = state.approvals.get();
-                        let waiting = queue.len();
-                        queue.into_iter().next().map(|approval| view! { <ApprovalForm state approval waiting /> })
-                    }}
-                    {move || {
-                        let waiting = state.approvals.get().len();
-                        let quiet = state.live.get().is_some() && waiting == 0;
-                        (state.busy.get() && !quiet).then(|| {
-                            let text = match waiting {
-                                0 => "working".to_string(),
-                                1 => "waiting for your approval".to_string(),
-                                n => format!("waiting for {n} approvals"),
-                            };
-                            view! { <StatusLabel status=Status::Running text=text /> }
-                        })
-                    }}
-                    {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
-                </div>
-            </div>
-            <form class="composer" on:submit=move |event| { event.prevent_default(); state.send(); }>
-                <div class="composer-inner">
-                    <div class="composer-agent">
-                        <span>"Talking to"</span>
-                        {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
-                    </div>
-                    <div class="composer-box">
-                        <textarea
-                            rows="2"
-                            placeholder=move || if state.network.get().testing.is_some() {
-                                "Wait for the test to finish".to_string()
-                            } else {
-                                format!("Reply to {}", state.active.get())
-                            }
-                            aria-label="Message"
-                            prop:value=move || state.draft.get()
-                            on:input=move |event| state.draft.set(event_target_value(&event))
-                            on:keydown=move |event| {
-                                if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
-                                    event.prevent_default();
-                                    state.send();
-                                }
-                            }
-                        ></textarea>
-                        <button type="submit" class="composer-send" aria-label="Send" title="Send (Enter)">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
-                        </button>
-                    </div>
-                </div>
-            </form>
+            <ChatHead
+                title="Draft".to_string()
+                route=Signal::derive(move || {
+                    let active = state.active.get();
+                    (!active.is_empty()).then(|| (String::new(), active))
+                })
+                deletable=true
+                on_delete
+            />
+            <Conversation
+                follow
+                view=state.view
+                pending=state.pending
+                live=state.live
+                author=state.active
+                error=state.error
+            >
+                {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
+                {move || {
+                    let queue = state.approvals.get();
+                    let waiting = queue.len();
+                    queue.into_iter().next().map(|approval| view! { <ApprovalForm state approval waiting /> })
+                }}
+                {move || {
+                    let waiting = state.approvals.get().len();
+                    let quiet = state.live.get().is_some() && waiting == 0;
+                    (state.busy.get() && !quiet).then(|| {
+                        let text = match waiting {
+                            0 => "working".to_string(),
+                            1 => "waiting for your approval".to_string(),
+                            n => format!("waiting for {n} approvals"),
+                        };
+                        view! { <StatusLabel status=Status::Running text=text /> }
+                    })
+                }}
+            </Conversation>
+            <Composer
+                draft=state.draft
+                placeholder=Signal::derive(move || if state.network.get().testing.is_some() {
+                    "Wait for the test to finish".to_string()
+                } else {
+                    format!("Reply to {}", state.active.get())
+                })
+                send=Callback::new(move |_| state.send())
+            >
+                <span>"Talking to"</span>
+                {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
+            </Composer>
         </section>
         </Show>
     }
