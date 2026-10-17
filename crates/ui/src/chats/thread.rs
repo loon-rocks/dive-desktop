@@ -204,19 +204,12 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
             view! { <span class=class style=format!("flex-grow: {}", segment.ms.max(1)) title=segment.label.clone()></span> }
         })
         .collect_view();
-    let usage = match stats.cost_micros {
-        Some(cost) => format!(
-            "{} in \u{b7} {} out \u{b7} {}",
-            tokens(stats.input),
-            tokens(stats.output),
-            dollars(cost)
-        ),
-        None => format!(
-            "{} in \u{b7} {} out",
-            tokens(stats.input),
-            tokens(stats.output)
-        ),
-    };
+    let usage = format!(
+        "{} in \u{b7} {} out \u{b7} {}",
+        tokens(stats.input),
+        tokens(stats.output),
+        dollars(stats.cost_micros)
+    );
     view! {
         <div class="turn-timing">
             <div class="turn-strip-line">
@@ -250,10 +243,11 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
         .filter(|call| matches!(call, Call::Tool { hidden: false, .. }))
         .count();
     let custom = part_stats.map(|part| {
-        let took = match part.cost_micros {
-            Some(cost) => format!("{} \u{b7} {}", dollars(cost), duration(part.wall_ms())),
-            None => duration(part.wall_ms()),
-        };
+        let took = format!(
+            "{} \u{b7} {}",
+            dollars(part.cost_micros),
+            duration(part.wall_ms())
+        );
         GroupSummary {
             label: format!(
                 "{} \u{b7} {}",

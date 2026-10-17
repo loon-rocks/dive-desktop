@@ -88,7 +88,7 @@ pub struct TurnStats {
     pub tool_ms: u64,
     pub input: u64,
     pub output: u64,
-    pub cost_micros: Option<u64>,
+    pub cost_micros: u64,
 }
 
 impl TurnStats {
@@ -118,10 +118,7 @@ fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
 }
 
 pub fn stats(parts: &[Part]) -> Option<TurnStats> {
-    let mut stats = TurnStats {
-        cost_micros: Some(0),
-        ..TurnStats::default()
-    };
+    let mut stats = TurnStats::default();
     let mut batch: Vec<(String, bool, u64)> = Vec::new();
     for call in parts.iter().flat_map(|part| match part {
         Part::Calls(calls) => calls.as_slice(),
@@ -164,7 +161,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 }
                 stats.input += input;
                 stats.output += output;
-                stats.cost_micros = stats.cost_micros.zip(*cost_micros).map(|(a, b)| a + b);
+                stats.cost_micros += cost_micros.unwrap_or(0);
                 if *nested {
                     stats.nested_calls += 1;
                     continue;
@@ -590,7 +587,7 @@ mod tests {
         let stats = stats(parts).unwrap();
         assert_eq!((stats.model_calls, stats.model_ms), (2, 4000));
         assert_eq!((stats.tool_calls, stats.tool_ms), (2, 3800));
-        assert_eq!(stats.cost_micros, Some(10_000));
+        assert_eq!(stats.cost_micros, 10_000);
         assert_eq!((stats.input, stats.output), (2000, 100));
         let shape: Vec<(bool, bool, u64)> = stats
             .segments
@@ -612,12 +609,12 @@ mod tests {
     }
 
     #[test]
-    fn one_unpriced_model_call_hides_the_turn_s_cost() {
+    fn unpriced_model_calls_leave_the_known_cost_standing() {
         let blocks = group(vec![model("a", 100, Some(5), 0), model("a", 100, None, 0)]);
         let Block::Agent { parts, .. } = &blocks[0] else {
             panic!("{blocks:?}");
         };
-        assert_eq!(stats(parts).unwrap().cost_micros, None);
+        assert_eq!(stats(parts).unwrap().cost_micros, 5);
         assert!(!has_calls(match &parts[0] {
             Part::Calls(calls) => calls,
             _ => panic!("{parts:?}"),
@@ -654,7 +651,7 @@ mod tests {
         let stats = stats(parts).unwrap();
         assert_eq!((stats.model_calls, stats.nested_calls), (1, 1));
         assert_eq!(stats.wall_ms(), 5000);
-        assert_eq!(stats.cost_micros, Some(30));
+        assert_eq!(stats.cost_micros, 30);
         assert_eq!(stats.segments.len(), 2);
         let drafter = stats
             .roles
