@@ -924,7 +924,7 @@
   align-items: center;
   gap: 6px;
   width: 44px;
-  padding: 44px 6px 12px;
+  padding: 12px 6px;
   border-left: 1px solid var(--border);
   background: var(--pane);
 }
