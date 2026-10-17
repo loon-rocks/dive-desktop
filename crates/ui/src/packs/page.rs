@@ -1,4 +1,4 @@
-use super::{requirement_lines, unmet, PackTab, PacksState};
+use super::{requirement_lines, unmet, PackTab, PacksState, Pick};
 use crate::ds::button::{Button, Variant};
 use crate::ds::fields::{FieldItem, FieldRow};
 use crate::ds::icons::{PackName, TypeIcon};
@@ -7,13 +7,6 @@ use crate::ds::status::StatusLabel;
 use crate::ds::Kind;
 use leptos::prelude::*;
 use loon_dive_ipc::{PackFact, PackInfo, PackItem};
-
-#[derive(Clone, PartialEq)]
-enum Pick {
-    Preview,
-    Installed(String),
-    Available(String),
-}
 
 #[derive(Clone, PartialEq)]
 struct Entry {
@@ -85,25 +78,6 @@ fn entries(state: PacksState) -> Vec<Entry> {
         }
     }
     list
-}
-
-fn picked(state: PacksState) -> Option<Pick> {
-    if state.preview_selected.get() {
-        return Some(Pick::Preview);
-    }
-    if let Some(name) = state.available.get() {
-        return Some(Pick::Available(name));
-    }
-    state.selected.get().map(Pick::Installed)
-}
-
-fn choose(state: PacksState, pick: Pick, show_detail: Callback<()>) {
-    show_detail.run(());
-    match pick {
-        Pick::Preview => state.select_preview(),
-        Pick::Installed(name) => state.select_installed(name),
-        Pick::Available(name) => state.select_available(name),
-    }
 }
 
 fn plural(count: usize, one: &str) -> String {
@@ -207,14 +181,17 @@ pub fn PackPage(state: PacksState, show_detail: Callback<()>) -> impl IntoView {
                         };
                         return view! { <li class="pack-empty">{text}</li> }.into_any();
                     }
-                    let current = picked(state);
+                    let current = state.pick.get();
                     shown.into_iter().map(|entry| {
                         let selected = current.as_ref() == Some(&entry.pick);
                         let pick = entry.pick.clone();
                         let button_pick = entry.pick.clone();
                         let action = if entry.installed { "Manage" } else { "Install" };
                         view! {
-                            <li class="pack-card" class:selected=selected on:click=move |_| choose(state, pick.clone(), show_detail)>
+                            <li class="pack-card" class:selected=selected on:click=move |_| {
+                                show_detail.run(());
+                                state.select(pick.clone());
+                            }>
                                 <div class="pack-card-icon">{pack_icon(22)}</div>
                                 <div class="pack-card-body">
                                     <span class="pack-card-name">
@@ -236,7 +213,8 @@ pub fn PackPage(state: PacksState, show_detail: Callback<()>) -> impl IntoView {
                                     class=if entry.installed { "ds-button secondary" } else { "ds-button pack-card-install" }
                                     on:click=move |event| {
                                         event.stop_propagation();
-                                        choose(state, button_pick.clone(), show_detail);
+                                        show_detail.run(());
+                                        state.select(button_pick.clone());
                                     }
                                 >
                                     {action}
@@ -505,7 +483,6 @@ fn InstallControls(
             move || {
                 if rename {
                     state.preview.set(None);
-                    state.preview_selected.set(false);
                 }
             },
         );
@@ -612,7 +589,7 @@ pub fn PackDetail(
     set_secret: Callback<(String, String)>,
 ) -> impl IntoView {
     move || {
-        let (pack, installed, source, rename) = match picked(state)? {
+        let (pack, installed, source, rename) = match state.pick.get()? {
             Pick::Preview => {
                 let pack = state.preview.get()?;
                 (pack, false, state.preview_source.get(), true)

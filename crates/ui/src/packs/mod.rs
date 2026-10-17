@@ -13,15 +13,20 @@ pub enum PackTab {
     Updates,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Preview,
+    Installed(String),
+    Available(String),
+}
+
 #[derive(Clone, Copy)]
 pub struct PacksState {
     pub tab: RwSignal<PackTab>,
     pub preview: RwSignal<Option<PackInfo>>,
     pub preview_source: RwSignal<String>,
-    pub preview_selected: RwSignal<bool>,
     pub installed: RwSignal<Vec<PackInfo>>,
-    pub selected: RwSignal<Option<String>>,
-    pub available: RwSignal<Option<String>>,
+    pub pick: RwSignal<Option<Pick>>,
     pub registry: RwSignal<Option<Registry>>,
     pub busy: RwSignal<bool>,
     pub change: RwSignal<Option<Result<PackChange, String>>>,
@@ -33,10 +38,8 @@ impl PacksState {
             tab: RwSignal::new(PackTab::All),
             preview: RwSignal::new(None),
             preview_source: RwSignal::new(String::new()),
-            preview_selected: RwSignal::new(false),
             installed: RwSignal::new(Vec::new()),
-            selected: RwSignal::new(None),
-            available: RwSignal::new(None),
+            pick: RwSignal::new(None),
             registry: RwSignal::new(None),
             busy: RwSignal::new(false),
             change: RwSignal::new(None),
@@ -46,12 +49,8 @@ impl PacksState {
     pub fn reload(self) {
         spawn_local(async move {
             let installed = ipc::installed_packs().await.unwrap_or_default();
-            let keep = self
-                .selected
-                .get_untracked()
-                .filter(|name| installed.iter().any(|p| &p.name == name));
-            self.selected
-                .set(keep.or_else(|| installed.first().map(|p| p.name.clone())));
+            self.pick
+                .set(reloaded(self.pick.get_untracked(), &installed));
             self.installed.set(installed);
         });
     }
@@ -68,24 +67,26 @@ impl PacksState {
         });
     }
 
+    pub fn select(self, pick: Pick) {
+        match pick {
+            Pick::Preview => self.select_preview(),
+            Pick::Installed(name) => self.select_installed(name),
+            Pick::Available(name) => self.select_available(name),
+        }
+    }
+
     pub fn select_installed(self, name: String) {
-        self.preview_selected.set(false);
-        self.available.set(None);
         self.change.set(None);
-        self.selected.set(Some(name));
+        self.pick.set(Some(Pick::Installed(name)));
     }
 
     pub fn select_available(self, name: String) {
-        self.preview_selected.set(false);
-        self.selected.set(None);
         self.change.set(None);
-        self.available.set(Some(name));
+        self.pick.set(Some(Pick::Available(name)));
     }
 
     pub fn select_preview(self) {
-        self.selected.set(None);
-        self.available.set(None);
-        self.preview_selected.set(true);
+        self.pick.set(Some(Pick::Preview));
     }
 
     pub fn look(self, source: String, done: impl FnOnce(Result<(), String>) + 'static) {
@@ -104,7 +105,9 @@ impl PacksState {
     }
 
     pub fn available_pack(self) -> Option<AvailablePack> {
-        let name = self.available.get()?;
+        let Some(Pick::Available(name)) = self.pick.get() else {
+            return None;
+        };
         self.registry
             .get()?
             .packs
@@ -144,8 +147,20 @@ impl PacksState {
     }
 
     pub fn current(self) -> Option<PackInfo> {
-        let name = self.selected.get()?;
+        let Some(Pick::Installed(name)) = self.pick.get() else {
+            return None;
+        };
         self.installed.get().into_iter().find(|p| p.name == name)
+    }
+}
+
+pub fn reloaded(pick: Option<Pick>, installed: &[PackInfo]) -> Option<Pick> {
+    match pick {
+        pick @ Some(Pick::Preview | Pick::Available(_)) => pick,
+        Some(Pick::Installed(name)) if installed.iter().any(|p| p.name == name) => {
+            Some(Pick::Installed(name))
+        }
+        _ => installed.first().map(|p| Pick::Installed(p.name.clone())),
     }
 }
 
@@ -217,6 +232,29 @@ pub fn requirement_lines(pack: &PackInfo) -> Vec<Requirement> {
 mod tests {
     use super::*;
     use loon_dive_ipc::Requirements;
+
+    #[test]
+    fn reloading_keeps_a_surviving_pick_and_falls_back_to_the_first_installed_pack() {
+        let pack = |name: &str| PackInfo {
+            name: name.to_string(),
+            ..Default::default()
+        };
+        let installed = [pack("github"), pack("slack")];
+        let installed_pick = |name: &str| Some(Pick::Installed(name.to_string()));
+        assert_eq!(
+            reloaded(installed_pick("slack"), &installed),
+            installed_pick("slack")
+        );
+        assert_eq!(
+            reloaded(installed_pick("gone"), &installed),
+            installed_pick("github")
+        );
+        assert_eq!(reloaded(None, &installed), installed_pick("github"));
+        assert_eq!(reloaded(installed_pick("gone"), &[]), None);
+        let registry = Some(Pick::Available("words".to_string()));
+        assert_eq!(reloaded(registry.clone(), &installed), registry);
+        assert_eq!(reloaded(Some(Pick::Preview), &[]), Some(Pick::Preview));
+    }
 
     #[test]
     fn requirement_lines_mark_what_is_unmet() {

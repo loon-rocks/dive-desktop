@@ -169,7 +169,7 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             (Some(source), _) if source.contains('/') => targets.packs.look(source, |_| {}),
             (Some(name), _) => targets.packs.select_available(name),
             (None, Some(name)) => targets.packs.select_installed(name),
-            (None, None) => targets.packs.selected.set(None),
+            (None, None) => targets.packs.pick.set(None),
         },
         ShotSection::Settings => {
             targets
