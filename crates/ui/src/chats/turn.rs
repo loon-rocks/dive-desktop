@@ -235,6 +235,30 @@ pub fn clock(at: i64) -> (String, String) {
     )
 }
 
+pub fn labelled(name: String) -> (Kind, String) {
+    crate::ds::link::target(Kind::Tool, &name).unwrap_or((Kind::Tool, name))
+}
+
+pub fn calls_label(names: &[String], models: usize) -> String {
+    let count = |kind: Kind| {
+        names
+            .iter()
+            .filter(|name| crate::agents::detail::kind_of(name) == kind)
+            .count()
+    };
+    [
+        (count(Kind::Plan), "plan", "plans"),
+        (count(Kind::Agent), "agent", "agents"),
+        (count(Kind::Tool), "tool", "tools"),
+        (models, "model call", "model calls"),
+    ]
+    .into_iter()
+    .filter(|(count, _, _)| *count > 0)
+    .map(|(count, one, many)| format!("{count} {}", if count == 1 { one } else { many }))
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ")
+}
+
 pub fn tool_row(
     name: String,
     glyph: Option<Glyph>,
@@ -244,11 +268,12 @@ pub fn tool_row(
     took: Option<String>,
 ) -> AnyView {
     let hover = summary.clone();
+    let (kind, name) = labelled(name);
     view! {
         <div class="call-row">
             <span class=class title=label aria-label=label>{glyph.map(|glyph| view! { <GlyphIcon glyph /> })}</span>
             <span class="call-name">
-                <TypeIcon kind=Kind::Tool size=12 />
+                <TypeIcon kind size=12 />
                 {name}
                 {(!summary.is_empty()).then(|| view! { <span class="call-meta" title=hover>{summary}</span> })}
             </span>
@@ -267,6 +292,7 @@ pub fn nested_tool_row(
     children: Vec<AnyView>,
 ) -> AnyView {
     let Disclosure { open, toggle } = disclosure(key);
+    let (kind, name) = labelled(name);
     let (glyph, class, label) = if failed {
         (Glyph::Cross, "call-status failed", "failed")
     } else {
@@ -292,7 +318,7 @@ pub fn nested_tool_row(
                     <svg class="call-group-chev" class:open=open width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M9 6l6 6-6 6" />
                     </svg>
-                    <TypeIcon kind=Kind::Tool size=12 />
+                    <TypeIcon kind size=12 />
                     {name}
                     <span class="call-meta">{format!("{calls} call{}", if calls == 1 { "" } else { "s" })}</span>
                 </span>
@@ -307,6 +333,26 @@ pub fn nested_tool_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plans_and_agents_are_counted_as_themselves() {
+        let names = [
+            "plan__search",
+            "agent__reviewer",
+            "github__tool__git_log",
+            "user__x",
+        ]
+        .map(String::from);
+        assert_eq!(
+            calls_label(&names, 2),
+            "1 plan \u{b7} 1 agent \u{b7} 2 tools \u{b7} 2 model calls"
+        );
+        assert_eq!(calls_label(&names[2..3], 0), "1 tool");
+        assert_eq!(
+            labelled("plan__search".into()),
+            (Kind::Plan, "search".into())
+        );
+    }
 
     #[test]
     fn a_finished_group_folds_every_call() {

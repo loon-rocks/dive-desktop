@@ -840,7 +840,6 @@ body {
 
 .call-name .ds-type-icon {
   flex: none;
-  color: var(--tool-ink);
 }
 
 .call-meta {

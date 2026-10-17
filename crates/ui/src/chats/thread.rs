@@ -4,8 +4,8 @@ use super::blocks::{
 };
 use super::network::{InterviewCard, RestateCard, SubagentBlock, TestAnswerCard};
 use super::turn::{
-    call_group, call_group_with, clock, handoff_view, markdown_view, model_row, nested_tool_row,
-    tool_row, GroupRow, GroupSummary, TurnHead,
+    call_group, call_group_with, calls_label, clock, handoff_view, markdown_view, model_row,
+    nested_tool_row, tool_row, GroupRow, GroupSummary, TurnHead,
 };
 use crate::ds::state::{Glyph, Status};
 use crate::ds::status::StatusLabel;
@@ -318,10 +318,17 @@ fn nested_views(key: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
 
 fn call_card(key: String, calls: Vec<Call>) -> AnyView {
     let part_stats = stats(&[Part::Calls(calls.clone())]);
-    let tool_count = calls
+    let tool_names: Vec<String> = calls
         .iter()
-        .filter(|call| matches!(call, Call::Tool { hidden: false, .. }))
-        .count();
+        .filter_map(|call| match call {
+            Call::Tool {
+                name,
+                hidden: false,
+                ..
+            } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
     let custom = part_stats.map(|part| {
         let took = format!(
             "{} \u{b7} {}",
@@ -329,11 +336,7 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
             duration(part.wall_ms())
         );
         GroupSummary {
-            label: format!(
-                "{} \u{b7} {}",
-                plural(tool_count, "tool", "tools"),
-                plural(part.model_calls, "model call", "model calls")
-            ),
+            label: calls_label(&tool_names, part.model_calls),
             took,
         }
     });
@@ -479,12 +482,15 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
             *models = 0;
             return;
         }
+        let names: Vec<String> = rows
+            .iter()
+            .filter_map(|row| match row {
+                LiveRow::Tool(name, ..) => Some(name.clone()),
+                LiveRow::Model(..) => None,
+            })
+            .collect();
         let custom = (*models > 0).then(|| GroupSummary {
-            label: format!(
-                "{} \u{b7} {}",
-                plural(*tools, "tool", "tools"),
-                plural(*models, "model call", "model calls")
-            ),
+            label: calls_label(&names, *models),
             took: String::new(),
         });
         let group_rows = std::mem::take(rows)
