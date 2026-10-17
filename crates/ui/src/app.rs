@@ -15,8 +15,7 @@ use crate::plans::PlansState;
 use crate::section::Section;
 use crate::settings::secrets::{self, SecretDetail, SecretDialog, SecretsState};
 use crate::settings::{SettingsPage, Tab};
-use crate::shell::icons::PaneIcon;
-use crate::shell::nav::Nav;
+use crate::shell::nav::{Nav, NavRail};
 use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
 use crate::shell::screenshot::{ScreenshotNotice, Screenshots};
@@ -356,8 +355,14 @@ pub fn App() -> impl IntoView {
             class:resizing=move || resizing.get()
             style=move || format!("--right-width: {}px", settings.get().right_width)
         >
+            <NavRail
+                current
+                workspace
+                open=Signal::derive(left)
+                toggle=Callback::new(move |_| toggle(Pane::Left))
+            />
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
-                <Nav current workspace activity chats agents plans tools start_draft on_hide=Callback::new(move |_| toggle(Pane::Left)) />
+                <Nav current workspace activity chats agents plans tools start_draft />
             </div>
             <main class="main">
                 {move || match (problems(), current.get()) {
@@ -435,9 +440,6 @@ pub fn App() -> impl IntoView {
                     }
                     .into_any(),
                 }}
-                <Show when=move || !left()>
-                    <PaneButton pane=Pane::Left shown=false on_click=Callback::new(move |_| toggle(Pane::Left)) />
-                </Show>
             </main>
             <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
                 <div
@@ -583,31 +585,6 @@ fn watch_os_theme(os_dark: RwSignal<bool>) {
     let on_change = Closure::<dyn FnMut()>::new(move || os_dark.set(watched.matches()));
     query.set_onchange(Some(on_change.as_ref().unchecked_ref()));
     on_change.forget();
-}
-
-#[component]
-pub fn PaneButton(pane: Pane, shown: bool, on_click: Callback<()>) -> impl IntoView {
-    let (label, shortcut) = match pane {
-        Pane::Left => ("left sidebar", "⌘B"),
-        Pane::Right => ("detail panel", "⌥⌘B"),
-    };
-    let verb = if shown { "Hide" } else { "Show" };
-    let side = match pane {
-        Pane::Left => "pane-button left",
-        Pane::Right => "pane-button right",
-    };
-    view! {
-        <button
-            type="button"
-            class=side
-            aria-label=format!("{verb} {label}")
-            aria-expanded=shown.to_string()
-            title=format!("{verb} {label} ({shortcut})")
-            on:click=move |_| on_click.run(())
-        >
-            <PaneIcon pane />
-        </button>
-    }
 }
 
 #[component]

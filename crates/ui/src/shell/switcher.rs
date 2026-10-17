@@ -29,7 +29,7 @@ pub fn entries(state: &WorkspaceState) -> Vec<Entry> {
 }
 
 #[component]
-pub fn WorkspaceSwitcher(workspace: RwSignal<Option<WorkspaceState>>) -> impl IntoView {
+pub fn ProjectPicker(workspace: RwSignal<Option<WorkspaceState>>) -> impl IntoView {
     let open = RwSignal::new(false);
     let choose = move |entry: Entry| {
         open.set(false);
@@ -45,30 +45,32 @@ pub fn WorkspaceSwitcher(workspace: RwSignal<Option<WorkspaceState>>) -> impl In
             }
         });
     };
+    let label = move || {
+        workspace
+            .get()
+            .map(|state| format!("{} \u{b7} {}", state.current.name, state.current.display))
+            .unwrap_or_default()
+    };
     view! {
-        <div class="switcher">
+        <div class="switcher rail-switcher">
             <button
                 type="button"
-                class="workspace-button"
+                class="rail-item"
+                class:open=move || open.get()
                 aria-haspopup="menu"
                 aria-expanded=move || open.get().to_string()
+                aria-label=move || format!("Project: {}, change project", label())
+                title=label
                 on:click=move |_| open.update(|open| *open = !*open)
             >
-                <span class="labels">
-                    <b class="name">
-                        {move || workspace.get().map(|state| state.current.name).unwrap_or_default()}
-                    </b>
-                    <span class="path">
-                        {move || workspace.get().map(|state| state.current.display).unwrap_or_default()}
-                    </span>
-                </span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M6 9l6 6 6-6" />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l9 5-9 5-9-5z" />
+                    <path d="M3 13l9 5 9-5" />
                 </svg>
             </button>
             <Show when=move || open.get()>
                 <div class="menu-scrim" on:click=move |_| open.set(false)></div>
-                <div class="menu" role="menu">
+                <div class="menu rail-menu" role="menu" aria-label="Projects">
                     {move || {
                         workspace
                             .get()

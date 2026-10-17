@@ -1,7 +1,6 @@
 use crate::ds::icons::{Tone, TypeIcon};
 use crate::ds::Kind;
 use crate::section::Section;
-use crate::shell::panes::Pane;
 use leptos::prelude::*;
 
 #[component]
@@ -29,28 +28,6 @@ pub fn SectionIcon(section: Section) -> impl IntoView {
                 <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
                 <circle cx="16" cy="7" r="2" />
                 <circle cx="10" cy="17" r="2" />
-            </svg>
-        }
-        .into_any(),
-    }
-}
-
-#[component]
-pub fn PaneIcon(pane: Pane) -> impl IntoView {
-    match pane {
-        Pane::Left => view! {
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M9 4v16" />
-                <path d="M3.9 5h4.2v14H3.9z" fill="currentColor" stroke="none" />
-            </svg>
-        }
-        .into_any(),
-        Pane::Right => view! {
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M15 4v16" />
-                <path d="M15.9 5h4.2v14h-4.2z" fill="currentColor" stroke="none" />
             </svg>
         }
         .into_any(),

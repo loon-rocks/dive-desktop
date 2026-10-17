@@ -1,6 +1,5 @@
 use crate::agents::list::AgentList;
 use crate::agents::AgentsState;
-use crate::app::PaneButton;
 use crate::chats::list::ThreadList;
 use crate::chats::ChatState;
 use crate::plans::list::PlanList;
@@ -8,14 +7,67 @@ use crate::plans::PlansState;
 use crate::section::Section;
 use crate::shell::activity::ActivityIndicator;
 use crate::shell::icons::SectionIcon;
-use crate::shell::panes::Pane;
-use crate::shell::switcher::WorkspaceSwitcher;
+use crate::shell::switcher::ProjectPicker;
 use crate::tools::list::ToolList;
 use crate::tools::ToolsState;
 use leptos::prelude::*;
 use loon_dive_ipc::{ActivityItem, WorkspaceState};
 
 #[component]
+pub fn NavRail(
+    current: RwSignal<Section>,
+    workspace: RwSignal<Option<WorkspaceState>>,
+    #[prop(into)] open: Signal<bool>,
+    toggle: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <nav class="nav-rail" aria-label="Main">
+            <div class="titlebar" data-tauri-drag-region></div>
+            <ProjectPicker workspace />
+            {Section::PRIMARY
+                .into_iter()
+                .map(|section| view! { <RailItem section current /> })
+                .collect_view()}
+            <span class="ds-spacer"></span>
+            <RailItem section=Section::Settings current />
+            <button
+                type="button"
+                class="rail-item"
+                aria-label=move || if open.get() { "Hide left sidebar" } else { "Show left sidebar" }
+                title=move || if open.get() { "Hide left sidebar (\u{2318}B)" } else { "Show left sidebar (\u{2318}B)" }
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| toggle.run(())
+            >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                    <path d="M9 4v16"></path>
+                    <Show when=move || open.get()>
+                        <path d="M3.9 5h4.2v14H3.9z" fill="currentColor" stroke="none"></path>
+                    </Show>
+                </svg>
+            </button>
+        </nav>
+    }
+}
+
+#[component]
+fn RailItem(section: Section, current: RwSignal<Section>) -> impl IntoView {
+    view! {
+        <button
+            type="button"
+            class="rail-item"
+            aria-label=section.label()
+            title=section.label()
+            aria-current=move || (current.get() == section).then_some("page")
+            on:click=move |_| current.set(section)
+        >
+            <SectionIcon section />
+        </button>
+    }
+}
+
+#[component]
+#[allow(clippy::too_many_arguments)]
 pub fn Nav(
     current: RwSignal<Section>,
     workspace: RwSignal<Option<WorkspaceState>>,
@@ -25,56 +77,55 @@ pub fn Nav(
     plans: PlansState,
     tools: ToolsState,
     start_draft: Callback<loon_dive_ipc::DraftStart>,
-    on_hide: Callback<()>,
 ) -> impl IntoView {
+    let project = move || {
+        workspace
+            .get()
+            .map(|state| state.current.name)
+            .unwrap_or_default()
+    };
+    let action = move || {
+        match current.get() {
+        Section::Chats => Some(view! {
+            <button
+                type="button"
+                class="icon-button"
+                aria-label="New chat"
+                title="New chat"
+                on:click=move |_| chats.new_chat()
+            >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+            </button>
+        }
+        .into_any()),
+        Section::Agents => Some(view! {
+            <button
+                type="button"
+                class="icon-button"
+                aria-label="New draft"
+                title="Draft a new agent network"
+                on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: None })
+            >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+            </button>
+        }
+        .into_any()),
+        _ => None,
+    }
+    };
     view! {
-        <nav class="nav" aria-label="Main">
+        <nav class="nav" aria-label="Section">
             <div class="titlebar" data-tauri-drag-region></div>
-            <WorkspaceSwitcher workspace />
-            <div class="nav-items">
-                {Section::PRIMARY
-                    .into_iter()
-                    .map(|section| match section {
-                        Section::Chats => view! {
-                            <div class="nav-row">
-                                <NavItem section current />
-                                <button
-                                    type="button"
-                                    class="icon-button nav-row-action"
-                                    aria-label="New chat"
-                                    title="New chat"
-                                    on:click=move |_| {
-                                        chats.new_chat();
-                                        current.set(Section::Chats);
-                                    }
-                                >
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                                        <path d="M12 5v14M5 12h14" />
-                                    </svg>
-                                </button>
-                            </div>
-                        }
-                        .into_any(),
-                        Section::Agents => view! {
-                            <div class="nav-row">
-                                <NavItem section current />
-                                <button
-                                    type="button"
-                                    class="icon-button nav-row-action"
-                                    aria-label="New draft"
-                                    title="Draft a new agent network"
-                                    on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: None })
-                                >
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                                        <path d="M12 5v14M5 12h14" />
-                                    </svg>
-                                </button>
-                            </div>
-                        }
-                        .into_any(),
-                        _ => view! { <NavItem section current /> }.into_any(),
-                    })
-                    .collect_view()}
+            <div class="nav-head">
+                <span class="nav-heading">
+                    <b>{move || current.get().label()}</b>
+                    <span class="nav-project">{project}</span>
+                </span>
+                {action}
             </div>
             {move || match current.get() {
                 Section::Chats => view! { <ThreadList state=chats start_draft /> }.into_any(),
@@ -84,23 +135,6 @@ pub fn Nav(
                 _ => view! { <div class="nav-spacer"></div> }.into_any(),
             }}
             <ActivityIndicator items=activity />
-            <NavItem section=Section::Settings current />
-            <PaneButton pane=Pane::Left shown=true on_click=on_hide />
         </nav>
-    }
-}
-
-#[component]
-fn NavItem(section: Section, current: RwSignal<Section>) -> impl IntoView {
-    view! {
-        <button
-            type="button"
-            class="nav-item"
-            aria-current=move || (current.get() == section).then_some("page")
-            on:click=move |_| current.set(section)
-        >
-            <SectionIcon section />
-            {section.label()}
-        </button>
     }
 }
