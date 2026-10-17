@@ -4,15 +4,15 @@ use super::blocks::{
 };
 use super::network::{InterviewCard, RestateCard, SubagentBlock, TestAnswerCard};
 use super::turn::{
-    call_group, call_group_with, clock, handoff_view, markdown_view, model_row, tool_row, GroupRow,
-    GroupSummary, TurnHead,
+    call_group, call_group_with, clock, handoff_view, markdown_view, model_row, nested_tool_row,
+    tool_row, GroupRow, GroupSummary, TurnHead,
 };
 use crate::ds::state::{Glyph, Status};
 use crate::ds::status::StatusLabel;
 use crate::shell::activity::QuestionForm;
 use crate::shell::transcript::{Line, ToolState, Transcript};
 use leptos::prelude::*;
-use loon_dive_ipc::{DraftKind, ThreadView, ToolCallState, ToolCard};
+use loon_dive_ipc::{DraftKind, NestedCall, ThreadView, ToolCallState, ToolCard};
 
 #[component]
 pub fn ThreadEntries(
@@ -240,6 +240,82 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
     .into_any()
 }
 
+fn nested_count(calls: &[NestedCall]) -> usize {
+    calls
+        .iter()
+        .map(|call| match call {
+            NestedCall::Model(_) => 1,
+            NestedCall::Tool { calls, .. } => 1 + nested_count(calls),
+        })
+        .sum()
+}
+
+fn nested_cost(calls: &[NestedCall]) -> Option<u64> {
+    calls
+        .iter()
+        .filter_map(|call| match call {
+            NestedCall::Model(model) => model.cost_micros,
+            NestedCall::Tool { calls, .. } => nested_cost(calls),
+        })
+        .reduce(|sum, cost| sum + cost)
+}
+
+fn nest(
+    key: String,
+    name: String,
+    failed: bool,
+    ms: Option<u64>,
+    calls: Vec<NestedCall>,
+) -> AnyView {
+    let took = priced(nested_cost(&calls), ms);
+    let count = nested_count(&calls);
+    let children = nested_views(&key, calls);
+    nested_tool_row(key, name, failed, count, took, children)
+}
+
+fn nested_views(key: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
+    calls
+        .into_iter()
+        .enumerate()
+        .map(|(index, call)| match call {
+            NestedCall::Model(model) => model_row(
+                model.role,
+                model.model,
+                model.decision,
+                format!(
+                    "{} \u{2192} {}",
+                    tokens(model.input_tokens),
+                    tokens(model.output_tokens)
+                ),
+                priced(model.cost_micros, Some(model.ms)),
+            ),
+            NestedCall::Tool {
+                name,
+                ms,
+                failed,
+                calls,
+            } if !calls.is_empty() => nest(format!("{key}/{index}"), name, failed, Some(ms), calls),
+            NestedCall::Tool {
+                name, ms, failed, ..
+            } => {
+                let (glyph, class, label) = if failed {
+                    (Glyph::Cross, "call-status failed", "failed")
+                } else {
+                    (Glyph::Check, "call-status done", "done")
+                };
+                tool_row(
+                    name,
+                    Some(glyph),
+                    class,
+                    label,
+                    String::new(),
+                    Some(duration(ms)),
+                )
+            }
+        })
+        .collect()
+}
+
 fn call_card(key: String, calls: Vec<Call>) -> AnyView {
     let part_stats = stats(&[Part::Calls(calls.clone())]);
     let tool_count = calls
@@ -263,13 +339,29 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
     });
     let rows = calls
         .into_iter()
-        .filter(|call| {
+        .enumerate()
+        .filter(|(_, call)| {
             !matches!(
                 call,
                 Call::Tool { hidden: true, .. } | Call::Model { nested: true, .. }
             )
         })
-        .map(|call| match call {
+        .map(|(index, call)| match call {
+            Call::Tool {
+                name,
+                state,
+                ms,
+                nested,
+                ..
+            } if !nested.is_empty() => {
+                let failed = state == ToolCallState::Failed;
+                GroupRow {
+                    view: nest(format!("{key}/{index}"), name, failed, ms, nested),
+                    running: false,
+                    failed,
+                    ms,
+                }
+            }
             Call::Tool {
                 name,
                 state,
@@ -361,6 +453,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 summary: String::new(),
                 ms: *ms,
                 hidden: is_subagent_tool(name),
+                nested: Vec::new(),
             }),
             _ => None,
         })

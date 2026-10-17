@@ -3047,6 +3047,41 @@ button.shape-row:not(:disabled):hover {
   border-bottom: 0;
 }
 
+.call-nest-head {
+  cursor: pointer;
+}
+
+.call-nest-head:hover {
+  background: var(--raised);
+}
+
+.call-nest-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.call-nest-head .call-group-chev {
+  color: var(--muted);
+}
+
+.call-nest-rows {
+  display: none;
+  flex-direction: column;
+  margin-left: 18px;
+  border-bottom: 1px solid var(--row-divider);
+  border-left: 1px solid var(--row-divider);
+}
+
+.call-nest-rows.open {
+  display: flex;
+}
+
+.call-nest-rows > .call-row:last-child,
+.call-nest:last-child > .call-nest-rows,
+.call-nest:last-child > .call-nest-head[aria-expanded="false"] {
+  border-bottom: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .call-group-chev {
     transition: none;

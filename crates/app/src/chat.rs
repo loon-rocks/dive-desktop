@@ -6,8 +6,8 @@ use graph_llm::types::ChatMessage;
 use graph_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use graph_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedModel, ThreadSummary,
-    ThreadView, ToolCallState, ToolCard,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedCall, NestedModel,
+    ThreadSummary, ThreadView, ToolCallState, ToolCard,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -135,21 +135,21 @@ pub fn attributed(site: &str, author: &str) -> String {
         .unwrap_or_else(|| author.to_string())
 }
 
-pub fn nested_models(
+pub fn nested_calls(
     calls: &[Call],
     author: &str,
     prices: &BTreeMap<String, ModelPrice>,
-) -> Vec<NestedModel> {
-    let mut out = Vec::new();
-    for call in calls {
-        match call {
+) -> Vec<NestedCall> {
+    calls
+        .iter()
+        .map(|call| match call {
             Call::Model {
                 role,
                 site,
                 decision,
                 ms,
                 usage,
-            } => out.push(NestedModel {
+            } => NestedCall::Model(NestedModel {
                 agent: attributed(site, author),
                 role: role.clone(),
                 decision: *decision,
@@ -163,10 +163,19 @@ pub fn nested_models(
                     .get(&usage.model)
                     .map(|price| (cost(price, usage) * 1_000_000.0).round() as u64),
             }),
-            Call::Tool { calls, .. } => out.extend(nested_models(calls, author, prices)),
-        }
-    }
-    out
+            Call::Tool {
+                name,
+                ms,
+                is_error,
+                calls,
+            } => NestedCall::Tool {
+                name: name.clone(),
+                ms: *ms,
+                failed: *is_error,
+                calls: nested_calls(calls, author, prices),
+            },
+        })
+        .collect()
 }
 
 pub fn entries(
@@ -211,7 +220,7 @@ pub fn entries(
                         |view| matches!(view, EntryView::Tool { id, .. } if id == tool_call_id),
                     );
                     if let Some(EntryView::Tool { nested, .. }) = found {
-                        *nested = nested_models(&entry.calls, &entry.author, prices);
+                        *nested = nested_calls(&entry.calls, &entry.author, prices);
                     }
                 }
             }
@@ -1141,12 +1150,19 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        assert_eq!(nested.len(), 2);
-        assert_eq!(nested[0].agent, "tool_drafter");
-        assert_eq!(nested[0].cost_micros, Some(3150));
-        assert_eq!(nested[1].agent, "network_drafter");
-        assert!(nested[1].decision);
-        assert_eq!(nested[1].cost_micros, None);
+        let [NestedCall::Model(drafter), NestedCall::Tool { name, calls, .. }] = nested.as_slice()
+        else {
+            panic!("{nested:?}");
+        };
+        assert_eq!(drafter.agent, "tool_drafter");
+        assert_eq!(drafter.cost_micros, Some(3150));
+        assert_eq!(name, "plan__compose_plan");
+        let [NestedCall::Model(judge)] = calls.as_slice() else {
+            panic!("{calls:?}");
+        };
+        assert_eq!(judge.agent, "network_drafter");
+        assert!(judge.decision);
+        assert_eq!(judge.cost_micros, None);
         let rows = usage(&thread, &prices);
         let calls: Vec<(&str, u64, u64)> = rows
             .iter()

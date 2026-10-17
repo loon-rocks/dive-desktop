@@ -66,7 +66,7 @@ pub enum EntryView {
         #[serde(default)]
         card: Option<ToolCard>,
         #[serde(default)]
-        nested: Vec<NestedModel>,
+        nested: Vec<NestedCall>,
     },
     Handoff {
         from: String,
@@ -91,6 +91,20 @@ pub enum EntryView {
         is_error: bool,
         #[serde(default)]
         seconds: Option<f64>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NestedCall {
+    Model(NestedModel),
+    Tool {
+        name: String,
+        ms: u64,
+        #[serde(default)]
+        failed: bool,
+        #[serde(default)]
+        calls: Vec<NestedCall>,
     },
 }
 
@@ -185,7 +199,7 @@ mod tests {
                     state: ToolCallState::Done,
                     summary: String::new(),
                     ms: None,
-                    nested: vec![NestedModel {
+                    nested: vec![NestedCall::Model(NestedModel {
                         agent: "tool_drafter".to_string(),
                         role: "drafter".to_string(),
                         decision: false,
@@ -194,7 +208,7 @@ mod tests {
                         output_tokens: 40,
                         ms: 1200,
                         cost_micros: Some(3000),
-                    }],
+                    })],
                     card: Some(ToolCard::Interview {
                         intro: "My read.".to_string(),
                         confidence: 70,

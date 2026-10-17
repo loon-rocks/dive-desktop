@@ -98,6 +98,31 @@ pub fn fold(rows: &[(bool, bool, Option<u64>)]) -> (Vec<usize>, Vec<usize>, Fold
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Disclosure {
+    pub open: Signal<bool>,
+    pub toggle: Callback<()>,
+}
+
+pub fn disclosure(key: String) -> Disclosure {
+    let groups = use_context::<OpenGroups>();
+    let local = RwSignal::new(false);
+    let watched = key.clone();
+    let open = Signal::derive(move || match groups {
+        Some(groups) => groups.0.with(|set| set.contains(&watched)),
+        None => local.get(),
+    });
+    let toggle = Callback::new(move |_: ()| match groups {
+        Some(groups) => groups.0.update(|set| {
+            if !set.remove(&key) {
+                set.insert(key.clone());
+            }
+        }),
+        None => local.update(|open| *open = !*open),
+    });
+    Disclosure { open, toggle }
+}
+
 pub fn call_group(key: String, rows: Vec<GroupRow>) -> AnyView {
     call_group_with(key, rows, None)
 }
@@ -120,23 +145,7 @@ pub fn call_group_with(key: String, rows: Vec<GroupRow>, custom: Option<GroupSum
     if folded_views.is_empty() {
         return view! { <div class="call-card">{shown_views}</div> }.into_any();
     }
-    let groups = use_context::<OpenGroups>();
-    let local = RwSignal::new(false);
-    let open = {
-        let key = key.clone();
-        move || match groups {
-            Some(groups) => groups.0.with(|set| set.contains(&key)),
-            None => local.get(),
-        }
-    };
-    let toggle = move |_| match groups {
-        Some(groups) => groups.0.update(|set| {
-            if !set.remove(&key) {
-                set.insert(key.clone());
-            }
-        }),
-        None => local.update(|open| *open = !*open),
-    };
+    let Disclosure { open, toggle } = disclosure(key);
     let plain = custom.is_none();
     let (label, took) = match custom {
         Some(custom) => (custom.label, Some(custom.took)),
@@ -169,11 +178,9 @@ pub fn call_group_with(key: String, rows: Vec<GroupRow>, custom: Option<GroupSum
             view! { <span class=class style=format!("flex-grow: {grow}")></span> }
         })
         .collect_view();
-    let expanded = open.clone();
-    let shows = open.clone();
     view! {
         <div class="call-card">
-            <button type="button" class="call-group" aria-expanded=move || expanded().to_string() on:click=toggle>
+            <button type="button" class="call-group" aria-expanded=move || open.get().to_string() on:click=move |_| toggle.run(())>
                 <svg class="call-group-chev" class:open=open width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 6l6 6-6 6" />
                 </svg>
@@ -183,7 +190,7 @@ pub fn call_group_with(key: String, rows: Vec<GroupRow>, custom: Option<GroupSum
                 {(summary.failed > 0).then(|| view! { <span class="call-group-failed">{format!("\u{b7} {} failed", summary.failed)}</span> })}
                 {took.map(|took| view! { <span class="call-took">{took}</span> })}
             </button>
-            <div class="call-group-rows" class:open=shows>{folded_views}</div>
+            <div class="call-group-rows" class:open=open>{folded_views}</div>
             {shown_views}
         </div>
     }
@@ -246,6 +253,52 @@ pub fn tool_row(
                 {(!summary.is_empty()).then(|| view! { <span class="call-meta" title=hover>{summary}</span> })}
             </span>
             {took.map(|took| view! { <span class="call-took">{took}</span> })}
+        </div>
+    }
+    .into_any()
+}
+
+pub fn nested_tool_row(
+    key: String,
+    name: String,
+    failed: bool,
+    calls: usize,
+    took: Option<String>,
+    children: Vec<AnyView>,
+) -> AnyView {
+    let Disclosure { open, toggle } = disclosure(key);
+    let (glyph, class, label) = if failed {
+        (Glyph::Cross, "call-status failed", "failed")
+    } else {
+        (Glyph::Check, "call-status done", "done")
+    };
+    view! {
+        <div class="call-nest">
+            <div
+                class="call-row call-nest-head"
+                role="button"
+                tabindex="0"
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| toggle.run(())
+                on:keydown=move |event| {
+                    if event.key() == "Enter" || event.key() == " " {
+                        event.prevent_default();
+                        toggle.run(());
+                    }
+                }
+            >
+                <span class=class title=label aria-label=label><GlyphIcon glyph /></span>
+                <span class="call-name">
+                    <svg class="call-group-chev" class:open=open width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 6l6 6-6 6" />
+                    </svg>
+                    <TypeIcon kind=Kind::Tool size=12 />
+                    {name}
+                    <span class="call-meta">{format!("{calls} call{}", if calls == 1 { "" } else { "s" })}</span>
+                </span>
+                {took.map(|took| view! { <span class="call-took">{took}</span> })}
+            </div>
+            <div class="call-nest-rows" class:open=open>{children}</div>
         </div>
     }
     .into_any()

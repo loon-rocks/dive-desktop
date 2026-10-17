@@ -1,4 +1,4 @@
-use loon_dive_ipc::{EntryView, ToolCallState, ToolCard};
+use loon_dive_ipc::{EntryView, NestedCall, ToolCallState, ToolCard};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
@@ -8,6 +8,7 @@ pub enum Call {
         summary: String,
         ms: Option<u64>,
         hidden: bool,
+        nested: Vec<NestedCall>,
     },
     Model {
         role: Option<String>,
@@ -119,6 +120,66 @@ fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
     batch.clear();
 }
 
+struct ModelUse<'a> {
+    role: &'a Option<String>,
+    decision: bool,
+    model: &'a String,
+    input: u64,
+    output: u64,
+    ms: u64,
+    cost_micros: Option<u64>,
+}
+
+fn count_model(stats: &mut TurnStats, call: ModelUse) -> (String, usize) {
+    let name = call.role.clone().unwrap_or_else(|| call.model.clone());
+    let shade = match stats.roles.iter().position(|seen| seen.role == name) {
+        Some(index) => index,
+        None => {
+            stats.roles.push(RoleTime {
+                role: name.clone(),
+                decision: call.decision,
+                models: Vec::new(),
+                ms: 0,
+                calls: 0,
+            });
+            stats.roles.len() - 1
+        }
+    };
+    let entry = &mut stats.roles[shade];
+    entry.ms += call.ms;
+    entry.calls += 1;
+    if !entry.models.contains(call.model) {
+        entry.models.push(call.model.clone());
+    }
+    stats.input += call.input;
+    stats.output += call.output;
+    stats.cost_micros += call.cost_micros.unwrap_or(0);
+    (name, shade)
+}
+
+fn count_nested(stats: &mut TurnStats, calls: &[NestedCall]) {
+    for call in calls {
+        match call {
+            NestedCall::Model(model) => {
+                stats.nested_calls += 1;
+                count_model(
+                    stats,
+                    ModelUse {
+                        role: &Some(model.role.clone()),
+                        decision: model.decision,
+                        model: &model.model,
+                        input: model.input_tokens,
+                        output: model.output_tokens,
+                        ms: model.ms,
+                        cost_micros: model.cost_micros,
+                    },
+                );
+            }
+            NestedCall::Tool { calls, .. } => count_nested(stats, calls),
+        }
+    }
+}
+
 pub fn stats(parts: &[Part]) -> Option<TurnStats> {
     let mut stats = TurnStats::default();
     let mut batch: Vec<(String, bool, u64)> = Vec::new();
@@ -141,29 +202,18 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     flush_batch(&mut stats, &mut batch);
                 }
                 let ms = ms.unwrap_or(0);
-                let name = role.clone().unwrap_or_else(|| model.clone());
-                let shade = match stats.roles.iter().position(|seen| seen.role == name) {
-                    Some(index) => index,
-                    None => {
-                        stats.roles.push(RoleTime {
-                            role: name.clone(),
-                            decision: *decision,
-                            models: Vec::new(),
-                            ms: 0,
-                            calls: 0,
-                        });
-                        stats.roles.len() - 1
-                    }
-                };
-                let entry = &mut stats.roles[shade];
-                entry.ms += ms;
-                entry.calls += 1;
-                if !entry.models.contains(model) {
-                    entry.models.push(model.clone());
-                }
-                stats.input += input;
-                stats.output += output;
-                stats.cost_micros += cost_micros.unwrap_or(0);
+                let (name, shade) = count_model(
+                    &mut stats,
+                    ModelUse {
+                        role,
+                        decision: *decision,
+                        model,
+                        input: *input,
+                        output: *output,
+                        ms,
+                        cost_micros: *cost_micros,
+                    },
+                );
                 if *nested {
                     stats.nested_calls += 1;
                     continue;
@@ -180,9 +230,14 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 });
             }
             Call::Tool {
-                name, state, ms, ..
+                name,
+                state,
+                ms,
+                nested,
+                ..
             } => {
                 stats.tool_calls += 1;
+                count_nested(&mut stats, nested);
                 batch.push((
                     name.clone(),
                     *state == ToolCallState::Failed,
@@ -316,24 +371,9 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                         summary,
                         ms,
                         hidden,
+                        nested,
                     },
                 );
-                for call in nested {
-                    add_call(
-                        &mut blocks,
-                        &author,
-                        Call::Model {
-                            role: Some(call.role),
-                            decision: call.decision,
-                            model: call.model,
-                            input: call.input_tokens,
-                            output: call.output_tokens,
-                            ms: Some(call.ms),
-                            cost_micros: call.cost_micros,
-                            nested: true,
-                        },
-                    );
-                }
                 if let Some(card) = card {
                     let part = match card {
                         ToolCard::Reply { text } if text.trim().is_empty() => continue,
@@ -629,7 +669,7 @@ mod tests {
         let mut builder = tool("network_drafter", "agent__tool_drafter");
         if let EntryView::Tool { ms, nested, .. } = &mut builder {
             *ms = Some(4000);
-            *nested = vec![loon_dive_ipc::NestedModel {
+            *nested = vec![NestedCall::Model(loon_dive_ipc::NestedModel {
                 agent: "tool_drafter".into(),
                 role: "drafter".into(),
                 decision: false,
@@ -638,7 +678,7 @@ mod tests {
                 output_tokens: 50,
                 ms: 1500,
                 cost_micros: Some(20),
-            }];
+            })];
         }
         let blocks = group(vec![model("network_drafter", 1000, Some(10), 0), builder]);
         let Block::Agent { parts, .. } = &blocks[0] else {
@@ -662,6 +702,52 @@ mod tests {
             .find(|role| role.role == "drafter")
             .unwrap();
         assert_eq!((drafter.calls, drafter.ms), (1, 1500));
+    }
+
+    #[test]
+    fn model_calls_inside_nested_tools_count_toward_the_turn() {
+        let judge = |cost| {
+            NestedCall::Model(loon_dive_ipc::NestedModel {
+                agent: "chat".into(),
+                role: "judge".into(),
+                decision: true,
+                model: "haiku".into(),
+                input_tokens: 100,
+                output_tokens: 5,
+                ms: 300,
+                cost_micros: cost,
+            })
+        };
+        let mut plan = tool("chat", "plan__scored_search");
+        if let EntryView::Tool { ms, nested, .. } = &mut plan {
+            *ms = Some(2000);
+            *nested = vec![
+                NestedCall::Tool {
+                    name: "user__search".into(),
+                    ms: 900,
+                    failed: false,
+                    calls: vec![judge(Some(7)), judge(None)],
+                },
+                judge(Some(3)),
+            ];
+        }
+        let blocks = group(vec![model("chat", 1000, Some(10), 0), plan]);
+        let Block::Agent { parts, .. } = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        let stats = stats(parts).unwrap();
+        assert_eq!(
+            (stats.model_calls, stats.nested_calls, stats.tool_calls),
+            (1, 3, 1)
+        );
+        assert_eq!(stats.cost_micros, 20);
+        assert_eq!(stats.wall_ms(), 3000);
+        let judge = stats
+            .roles
+            .iter()
+            .find(|role| role.role == "judge")
+            .unwrap();
+        assert_eq!((judge.calls, judge.ms, judge.decision), (3, 900, true));
     }
 
     #[test]

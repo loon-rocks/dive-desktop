@@ -1,6 +1,6 @@
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork,
-    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NestedModel, NodeStatus,
+    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NestedCall, NestedModel, NodeStatus,
     ThreadSummary, ThreadView, ToolCallState, ToolCard,
 };
 
@@ -229,7 +229,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                         ms: Some(ms),
                         card: None,
                         nested: vec![
-                            NestedModel {
+                            NestedCall::Model(NestedModel {
                                 agent: agent.clone(),
                                 role: "drafter".into(),
                                 decision: false,
@@ -238,7 +238,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                                 output_tokens: 640,
                                 ms: ms / 2,
                                 cost_micros: Some(34_000),
-                            };
+                            });
                             2
                         ],
                     });
