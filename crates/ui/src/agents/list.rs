@@ -2,7 +2,7 @@ use super::AgentsState;
 use crate::ds::group::{origin_key, GroupHead};
 use crate::ds::icons::OfficialBadge;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentInfo, DraftKind, DraftStart, Origin};
+use loon_dive_ipc::{AgentInfo, Origin};
 
 pub fn matches(agent: &AgentInfo, filter: &str) -> bool {
     let filter = filter.trim().to_lowercase();
@@ -34,27 +34,13 @@ pub fn group_label(origin: Origin, agents: &[AgentInfo]) -> String {
 }
 
 #[component]
-pub fn AgentList(state: AgentsState, start_draft: Callback<DraftStart>) -> impl IntoView {
+pub fn AgentList(state: AgentsState) -> impl IntoView {
     let filter = RwSignal::new(String::new());
     view! {
         <div class="side-section">
-            <div class="side-head">
-                <label for="agent-filter">"Agents"</label>
-                <span class="ds-spacer"></span>
-                <button
-                    type="button"
-                    class="icon-button"
-                    aria-label="Draft a new agent"
-                    title="Draft a new agent"
-                    on:click=move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: None, thread: None })
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                        <path d="M12 5v14M5 12h14" />
-                    </svg>
-                </button>
-            </div>
             <input
                 id="agent-filter"
+                aria-label="Filter agents"
                 class="side-filter"
                 type="search"
                 placeholder="Filter agents"

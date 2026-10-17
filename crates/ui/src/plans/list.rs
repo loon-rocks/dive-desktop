@@ -4,7 +4,7 @@ use crate::ds::icons::{GlyphIcon, OfficialBadge, TypeIcon};
 use crate::ds::state::Glyph;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{DraftKind, DraftStart, Origin, PlanItem};
+use loon_dive_ipc::{Origin, PlanItem};
 
 pub fn matches(plan: &PlanItem, filter: &str) -> bool {
     let filter = filter.trim().to_lowercase();
@@ -32,27 +32,13 @@ pub fn group_label(origin: Origin, plans: &[PlanItem]) -> String {
 }
 
 #[component]
-pub fn PlanList(state: PlansState, start_draft: Callback<DraftStart>) -> impl IntoView {
+pub fn PlanList(state: PlansState) -> impl IntoView {
     let filter = RwSignal::new(String::new());
     view! {
         <div class="side-section">
-            <div class="side-head">
-                <label for="plan-filter">"Plans"</label>
-                <span class="ds-spacer"></span>
-                <button
-                    type="button"
-                    class="icon-button"
-                    aria-label="Draft a new plan"
-                    title="Draft a new plan"
-                    on:click=move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: None, thread: None })
-                >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                        <path d="M12 5v14M5 12h14" />
-                    </svg>
-                </button>
-            </div>
             <input
                 id="plan-filter"
+                aria-label="Filter plans"
                 class="side-filter"
                 type="search"
                 placeholder="Filter plans"

@@ -46,13 +46,8 @@ fn selected_untracked(state: ToolsState, selection: &Selection) -> bool {
 }
 
 #[component]
-pub fn ToolList(
-    state: ToolsState,
-    start_draft: Callback<DraftStart>,
-    open_packs: Callback<()>,
-) -> impl IntoView {
+pub fn ToolList(state: ToolsState) -> impl IntoView {
     let filter = RwSignal::new(String::new());
-    let menu = RwSignal::new(false);
     let full = RwSignal::new(Vec::<String>::new());
     let filtering = move || !filter.get().trim().is_empty();
     let shown = move |group: ToolGroup| {
@@ -172,56 +167,11 @@ pub fn ToolList(
                 .all(|group| shown(group).is_empty())
             && servers().is_empty()
     };
-    let close = move || menu.set(false);
     view! {
         <div class="side-section tool-side">
-            <div class="side-head">
-                <label for="tool-filter">"Tools"</label>
-                <span class="ds-spacer"></span>
-                <div class="add-menu">
-                    <button
-                        type="button"
-                        class="icon-button"
-                        aria-label="Add a tool"
-                        title="Add a tool"
-                        aria-haspopup="menu"
-                        aria-expanded=move || menu.get().to_string()
-                        on:click=move |_| menu.update(|open| *open = !*open)
-                    >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                            <path d="M12 5v14M5 12h14" />
-                        </svg>
-                    </button>
-                    <Show when=move || menu.get()>
-                        <div class="add-menu-scrim" on:click=move |_| close()></div>
-                        <div class="add-menu-list" role="menu" aria-label="Add">
-                            <button type="button" role="menuitem" on:click=move |_| {
-                                close();
-                                start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: None, thread: None });
-                            }>
-                                <span class="add-menu-title"><TypeIcon kind=Kind::Tool size=12 />"New tool"</span>
-                                <span class="add-menu-note">"Draft it in chat with tool_drafter"</span>
-                            </button>
-                            <button type="button" role="menuitem" on:click=move |_| {
-                                close();
-                                state.select(Selection::AddServer);
-                            }>
-                                <span class="add-menu-title">"Connect MCP server"</span>
-                                <span class="add-menu-note">"A stdio command or an HTTP URL"</span>
-                            </button>
-                            <button type="button" role="menuitem" on:click=move |_| {
-                                close();
-                                open_packs.run(());
-                            }>
-                                <span class="add-menu-title">"Install a pack\u{2026}"</span>
-                                <span class="add-menu-note">"Opens Packs"</span>
-                            </button>
-                        </div>
-                    </Show>
-                </div>
-            </div>
             <input
                 id="tool-filter"
+                aria-label="Filter tools"
                 class="side-filter"
                 type="search"
                 placeholder="Filter tools"
@@ -419,6 +369,59 @@ pub fn ToolList(
                     <p class="threads-empty">"No tools match."</p>
                 </Show>
             </div>
+        </div>
+    }
+}
+
+#[component]
+pub fn ToolAddMenu(
+    state: ToolsState,
+    start_draft: Callback<DraftStart>,
+    open_packs: Callback<()>,
+) -> impl IntoView {
+    let menu = RwSignal::new(false);
+    let close = move || menu.set(false);
+    view! {
+        <div class="add-menu">
+            <button
+                type="button"
+                class="icon-button"
+                aria-label="Add a tool"
+                title="Add a tool"
+                aria-haspopup="menu"
+                aria-expanded=move || menu.get().to_string()
+                on:click=move |_| menu.update(|open| *open = !*open)
+            >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+            </button>
+            <Show when=move || menu.get()>
+                <div class="add-menu-scrim" on:click=move |_| close()></div>
+                <div class="add-menu-list" role="menu" aria-label="Add">
+                    <button type="button" role="menuitem" on:click=move |_| {
+                        close();
+                        start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: None, thread: None });
+                    }>
+                        <span class="add-menu-title"><TypeIcon kind=Kind::Tool size=12 />"New tool"</span>
+                        <span class="add-menu-note">"Draft it in chat with tool_drafter"</span>
+                    </button>
+                    <button type="button" role="menuitem" on:click=move |_| {
+                        close();
+                        state.select(Selection::AddServer);
+                    }>
+                        <span class="add-menu-title">"Connect MCP server"</span>
+                        <span class="add-menu-note">"A stdio command or an HTTP URL"</span>
+                    </button>
+                    <button type="button" role="menuitem" on:click=move |_| {
+                        close();
+                        open_packs.run(());
+                    }>
+                        <span class="add-menu-title">"Install a pack\u{2026}"</span>
+                        <span class="add-menu-note">"Opens Packs"</span>
+                    </button>
+                </div>
+            </Show>
         </div>
     }
 }

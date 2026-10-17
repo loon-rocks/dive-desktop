@@ -8,7 +8,7 @@ use crate::section::Section;
 use crate::shell::activity::ActivityIndicator;
 use crate::shell::icons::SectionIcon;
 use crate::shell::switcher::ProjectPicker;
-use crate::tools::list::ToolList;
+use crate::tools::list::{ToolAddMenu, ToolList};
 use crate::tools::ToolsState;
 use leptos::prelude::*;
 use loon_dive_ipc::{ActivityItem, WorkspaceState};
@@ -50,6 +50,23 @@ pub fn NavRail(
             </button>
         </nav>
     }
+}
+
+fn new_button(label: &'static str, on_click: Callback<()>) -> AnyView {
+    view! {
+        <button
+            type="button"
+            class="icon-button"
+            aria-label=label
+            title=label
+            on:click=move |_| on_click.run(())
+        >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+            </svg>
+        </button>
+    }
+    .into_any()
 }
 
 #[component]
@@ -97,38 +114,39 @@ pub fn Nav(
             .map(|state| state.current.name)
             .unwrap_or_default()
     };
-    let action = move || {
-        match current.get() {
-        Section::Chats => Some(view! {
-            <button
-                type="button"
-                class="icon-button"
-                aria-label="New chat"
-                title="New chat"
-                on:click=move |_| chats.new_chat()
-            >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                </svg>
-            </button>
-        }
-        .into_any()),
-        Section::Agents => Some(view! {
-            <button
-                type="button"
-                class="icon-button"
-                aria-label="New draft"
-                title="Draft a new agent network"
-                on:click=move |_| start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: None })
-            >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                </svg>
-            </button>
-        }
-        .into_any()),
+    let draft = move |kind: loon_dive_ipc::DraftKind| {
+        Callback::new(move |_: ()| {
+            start_draft.run(loon_dive_ipc::DraftStart {
+                kind: Some(kind),
+                name: None,
+                thread: None,
+            })
+        })
+    };
+    let action = move || match current.get() {
+        Section::Chats => Some(new_button(
+            "New chat",
+            Callback::new(move |_| chats.new_chat()),
+        )),
+        Section::Agents => Some(new_button(
+            "Draft a new agent",
+            draft(loon_dive_ipc::DraftKind::Agent),
+        )),
+        Section::Plans => Some(new_button(
+            "Draft a new plan",
+            draft(loon_dive_ipc::DraftKind::Plan),
+        )),
+        Section::Tools => Some(
+            view! {
+                <ToolAddMenu
+                    state=tools
+                    start_draft
+                    open_packs=Callback::new(move |_| current.set(Section::Packs))
+                />
+            }
+            .into_any(),
+        ),
         _ => None,
-    }
     };
     view! {
         <nav class="nav" aria-label="Section">
@@ -142,9 +160,9 @@ pub fn Nav(
             </div>
             {move || match current.get() {
                 Section::Chats => view! { <ThreadList state=chats start_draft /> }.into_any(),
-                Section::Agents => view! { <AgentList state=agents start_draft /> }.into_any(),
-                Section::Plans => view! { <PlanList state=plans start_draft /> }.into_any(),
-                Section::Tools => view! { <ToolList state=tools start_draft open_packs=Callback::new(move |_| current.set(Section::Packs)) /> }.into_any(),
+                Section::Agents => view! { <AgentList state=agents /> }.into_any(),
+                Section::Plans => view! { <PlanList state=plans /> }.into_any(),
+                Section::Tools => view! { <ToolList state=tools /> }.into_any(),
                 _ => view! { <div class="nav-spacer"></div> }.into_any(),
             }}
             <ActivityIndicator items=activity />

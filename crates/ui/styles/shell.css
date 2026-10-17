@@ -2351,6 +2351,11 @@ button.side-group:hover {
   font-family: var(--font-mono);
 }
 
+.item-page > .placeholder {
+  flex: 1;
+  justify-content: center;
+}
+
 .item-page {
   align-self: stretch;
   display: flex;

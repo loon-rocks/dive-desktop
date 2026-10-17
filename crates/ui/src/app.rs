@@ -269,6 +269,10 @@ pub fn App() -> impl IntoView {
                 Vec::new()
             }
             Section::DesignSystem => Vec::new(),
+            Section::Agents if agents.selected.with(Option::is_none) => Vec::new(),
+            Section::Plans if plans.selected.with(Option::is_none) => Vec::new(),
+            Section::Tools if tools.selected.with(Option::is_none) => Vec::new(),
+            Section::Packs if packs.pick.with(Option::is_none) => Vec::new(),
             _ => vec![RailView {
                 key: "details",
                 label: "Details",
