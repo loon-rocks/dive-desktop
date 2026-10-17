@@ -148,6 +148,7 @@ async fn install_web_pack(app: tauri::AppHandle) {
     match installed {
         Ok(_) => {
             shell.open(Some(root)).await;
+            let _ = app.emit("packs-changed", ());
         }
         Err(problem) if problem.contains("already") => {}
         Err(problem) => {

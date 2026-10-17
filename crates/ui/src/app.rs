@@ -195,6 +195,16 @@ pub fn App() -> impl IntoView {
         })
         .await;
     });
+    spawn_local(async move {
+        ipc::listen(PACKS_CHANGED, move |_: serde_json::Value| {
+            packs.reload();
+            chats.reload_agents();
+            agents.reload();
+            plans.reload();
+            tools.reload();
+        })
+        .await;
+    });
     watch_os_theme(os_dark);
     shots::run(shots::Targets {
         current,
@@ -583,6 +593,8 @@ pub fn App() -> impl IntoView {
         </div>
     }
 }
+
+pub const PACKS_CHANGED: &str = "packs-changed";
 
 const NAV_RAIL: f64 = 52.0;
 
