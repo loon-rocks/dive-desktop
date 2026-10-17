@@ -237,7 +237,7 @@ async fn open_runtime(shell: &Shell) -> Result<Arc<graph_runtime::runtime::Runti
 async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let listed = graph_runtime::ops::thread::list(store.as_ref())
+    let listed = graph_runtime::ops::thread::list_in(store.as_ref(), runtime.project())
         .await
         .map_err(|error| format!("{error:#}"))?;
     Ok(listed.threads.iter().map(chat::summary).collect())
