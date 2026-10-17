@@ -926,7 +926,7 @@
   width: 44px;
   padding: 12px 6px;
   border-left: 1px solid var(--border);
-  background: var(--pane);
+  background: var(--surface);
 }
 
 .view-rail-button {
