@@ -414,6 +414,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                 nested,
                 input,
                 error,
+                output,
                 ..
             } if !nested.is_empty() => {
                 let failed = state == ToolCallState::Failed;
@@ -425,6 +426,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     ms,
                     input,
                     error,
+                    output,
                 });
                 GroupRow {
                     view: nest(format!("{key}/{index}"), name, failed, ms, nested, open),
@@ -440,6 +442,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                 ms,
                 input,
                 error,
+                output,
                 ..
             } => {
                 let (glyph, class, label) = match state {
@@ -455,6 +458,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     ms,
                     input,
                     error,
+                    output,
                 });
                 GroupRow {
                     view: tool_row(name, glyph, class, label, open, ms.map(duration)),
@@ -540,6 +544,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 nested: Vec::new(),
                 input: None,
                 error: None,
+                output: Vec::new(),
             }),
             _ => None,
         })

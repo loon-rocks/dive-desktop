@@ -200,6 +200,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     nested: Vec::new(),
                     input: None,
                     error: None,
+                    output: Vec::new(),
                 });
             }
             Line::Card(name, card) => {
@@ -217,6 +218,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     nested: Vec::new(),
                     input: None,
                     error: None,
+                    output: Vec::new(),
                 });
             }
             Line::Subagent(run) => {
@@ -248,6 +250,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                         ],
                         input: None,
                         error: None,
+                        output: Vec::new(),
                     });
                 }
                 entries.push(run);

@@ -10,7 +10,7 @@ use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{AgentUsage, EntryView, ThreadView};
+use loon_dive_ipc::{AgentUsage, EntryView, OutputField, ThreadView};
 
 pub fn participants(view: &ThreadView) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
@@ -220,6 +220,37 @@ fn ToolLog(rows: Vec<ToolRow>) -> impl IntoView {
 }
 
 #[component]
+fn OutputOutline(fields: Vec<OutputField>) -> impl IntoView {
+    view! {
+        <ul class="output-outline">
+            {fields.into_iter().map(|field| {
+                let open = RwSignal::new(false);
+                view! {
+                    <li class="output-field">
+                        <button type="button" class="output-key" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|open| *open = !*open)>
+                            <svg class="call-group-chev" class:open=move || open.get() width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 6l6 6-6 6" />
+                            </svg>
+                            <span class="output-name">{field.key.clone()}</span>
+                            <span class="output-preview">{field.preview.clone()}</span>
+                        </button>
+                        <Show when=move || open.get()>
+                            <div class="output-value">
+                                {if field.structured {
+                                    view! { <Yaml text=field.text.clone() label=field.key.clone() numbered=false /> }.into_any()
+                                } else {
+                                    view! { <pre class="yaml">{field.text.clone()}</pre> }.into_any()
+                                }}
+                            </div>
+                        </Show>
+                    </li>
+                }
+            }).collect_view()}
+        </ul>
+    }
+}
+
+#[component]
 fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
     let kind = call_kind(&call.name);
     let (_, name) = crate::chats::turn::labelled(call.name.clone());
@@ -245,8 +276,20 @@ fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
             {call.input.map(|input| view! {
                 <div class="call-detail-part">
                     <h3>"Input"</h3>
-                    <Yaml text=input label="Input" />
+                    <Yaml text=input label="Input" numbered=false />
                 </div>
+            })}
+            {(!call.output.is_empty()).then(|| {
+                let count = call.output.len();
+                view! {
+                    <div class="call-detail-part">
+                        <div class="call-log-head">
+                            <h3>"Output"</h3>
+                            <span class="hint">{format!("{count} {}", if count == 1 { "key" } else { "keys" })}</span>
+                        </div>
+                        <OutputOutline fields=call.output.clone() />
+                    </div>
+                }
             })}
             {call.error.map(|error| view! {
                 <div class="call-detail-part">
@@ -381,6 +424,7 @@ mod tests {
                     nested: Vec::new(),
                     input: None,
                     error: None,
+                    output: Vec::new(),
                 },
                 EntryView::Handoff {
                     from: "triage".into(),

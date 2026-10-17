@@ -1,5 +1,5 @@
 use crate::ds::Kind;
-use loon_dive_ipc::{EntryView, NestedCall, ToolCallState, ToolCard};
+use loon_dive_ipc::{EntryView, NestedCall, OutputField, ToolCallState, ToolCard};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
@@ -13,6 +13,7 @@ pub enum Call {
         nested: Vec<NestedCall>,
         input: Option<String>,
         error: Option<String>,
+        output: Vec<OutputField>,
     },
     Model {
         site: String,
@@ -423,6 +424,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 nested,
                 input,
                 error,
+                output,
             } => {
                 let hidden = is_subagent_tool(&name);
                 add_call(
@@ -438,6 +440,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                         nested,
                         input,
                         error,
+                        output,
                     },
                 );
                 if let Some(card) = card {
@@ -521,6 +524,7 @@ mod tests {
             nested: Vec::new(),
             input: None,
             error: None,
+            output: Vec::new(),
         }
     }
 
@@ -607,6 +611,7 @@ mod tests {
             nested: Vec::new(),
             input: None,
             error: None,
+            output: Vec::new(),
         };
         let interview = ToolCard::Interview {
             intro: "My read.".into(),
@@ -675,6 +680,7 @@ mod tests {
             nested: Vec::new(),
             input: None,
             error: None,
+            output: Vec::new(),
         }
     }
 

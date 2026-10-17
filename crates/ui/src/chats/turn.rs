@@ -261,7 +261,7 @@ pub fn calls_label(names: &[String], models: usize) -> String {
 
 pub fn open_call_button(detail: super::CallDetail) -> Option<AnyView> {
     let opener = use_context::<super::CallOpener>()?;
-    if detail.input.is_none() && detail.error.is_none() {
+    if detail.input.is_none() && detail.error.is_none() && detail.output.is_empty() {
         return None;
     }
     let failed = detail.failed;

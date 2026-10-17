@@ -290,6 +290,7 @@ mod tests {
             nested,
             input: None,
             error: None,
+            output: Vec::new(),
         }
     }
 

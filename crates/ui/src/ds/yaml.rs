@@ -156,12 +156,13 @@ pub fn code(tokens: Vec<(Tok, String)>) -> impl IntoView {
 pub fn Yaml(
     #[prop(into)] text: String,
     #[prop(optional, into)] label: Option<String>,
+    #[prop(default = true)] numbered: bool,
 ) -> impl IntoView {
     view! {
-        <pre class="yaml-view" aria-label=label>
+        <pre class="yaml-view" class:unnumbered=!numbered aria-label=label>
             {highlight(&text).into_iter().enumerate().map(|(index, tokens)| view! {
                 <span class="yaml-line">
-                    <span class="yaml-no" aria-hidden="true">{index + 1}</span>
+                    {numbered.then(|| view! { <span class="yaml-no" aria-hidden="true">{index + 1}</span> })}
                     {code(tokens)}
                 </span>
             }).collect_view()}

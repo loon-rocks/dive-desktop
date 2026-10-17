@@ -7,7 +7,7 @@ use graph_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use graph_runtime::runtime::Runtime;
 use loon_dive_ipc::{
     AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedCall, NestedModel,
-    ThreadSummary, ThreadView, ToolCallState, ToolCard,
+    OutputField, ThreadSummary, ThreadView, ToolCallState, ToolCard,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -305,6 +305,67 @@ pub fn error_text(content: &serde_json::Value) -> String {
     detail.unwrap_or(text)
 }
 
+fn chars(count: usize) -> String {
+    if count < 1000 {
+        format!("{count} chars")
+    } else {
+        format!("{:.1}k chars", count as f64 / 1000.0)
+    }
+}
+
+fn output_field(key: &str, value: &serde_json::Value) -> OutputField {
+    let (preview, text, structured) = match value {
+        serde_json::Value::String(text) => {
+            let lines = text.lines().count();
+            let preview = if lines <= 1 && text.chars().count() <= 80 {
+                text.clone()
+            } else {
+                format!(
+                    "text \u{b7} {lines} lines \u{b7} {}",
+                    chars(text.chars().count())
+                )
+            };
+            (preview, text.clone(), false)
+        }
+        serde_json::Value::Array(items) => (
+            format!(
+                "{} item{}",
+                items.len(),
+                if items.len() == 1 { "" } else { "s" }
+            ),
+            arguments_yaml(value).unwrap_or_default(),
+            true,
+        ),
+        serde_json::Value::Object(fields) => (
+            format!(
+                "{} key{}",
+                fields.len(),
+                if fields.len() == 1 { "" } else { "s" }
+            ),
+            arguments_yaml(value).unwrap_or_default(),
+            true,
+        ),
+        other => (other.to_string(), other.to_string(), false),
+    };
+    OutputField {
+        key: key.to_string(),
+        preview,
+        text,
+        structured,
+    }
+}
+
+pub fn output_fields(content: &serde_json::Value) -> Vec<OutputField> {
+    match content {
+        serde_json::Value::Null => Vec::new(),
+        serde_json::Value::Object(fields) => fields
+            .iter()
+            .map(|(key, value)| output_field(key, value))
+            .collect(),
+        other => vec![output_field("result", other)],
+    }
+}
+
 pub fn summarize(arguments: &serde_json::Value) -> String {
     let Some(fields) = arguments.as_object() else {
         return String::new();
@@ -524,6 +585,7 @@ fn push_message(
                 nested: Vec::new(),
                 input: arguments_yaml(&call.arguments),
                 error: None,
+                output: Vec::new(),
             }));
         }
         ChatMessage::ToolResult {
@@ -541,10 +603,14 @@ fn push_message(
                 ms,
                 card,
                 error,
+                output,
                 ..
             }) = pending
             {
                 *error = is_error.then(|| error_text(content));
+                if !*is_error {
+                    *output = output_fields(content);
+                }
                 *state = if *is_error {
                     ToolCallState::Failed
                 } else {
@@ -1132,6 +1198,31 @@ mod tests {
             error_text(&json!({"error": "tool transport failed"})),
             "tool transport failed"
         );
+    }
+
+    #[test]
+    fn a_tool_s_output_becomes_one_field_per_key_with_a_short_preview() {
+        let fields = output_fields(&json!({
+            "url": "https://ghostty.org",
+            "chars": 15000,
+            "markdown": "# Options\nnative\ntabs",
+            "links": ["a", "b"]
+        }));
+        let previews: Vec<(&str, &str, bool)> = fields
+            .iter()
+            .map(|field| (field.key.as_str(), field.preview.as_str(), field.structured))
+            .collect();
+        assert_eq!(
+            previews,
+            vec![
+                ("chars", "15000", false),
+                ("links", "2 items", true),
+                ("markdown", "text \u{b7} 3 lines \u{b7} 21 chars", false),
+                ("url", "https://ghostty.org", false),
+            ]
+        );
+        assert_eq!(fields[1].text, "- a\n- b");
+        assert_eq!(output_fields(&json!("done"))[0].key, "result");
     }
 
     #[test]

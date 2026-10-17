@@ -30,6 +30,7 @@ pub struct CallDetail {
     pub ms: Option<u64>,
     pub input: Option<String>,
     pub error: Option<String>,
+    pub output: Vec<loon_dive_ipc::OutputField>,
 }
 
 #[derive(Clone, Copy)]

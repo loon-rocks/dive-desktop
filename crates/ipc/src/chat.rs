@@ -71,6 +71,8 @@ pub enum EntryView {
         input: Option<String>,
         #[serde(default)]
         error: Option<String>,
+        #[serde(default)]
+        output: Vec<OutputField>,
     },
     Handoff {
         from: String,
@@ -96,6 +98,15 @@ pub enum EntryView {
         #[serde(default)]
         seconds: Option<f64>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutputField {
+    pub key: String,
+    pub preview: String,
+    pub text: String,
+    #[serde(default)]
+    pub structured: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +236,7 @@ mod tests {
                     }),
                     input: Some("base: v1".to_string()),
                     error: None,
+                    output: Vec::new(),
                 },
             ],
             usage: vec![AgentUsage {
