@@ -266,7 +266,16 @@ pub fn tokens(count: u64) -> String {
 
 pub fn dollars(micros: u64) -> String {
     let value = micros as f64 / 1_000_000.0;
-    if value < 1.0 {
+    if micros == 0 {
+        "$0.000".to_string()
+    } else if micros < 1000 {
+        let shown = format!("${value:.4}");
+        if shown == "$0.0000" {
+            "<$0.0001".to_string()
+        } else {
+            shown
+        }
+    } else if value < 1.0 {
         format!("${value:.3}")
     } else {
         format!("${value:.2}")
@@ -796,6 +805,15 @@ mod tests {
         assert_eq!(tokens(610), "610");
         assert_eq!(tokens(14_100), "14.1k");
         assert_eq!(dollars(14_000), "$0.014");
+        assert_eq!(dollars(2_500_000), "$2.50");
+    }
+
+    #[test]
+    fn dollars_under_a_tenth_of_a_cent_never_look_free() {
+        assert_eq!(dollars(0), "$0.000");
+        assert_eq!(dollars(19), "<$0.0001");
+        assert_eq!(dollars(380), "$0.0004");
+        assert_eq!(dollars(1500), "$0.002");
         assert_eq!(dollars(2_500_000), "$2.50");
     }
 
