@@ -18,6 +18,7 @@ pub enum PlanTab {
 
 #[derive(Clone, Copy)]
 pub struct PlansState {
+    pub groups: crate::ds::group::Groups,
     pub tab: RwSignal<PlanTab>,
     pub run: run::PlanRun,
     pub browse: RwSignal<PlanBrowse>,
@@ -32,6 +33,7 @@ pub struct PlansState {
 impl PlansState {
     pub fn new() -> Self {
         Self {
+            groups: crate::ds::group::Groups::new(),
             tab: RwSignal::new(PlanTab::Overview),
             run: run::PlanRun::new(),
             browse: RwSignal::new(PlanBrowse::default()),

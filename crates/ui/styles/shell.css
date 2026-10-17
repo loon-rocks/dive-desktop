@@ -1035,6 +1035,37 @@ body {
   color: var(--muted);
 }
 
+button.side-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.side-group:hover {
+  color: var(--ink);
+}
+
+.side-chevron {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.side-group[aria-expanded="true"] .side-chevron {
+  transform: rotate(90deg);
+}
+
+.side-group-count {
+  margin-left: auto;
+}
+
 .side-section {
   display: flex;
   flex: 1;

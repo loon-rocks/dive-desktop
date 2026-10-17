@@ -72,11 +72,9 @@
   color: var(--muted);
 }
 
-.side-group.counted {
-  display: flex;
-  justify-content: space-between;
+.tool-side button.side-group {
   margin-top: 0;
-  padding: 10px 10px 2px;
+  padding: 10px 10px 2px 6px;
 }
 
 .side-row.kind-tool,

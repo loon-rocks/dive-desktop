@@ -23,6 +23,7 @@ pub enum ToolTab {
 
 #[derive(Clone, Copy)]
 pub struct ToolsState {
+    pub groups: crate::ds::group::Groups,
     pub catalog: RwSignal<ToolCatalog>,
     pub selected: RwSignal<Option<Selection>>,
     pub connections: RwSignal<BTreeMap<String, McpConnection>>,
@@ -36,6 +37,7 @@ pub struct ToolsState {
 impl ToolsState {
     pub fn new() -> Self {
         Self {
+            groups: crate::ds::group::Groups::new(),
             catalog: RwSignal::new(ToolCatalog::default()),
             selected: RwSignal::new(None),
             connections: RwSignal::new(BTreeMap::new()),

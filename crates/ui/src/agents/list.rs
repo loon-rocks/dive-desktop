@@ -1,4 +1,5 @@
 use super::AgentsState;
+use crate::ds::group::{origin_key, GroupHead};
 use crate::ds::icons::OfficialBadge;
 use leptos::prelude::*;
 use loon_dive_ipc::{AgentInfo, DraftKind, DraftStart, Origin};
@@ -64,18 +65,31 @@ pub fn AgentList(state: AgentsState, start_draft: Callback<DraftStart>) -> impl 
                 {[Origin::User, Origin::Pack, Origin::Builtin]
                     .into_iter()
                     .map(|origin| {
+                        let key = origin_key(origin);
+                        let open = move || !filter.get().trim().is_empty() || !state.groups.collapsed(key);
                         let members = move || {
                             let text = filter.get();
+                            let open = open();
+                            let selected = state.selected.get();
                             state
                                 .agents
                                 .get()
                                 .into_iter()
                                 .filter(|agent| agent.origin == origin && matches(agent, &text))
+                                .filter(|agent| open || selected.as_deref() == Some(agent.name.as_str()))
                                 .collect::<Vec<_>>()
                         };
                         view! {
-                            <Show when=move || !members().is_empty()>
-                                <div class="side-group">{move || group_label(origin, &state.agents.get())}</div>
+                            <Show when=move || {
+                                let text = filter.get();
+                                state.agents.get().iter().any(|agent| agent.origin == origin && matches(agent, &text))
+                            }>
+                                <GroupHead
+                                    groups=state.groups
+                                    key
+                                    label=Signal::derive(move || group_label(origin, &state.agents.get()))
+                                    open=Signal::derive(open)
+                                />
                                 {move || members()
                                     .into_iter()
                                     .map(|agent| {

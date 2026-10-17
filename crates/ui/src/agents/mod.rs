@@ -17,6 +17,7 @@ pub enum AgentTab {
 
 #[derive(Clone, Copy)]
 pub struct AgentsState {
+    pub groups: crate::ds::group::Groups,
     pub agents: RwSignal<Vec<AgentInfo>>,
     pub selected: RwSignal<Option<String>>,
     pub show_plans: RwSignal<bool>,
@@ -26,6 +27,7 @@ pub struct AgentsState {
 impl AgentsState {
     pub fn new() -> Self {
         Self {
+            groups: crate::ds::group::Groups::new(),
             agents: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
             show_plans: RwSignal::new(false),

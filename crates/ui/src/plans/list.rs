@@ -1,4 +1,5 @@
 use super::PlansState;
+use crate::ds::group::{origin_key, GroupHead};
 use crate::ds::icons::{GlyphIcon, OfficialBadge, TypeIcon};
 use crate::ds::state::Glyph;
 use crate::ds::Kind;
@@ -62,19 +63,32 @@ pub fn PlanList(state: PlansState, start_draft: Callback<DraftStart>) -> impl In
                 {[Origin::User, Origin::Pack, Origin::Builtin]
                     .into_iter()
                     .map(|origin| {
+                        let key = origin_key(origin);
+                        let open = move || !filter.get().trim().is_empty() || !state.groups.collapsed(key);
                         let members = move || {
                             let text = filter.get();
+                            let open = open();
+                            let selected = state.selected.get();
                             state
                                 .browse
                                 .get()
                                 .plans
                                 .into_iter()
                                 .filter(|plan| plan.origin == origin && matches(plan, &text))
+                                .filter(|plan| open || selected.as_deref() == Some(plan.identifier.as_str()))
                                 .collect::<Vec<_>>()
                         };
                         view! {
-                            <Show when=move || !members().is_empty()>
-                                <div class="side-group">{move || group_label(origin, &state.browse.get().plans)}</div>
+                            <Show when=move || {
+                                let text = filter.get();
+                                state.browse.get().plans.iter().any(|plan| plan.origin == origin && matches(plan, &text))
+                            }>
+                                <GroupHead
+                                    groups=state.groups
+                                    key
+                                    label=Signal::derive(move || group_label(origin, &state.browse.get().plans))
+                                    open=Signal::derive(open)
+                                />
                                 {move || members()
                                     .into_iter()
                                     .map(|plan| {

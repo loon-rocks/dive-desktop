@@ -1,4 +1,5 @@
 use super::{count, matches, Selection, ToolsState};
+use crate::ds::group::{GroupHead, BUILT_IN};
 use crate::ds::icons::{PackName, TypeIcon};
 use crate::ds::Kind;
 use leptos::prelude::*;
@@ -108,14 +109,26 @@ pub fn ToolList(
             </button>
         }
     };
-    let flat = move |group: ToolGroup, label: &'static str| {
+    let open = move |key: &str| filtering() || !state.groups.collapsed(key);
+    let flat = move |group: ToolGroup, key: &'static str| {
         view! {
             <Show when=move || !shown(group).is_empty()>
-                <div class="side-group counted">
-                    <span>{label}</span>
-                    <span>{move || shown(group).len()}</span>
-                </div>
-                {move || shown(group).into_iter().map(|tool| row(tool, false)).collect_view()}
+                <GroupHead
+                    groups=state.groups
+                    key
+                    label=key.to_string()
+                    open=Signal::derive(move || open(key))
+                    count=Signal::derive(move || shown(group).len())
+                />
+                {move || {
+                    let open = open(key);
+                    let selected = selected_name();
+                    shown(group)
+                        .into_iter()
+                        .filter(|tool| open || selected.as_ref() == Some(&tool.name))
+                        .map(|tool| row(tool, false))
+                        .collect_view()
+                }}
             </Show>
         }
     };
@@ -218,11 +231,14 @@ pub fn ToolList(
             <div class="side-list">
                 {flat(ToolGroup::User, "User")}
                 <Show when=move || !packs().is_empty()>
-                    <div class="side-group counted">
-                        <span>"Packs"</span>
-                        <span>{move || shown(ToolGroup::Pack).len()}</span>
-                    </div>
-                    {move || packs().into_iter().map(|(pack, tools)| {
+                    <GroupHead
+                        groups=state.groups
+                        key="Packs"
+                        label="Packs".to_string()
+                        open=Signal::derive(move || open("Packs"))
+                        count=Signal::derive(move || shown(ToolGroup::Pack).len())
+                    />
+                    {move || open("Packs").then(|| packs().into_iter().map(|(pack, tools)| {
                         let total = tools.len();
                         let official = tools.iter().any(|tool| tool.official);
                         let open = {
@@ -269,14 +285,17 @@ pub fn ToolList(
                                 }
                             })}
                         }
-                    }).collect_view()}
+                    }).collect_view())}
                 </Show>
                 <Show when=move || !servers().is_empty()>
-                    <div class="side-group counted">
-                        <span>"MCP servers"</span>
-                        <span>{move || servers().len()}</span>
-                    </div>
-                    {move || servers().into_iter().map(|server| {
+                    <GroupHead
+                        groups=state.groups
+                        key="MCP servers"
+                        label="MCP servers".to_string()
+                        open=Signal::derive(move || open("MCP servers"))
+                        count=Signal::derive(move || servers().len())
+                    />
+                    {move || open("MCP servers").then(|| servers().into_iter().map(|server| {
                         let selection = Selection::Server(server.name.clone());
                         let selected = {
                             let selection = selection.clone();
@@ -393,9 +412,9 @@ pub fn ToolList(
                                 }
                             })}
                         }
-                    }).collect_view()}
+                    }).collect_view())}
                 </Show>
-                {flat(ToolGroup::Builtin, "Built-in")}
+                {flat(ToolGroup::Builtin, BUILT_IN)}
                 <Show when=nothing>
                     <p class="threads-empty">"No tools match."</p>
                 </Show>
