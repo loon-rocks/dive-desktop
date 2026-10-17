@@ -222,27 +222,16 @@ mod tests {
     fn requirement_lines_mark_what_is_unmet() {
         let pack = PackInfo {
             name: "slack".to_string(),
-            description: String::new(),
             layer: "global".to_string(),
-            tag: None,
-            git: String::new(),
             official: true,
-            modified: false,
-            license: None,
-            homepage: None,
-            dir: String::new(),
             requires: Requirements {
                 graph: Some(">=0.16".to_string()),
-                os: Vec::new(),
                 binaries: vec!["curl".to_string(), "jq".to_string()],
                 env: vec!["SLACK_BOT_TOKEN".to_string()],
-                mcp: Vec::new(),
+                ..Default::default()
             },
             unmet: vec!["env: SLACK_BOT_TOKEN is not set".to_string()],
-            tools: Vec::new(),
-            plans: Vec::new(),
-            agents: Vec::new(),
-            items: Vec::new(),
+            ..Default::default()
         };
         let lines = requirement_lines(&pack);
         assert_eq!(lines.len(), 3);

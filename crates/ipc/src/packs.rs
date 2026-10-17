@@ -9,7 +9,7 @@ pub struct Requirements {
     pub mcp: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PackInfo {
     pub name: String,
     pub description: String,
@@ -87,18 +87,13 @@ mod tests {
             tag: Some("v1.0.0".to_string()),
             git: "github.com/tylerdavis/graph-packs".to_string(),
             official: true,
-            modified: false,
             license: Some("MIT".to_string()),
-            homepage: None,
             dir: "~/.config/graph/packs/github".to_string(),
             requires: Requirements {
                 binaries: vec!["gh".to_string()],
                 ..Default::default()
             },
-            unmet: Vec::new(),
             tools: vec!["git_log".to_string()],
-            plans: Vec::new(),
-            agents: Vec::new(),
             items: vec![PackItem {
                 kind: "tool".to_string(),
                 name: "github__tool__git_log".to_string(),
@@ -109,6 +104,7 @@ mod tests {
                     PackFact::Sep,
                 ],
             }],
+            ..Default::default()
         };
         let text = serde_json::to_string(&info).unwrap();
         assert_eq!(serde_json::from_str::<PackInfo>(&text).unwrap(), info);

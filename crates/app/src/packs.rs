@@ -105,10 +105,6 @@ fn describe_loaded(loaded: &LoadedPack, servers: &BTreeSet<String>) -> PackInfo 
     PackInfo {
         description: manifest.description.clone(),
         layer: graph_core::packs::layer_label(loaded.source.layer).to_string(),
-        tag: None,
-        git: String::new(),
-        official: false,
-        modified: false,
         license: manifest.license.clone(),
         homepage: manifest.homepage.clone(),
         dir: crate::workspace::abbreviate(&loaded.source.dir),
@@ -129,6 +125,7 @@ fn describe_loaded(loaded: &LoadedPack, servers: &BTreeSet<String>) -> PackInfo 
         agents: loaded.agents.iter().map(|a| a.name.clone()).collect(),
         items,
         name,
+        ..Default::default()
     }
 }
 

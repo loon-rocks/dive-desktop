@@ -622,21 +622,9 @@ pub fn PackDetail(
                 let available = state.available_pack()?;
                 let pack = available.info.unwrap_or_else(|| PackInfo {
                     name: name.clone(),
-                    description: String::new(),
-                    layer: "registry".to_string(),
-                    tag: None,
-                    git: String::new(),
+                    layer: "registry".into(),
                     official: true,
-                    modified: false,
-                    license: None,
-                    homepage: None,
-                    dir: String::new(),
-                    requires: Default::default(),
-                    unmet: Vec::new(),
-                    tools: Vec::new(),
-                    plans: Vec::new(),
-                    agents: Vec::new(),
-                    items: Vec::new(),
+                    ..Default::default()
                 });
                 (pack, false, name, false)
             }
