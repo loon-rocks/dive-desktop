@@ -1,25 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cargo "$@"
-
-if [[ "${1:-}" != "build" || "$(uname)" != "Darwin" ]]; then
-  exit 0
-fi
-
 identity="${GRAPH_DEV_SIGN_IDENTITY:-}"
-if [[ -z "$identity" ]]; then
-  exit 0
+
+if [[ "${1:-}" == "--sign-and-run" ]]; then
+  shift
+  if [[ "$(basename "$1")" == "loon-dive" ]] && ! codesign --force --sign "$identity" --identifier cool.davis.loondive "$1" 2>/dev/null; then
+    echo "cargo-signed: couldn't sign with \"$identity\"; running unsigned. Check it with: security find-identity -v -p codesigning" >&2
+  fi
+  exec "$@"
 fi
 
-profile="debug"
-for arg in "$@"; do
-  [[ "$arg" == "--release" ]] && profile="release"
-done
-target="${CARGO_TARGET_DIR:-$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')}"
-bin="$target/$profile/loon-dive"
-[[ -f "$bin" ]] || exit 0
-
-if ! codesign --force --sign "$identity" --identifier cool.davis.loondive "$bin" 2>/dev/null; then
-  echo "cargo-signed: couldn't sign with \"$identity\"; running unsigned. Check it with: security find-identity -v -p codesigning" >&2
+if [[ -z "$identity" || "$(uname)" != "Darwin" ]]; then
+  exec cargo "$@"
 fi
+
+script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+exec cargo --config "target.'cfg(target_os = \"macos\")'.runner = ['$script', '--sign-and-run']" "$@"
