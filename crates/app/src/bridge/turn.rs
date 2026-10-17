@@ -1,16 +1,62 @@
 use super::interlocutor::{Asks, OnWait, UiInterlocutor};
 use super::sink::ChannelSink;
 use super::Emit;
+use crate::attachment::Attached;
 use graph_core::Store;
 use graph_runtime::cancel::CancelHandle;
-use graph_runtime::chat::ChatStart;
+use graph_runtime::chat::{ChatSession, ChatStart};
 use graph_runtime::runtime::{PipelineHooks, Runtime};
+use graph_runtime::workbench::agents::Start;
 use loon_dive_ipc::SendResult;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub struct Target<'a> {
     pub thread: Option<String>,
     pub agent: Option<&'a str>,
+    pub draft: Option<Start>,
+    pub root: PathBuf,
+}
+
+async fn start(
+    runtime: &Runtime,
+    store: Arc<dyn Store>,
+    target: Target<'_>,
+) -> anyhow::Result<ChatStart> {
+    let start = match (target.thread, target.draft) {
+        (None, Some(draft)) => ChatStart::draft(runtime, store, draft).await?,
+        (thread, _) => ChatStart::resolve(runtime, store, target.agent, thread.map(Some)).await?,
+    };
+    Ok(start.with_root(target.root))
+}
+
+pub async fn open(
+    runtime: &Runtime,
+    store: Arc<dyn Store>,
+    thread: String,
+    root: PathBuf,
+) -> Result<Option<ChatSession>, String> {
+    let start = start(
+        runtime,
+        store,
+        Target {
+            thread: Some(thread),
+            agent: None,
+            draft: None,
+            root,
+        },
+    )
+    .await
+    .map_err(|error| format!("{error:#}"))?;
+    if start.attachment().is_none() {
+        return Ok(None);
+    }
+    let sink: Arc<dyn graph_core::EventSink> = Arc::new(graph_core::NullSink);
+    start
+        .open(runtime, sink, PipelineHooks::default(), None)
+        .await
+        .map(Some)
+        .map_err(|error| format!("{error:#}"))
 }
 
 #[cfg(test)]
@@ -29,6 +75,8 @@ pub async fn chat_turn(
         Target {
             thread: None,
             agent: None,
+            draft: None,
+            root: std::env::temp_dir(),
         },
         message,
         emit,
@@ -55,13 +103,15 @@ pub async fn send(
         cancel: Some(cancel),
         ..Default::default()
     };
-    let sink = Arc::new(ChannelSink::new(emit));
-    let mut chat = ChatStart::resolve(runtime, store, target.agent, target.thread.map(Some))
+    let attached = Attached::new(target.root.clone());
+    let sink = Arc::new(ChannelSink::new(emit).attached(attached.clone()));
+    let mut chat = start(runtime, store, target)
         .await
         .map_err(|error| format!("{error:#}"))?
         .open(runtime, sink, hooks, Some("chat".to_string()))
         .await
         .map_err(|error| format!("{error:#}"))?;
+    attached.hold(chat.attachments());
     let report = chat
         .send(message)
         .await
@@ -207,6 +257,68 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_secs(10)).await;
             Err(LlmError::Unsupported("too slow".to_string()))
         }
+    }
+
+    #[tokio::test]
+    async fn a_draft_start_records_a_network_that_reopens_with_the_thread() {
+        let runtime = runtime();
+        let store = runtime.store().unwrap();
+        let (emit, _) = collector();
+        let root = tempfile::tempdir().unwrap();
+        let sent = send(
+            &runtime,
+            store.clone(),
+            Target {
+                thread: None,
+                agent: None,
+                draft: Some(Start::FrontDesk),
+                root: root.path().to_path_buf(),
+            },
+            "build me a release notes network",
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+        let thread = sent.thread_id.unwrap();
+        let session = open(&runtime, store, thread, root.path().to_path_buf())
+            .await
+            .unwrap()
+            .expect("the thread has a network attachment");
+        let views = crate::attachment::views(session.attachments(), root.path());
+        assert!(matches!(
+            views.as_slice(),
+            [loon_dive_ipc::AttachmentView::Network(view)] if view.state == loon_dive_ipc::AttachmentState::Open
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_plain_thread_has_no_session_to_open() {
+        let runtime = runtime();
+        let store = runtime.store().unwrap();
+        let (emit, _) = collector();
+        let sent = chat_turn(
+            &runtime,
+            store.clone(),
+            "hi",
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+        let session = open(
+            &runtime,
+            store,
+            sent.thread_id.unwrap(),
+            std::env::temp_dir(),
+        )
+        .await
+        .unwrap();
+        assert!(session.is_none());
     }
 
     #[tokio::test]

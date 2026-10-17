@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod attachment;
 mod bridge;
 mod chat;
 mod config;
@@ -249,12 +250,42 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
     let detail = graph_runtime::ops::thread::show(store.as_ref(), &id)
         .await
         .map_err(|error| format!("{error:#}"))?;
-    Ok(chat::view(
+    let mut view = chat::view(
         &detail,
         &runtime.config.pricing,
         &chat::roles(&runtime),
         &chat::decision_roles(&runtime),
-    ))
+    );
+    let root = shell.root().await;
+    if let Some(session) = bridge::turn::open(&runtime, store, id, root.clone()).await? {
+        view.attachments = attachment::views(session.attachments(), &root);
+    }
+    Ok(view)
+}
+
+#[tauri::command]
+async fn attachment_act(
+    shell: State<'_, Shell>,
+    thread: String,
+    kind: String,
+    action: String,
+    input: serde_json::Value,
+) -> Result<loon_dive_ipc::ActResult, String> {
+    let runtime = open_runtime(&shell).await?;
+    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    let root = shell.root().await;
+    let mut session = bridge::turn::open(&runtime, store, thread, root.clone())
+        .await?
+        .ok_or_else(|| format!("this thread has no {kind} attachment"))?;
+    let result = session
+        .act(&kind, &action, input)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    shell.open(Some(root.clone())).await;
+    Ok(loon_dive_ipc::ActResult {
+        message: result.as_str().map(str::to_string),
+        attachments: attachment::views(session.attachments(), &root),
+    })
 }
 
 #[tauri::command]
@@ -758,6 +789,7 @@ async fn send_message(
     asks: State<'_, Arc<Asks>>,
     thread: Option<String>,
     agent: Option<String>,
+    draft: Option<DraftStart>,
     message: String,
     channel: tauri::ipc::Channel<RunEvent>,
 ) -> Result<SendResult, String> {
@@ -771,6 +803,8 @@ async fn send_message(
         bridge::turn::Target {
             thread,
             agent: agent.as_deref(),
+            draft: draft.as_ref().map(draft::start),
+            root: shell.root().await,
         },
         &message,
         run.emit,
@@ -825,6 +859,7 @@ fn main() {
             stop_run,
             threads,
             thread,
+            attachment_act,
             delete_thread,
             agents,
             agent_infos,

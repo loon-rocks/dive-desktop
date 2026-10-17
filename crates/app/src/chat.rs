@@ -68,6 +68,7 @@ pub fn view(
         summary: summary(&detail.summary),
         entries,
         usage: usage(&detail.entries, prices),
+        attachments: Vec::new(),
     }
 }
 

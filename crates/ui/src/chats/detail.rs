@@ -408,6 +408,7 @@ mod tests {
                 active: "release_notes".into(),
             },
             usage: Vec::new(),
+            attachments: Vec::new(),
             entries: vec![
                 EntryView::User {
                     text: "hi".into(),

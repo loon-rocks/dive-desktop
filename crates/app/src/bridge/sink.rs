@@ -1,17 +1,28 @@
 use super::Emit;
+use crate::attachment::Attached;
 use graph_core::usage::UsageReport;
 use graph_core::{EventSink, RunStart};
 use loon_dive_ipc::RunEvent;
 use serde_json::Value;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub struct ChannelSink {
     emit: Emit,
+    attached: Option<Arc<Attached>>,
 }
 
 impl ChannelSink {
     pub fn new(emit: Emit) -> Self {
-        Self { emit }
+        Self {
+            emit,
+            attached: None,
+        }
+    }
+
+    pub fn attached(mut self, attached: Arc<Attached>) -> Self {
+        self.attached = Some(attached);
+        self
     }
 }
 
@@ -40,6 +51,18 @@ pub fn model_call_event(call: &graph_core::usage::ModelCallEvent) -> RunEvent {
 }
 
 impl EventSink for ChannelSink {
+    fn attachment_changed(&self, kind: &str, _view: &Value) {
+        if let Some(attachment) = self
+            .attached
+            .as_ref()
+            .and_then(|attached| attached.view(kind))
+        {
+            (self.emit)(RunEvent::Attachment {
+                attachment: Box::new(attachment),
+            });
+        }
+    }
+
     fn model_call(&self, call: &graph_core::usage::ModelCallEvent) {
         (self.emit)(model_call_event(call));
     }

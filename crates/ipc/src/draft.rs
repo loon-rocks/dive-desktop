@@ -308,3 +308,34 @@ mod tests {
         assert_eq!(serde_json::from_str::<DraftEvent>(&text).unwrap(), event);
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AttachmentState {
+    #[default]
+    Open,
+    Saved,
+    Discarded,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NetworkAttachmentView {
+    pub state: AttachmentState,
+    #[serde(default)]
+    pub saved: Option<String>,
+    pub network: DraftNetwork,
+    #[serde(default)]
+    pub item: Option<DraftItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AttachmentView {
+    Network(NetworkAttachmentView),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActResult {
+    pub message: Option<String>,
+    pub attachments: Vec<AttachmentView>,
+}

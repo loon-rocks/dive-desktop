@@ -126,6 +126,7 @@ fn set(args: &js_sys::Object, key: &str, value: Option<&str>) {
 pub async fn send_message(
     thread: Option<&str>,
     agent: Option<&str>,
+    draft: Option<&loon_dive_ipc::DraftStart>,
     message: &str,
     on_event: impl Fn(RunEvent) + 'static,
 ) -> Result<SendResult, String> {
@@ -133,6 +134,12 @@ pub async fn send_message(
     set(&args, "thread", thread);
     set(&args, "agent", agent);
     set(&args, "message", Some(message));
+    let draft = draft
+        .map(|draft| draft.serialize(&serde_wasm_bindgen::Serializer::json_compatible()))
+        .transpose()
+        .map_err(|error| error.to_string())?
+        .unwrap_or(JsValue::NULL);
+    let _ = js_sys::Reflect::set(&args, &JsValue::from_str("draft"), &draft);
     invoke_streaming("send_message", args, on_event).await
 }
 

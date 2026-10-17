@@ -181,6 +181,8 @@ pub struct ThreadView {
     pub entries: Vec<EntryView>,
     #[serde(default)]
     pub usage: Vec<AgentUsage>,
+    #[serde(default)]
+    pub attachments: Vec<crate::draft::AttachmentView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,6 +253,7 @@ mod tests {
                 output_tokens: 80,
                 cost_usd: None,
             }],
+            attachments: Vec::new(),
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""kind":"tool""#), "{text}");

@@ -149,15 +149,20 @@ impl ChatState {
         self.draft.set(String::new());
         spawn_local(async move {
             let live = self.live;
-            let result =
-                ipc::send_message(thread.as_deref(), agent.as_deref(), &text, move |event| {
+            let result = ipc::send_message(
+                thread.as_deref(),
+                agent.as_deref(),
+                None,
+                &text,
+                move |event| {
                     live.update(|live| {
                         if let Some(live) = live {
                             live.apply_at(event, js_sys::Date::now());
                         }
                     })
-                })
-                .await;
+                },
+            )
+            .await;
             let reopen = match &result {
                 Ok(sent) => sent.thread_id.clone(),
                 Err(_) => thread.clone(),

@@ -268,6 +268,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
         },
         entries,
         usage: Vec::new(),
+        attachments: Vec::new(),
     }
 }
 

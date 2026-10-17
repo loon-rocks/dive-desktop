@@ -59,6 +59,7 @@ pub struct Transcript {
     pub finished: bool,
     pub waiting_since: Option<f64>,
     pub tools_since: Option<f64>,
+    pub attachments: Vec<loon_dive_ipc::AttachmentView>,
 }
 
 impl Transcript {
@@ -183,6 +184,12 @@ impl Transcript {
                 }
             }
             RunEvent::Accepted { run_id } => self.run_id = Some(run_id),
+            RunEvent::Attachment { attachment } => {
+                let kind = std::mem::discriminant(attachment.as_ref());
+                self.attachments
+                    .retain(|seen| std::mem::discriminant(seen) != kind);
+                self.attachments.push(*attachment);
+            }
             RunEvent::ModelCall {
                 role,
                 decision,
