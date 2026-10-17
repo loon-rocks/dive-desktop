@@ -268,8 +268,8 @@ body {
   font-size: 12px;
 }
 
-.nav > .nav-item:last-of-type {
-  margin-right: 48px;
+.nav > .nav-item {
+  margin-right: 40px;
 }
 
 .detail {
