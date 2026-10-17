@@ -123,10 +123,42 @@ fn update_settings(
     state: State<'_, AppSettings>,
     settings: Settings,
 ) -> Result<Settings, String> {
+    let settings = Settings {
+        installed_web_pack: state.current.lock().unwrap().installed_web_pack,
+        ..settings
+    };
     settings::save(&state.data_dir, &settings).map_err(|error| error.to_string())?;
     let _ = window.set_theme(settings::window_theme(settings.theme));
     *state.current.lock().unwrap() = settings.clone();
     Ok(settings)
+}
+
+const WEB_PACK: &str = "web";
+
+async fn install_web_pack(app: tauri::AppHandle) {
+    let shell = app.state::<Shell>();
+    let root = shell.root().await;
+    let work_root = root.clone();
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        packs::install(&work_root, WEB_PACK, None, true)
+    })
+    .await
+    .map_err(|error| error.to_string())
+    .and_then(|result| result);
+    match installed {
+        Ok(_) => {
+            shell.open(Some(root)).await;
+        }
+        Err(problem) if problem.contains("already") => {}
+        Err(problem) => {
+            eprintln!("couldn't install the {WEB_PACK} pack: {problem}");
+            return;
+        }
+    }
+    let state = app.state::<AppSettings>();
+    let mut current = state.current.lock().unwrap();
+    current.installed_web_pack = true;
+    let _ = settings::save(&state.data_dir, &current);
 }
 
 static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
@@ -704,6 +736,7 @@ fn main() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let current = settings::load(&data_dir);
+            let offer_web_pack = !current.installed_web_pack;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(settings::window_theme(current.theme));
             }
@@ -714,6 +747,9 @@ fn main() {
             let shell = Shell::new(data_dir, workspace::default_root());
             tauri::async_runtime::block_on(shell.start());
             app.manage(shell);
+            if offer_web_pack {
+                tauri::async_runtime::spawn(install_web_pack(app.handle().clone()));
+            }
             app.manage(Arc::new(Runs::default()));
             app.manage(Arc::new(Asks::default()));
             let mut shots = shots::from_env().unwrap_or_else(|problem| {

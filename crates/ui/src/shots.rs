@@ -66,6 +66,7 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
         left_pane: shot.left_pane.unwrap_or(base.left_pane),
         right_pane: shot.right_pane.unwrap_or(base.right_pane),
         right_width: base.right_width,
+        installed_web_pack: base.installed_web_pack,
         onboarding: match shot.onboarding {
             Some(step) => Onboarding {
                 step,
@@ -300,6 +301,7 @@ mod tests {
             right_pane: true,
             right_width: 360,
             onboarding: Onboarding::default(),
+            installed_web_pack: false,
         };
         let plain = staged(
             &base,

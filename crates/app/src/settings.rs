@@ -43,6 +43,7 @@ mod tests {
                 step: 2,
                 finished: false,
             },
+            installed_web_pack: true,
         };
         save(data.path(), &settings).unwrap();
         assert_eq!(load(data.path()), settings);
