@@ -585,7 +585,7 @@ pub fn App() -> impl IntoView {
 
 const NAV_RAIL: f64 = 52.0;
 
-const VIEW_RAIL: f64 = 44.0;
+const VIEW_RAIL: f64 = 52.0;
 
 fn problems_free(workspace: RwSignal<Option<WorkspaceState>>) -> bool {
     !matches!(

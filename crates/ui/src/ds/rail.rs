@@ -17,7 +17,7 @@ pub struct RailView {
 fn icon(icon: RailIcon) -> AnyView {
     match icon {
         RailIcon::Network => view! {
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="6" cy="6" r="3" />
                 <circle cx="18" cy="6" r="3" />
                 <circle cx="12" cy="18" r="3" />
@@ -26,13 +26,13 @@ fn icon(icon: RailIcon) -> AnyView {
         }
         .into_any(),
         RailIcon::Usage => view! {
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
             </svg>
         }
         .into_any(),
         RailIcon::Details => view! {
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 11v5.5M12 7.5v.5" />
             </svg>
@@ -78,7 +78,7 @@ pub fn ViewRail(
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| toggle.run(())
             >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="2"></rect>
                     <path d="M15 4v16"></path>
                     <Show when=move || open.get()>
