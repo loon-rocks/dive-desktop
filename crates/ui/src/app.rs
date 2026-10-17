@@ -251,6 +251,7 @@ pub fn App() -> impl IntoView {
     };
     let toggle = move |pane: Pane| save(panes::toggle(&settings.get_untracked(), pane));
 
+    crate::shell::titlebar::install();
     let _shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
         if palette::is_shortcut(
             event.meta_key(),
