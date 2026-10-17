@@ -71,6 +71,15 @@ pub fn ProjectPicker(workspace: RwSignal<Option<WorkspaceState>>) -> impl IntoVi
             <Show when=move || open.get()>
                 <div class="menu-scrim" on:click=move |_| open.set(false)></div>
                 <div class="menu rail-menu" role="menu" aria-label="Projects">
+                    {move || workspace.get().map(|state| view! {
+                        <div class="menu-item current" role="menuitemradio" aria-checked="true" aria-disabled="true">
+                            <span class="menu-title">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                                {state.current.name}
+                            </span>
+                            <span class="menu-detail">{state.current.display}</span>
+                        </div>
+                    })}
                     {move || {
                         workspace
                             .get()

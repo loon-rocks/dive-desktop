@@ -65,6 +65,24 @@ body {
   color: var(--k-ink);
 }
 
+.menu-item.current {
+  margin-bottom: 4px;
+  background: var(--pane);
+  cursor: default;
+}
+
+.menu-item.current .menu-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.menu-item.current svg {
+  flex: none;
+  color: var(--ready-fg);
+}
+
 .rail-menu {
   top: 0;
   right: auto;
