@@ -26,10 +26,10 @@ pub fn NavRail(
             <ProjectPicker workspace />
             {Section::PRIMARY
                 .into_iter()
-                .map(|section| view! { <RailItem section current /> })
+                .map(|section| view! { <RailItem section current open toggle /> })
                 .collect_view()}
             <span class="ds-spacer"></span>
-            <RailItem section=Section::Settings current />
+            <RailItem section=Section::Settings current open toggle />
             <button
                 type="button"
                 class="rail-item"
@@ -51,7 +51,12 @@ pub fn NavRail(
 }
 
 #[component]
-fn RailItem(section: Section, current: RwSignal<Section>) -> impl IntoView {
+fn RailItem(
+    section: Section,
+    current: RwSignal<Section>,
+    open: Signal<bool>,
+    toggle: Callback<()>,
+) -> impl IntoView {
     view! {
         <button
             type="button"
@@ -59,7 +64,13 @@ fn RailItem(section: Section, current: RwSignal<Section>) -> impl IntoView {
             aria-label=section.label()
             title=section.label()
             aria-current=move || (current.get() == section).then_some("page")
-            on:click=move |_| current.set(section)
+            on:click=move |_| {
+                if current.get_untracked() == section && !open.get_untracked() {
+                    toggle.run(());
+                } else {
+                    current.set(section);
+                }
+            }
         >
             <SectionIcon section />
         </button>
