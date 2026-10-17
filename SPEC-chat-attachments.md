@@ -20,14 +20,15 @@ The fix is one general idea, **attachments**: a thread can carry things it works
    - **Composer state**: a lock with a reason ("Wait for the test to finish") or a placeholder.
    - **Header actions** beside Delete.
 4. **Usage is a base view.** Every thread has the usage view: the totals, the model-call log and the tools-and-plans log, and the call detail opened from a row's open-in-pane button. Call detail opens over the current view and its back link returns to it. A thread without attachments shows the usage view alone, with no view switcher.
-5. **Drafts.** The network attachment's view (outline, graph, save state) is a draft's default right-pane view. How it shares the pane with usage is decided on the Chat board in the design canvas.
-6. **Starting a draft is starting a chat** with `network_drafter`: from "Build something new", from an item's edit entry point (with its `DraftStart` context, as today) or by picking the agent in a new chat. The backend attaches the network on the first send, because the agent reads networks.
-7. **Lifecycle.**
+5. **Drafts.** The network attachment's view (outline, graph, save state) is a draft's default right-pane view.
+6. **The view rail is the standard for a right pane with several views.** It is a narrow column of icon buttons on the pane's right edge, one per view in order (an attachment's views first, then the base views), the current one pressed, each with a tooltip and an accessible name. The pane's hide button sits at the foot of the rail. A pane with one view has no rail and keeps its hide button where it is today. It is a design-system component (`ds::ViewRail`) so any section's right pane can use it, not only chats.
+7. **Starting a draft is starting a chat** with `network_drafter`: from "Build something new", from an item's edit entry point (with its `DraftStart` context, as today) or by picking the agent in a new chat. The backend attaches the network on the first send, because the agent reads networks.
+8. **Lifecycle.**
    - **Save** marks the attachment saved; its view shows what was saved and where. The thread stays in Threads as a chat, and another message reopens the draft.
    - **Discard** throws away the unsaved network and marks the attachment discarded. The transcript stays.
    - **Delete**, in the header of every thread, asks for confirmation in a modal, then removes the thread and its attachments.
-8. **What the model sees.** Each attachment adds sections to the agent's context, but only for agents that declare they read that kind (`attachments: [network]` in the agent's YAML). The sections from all attachments become one context note before an agent runs: at the start of a turn and after each handoff, written only when it differs from that agent's last note. Subagents get the sections in their system prompt for each run. Changes made during a run reach the agent through its tools' results.
-9. **Old drafts.** Draft threads from before this change reopen under the new model if that takes no extra work; otherwise they are deleted, after asking.
+9. **What the model sees.** Each attachment adds sections to the agent's context, but only for agents that declare they read that kind (`attachments: [network]` in the agent's YAML). The sections from all attachments become one context note before an agent runs: at the start of a turn and after each handoff, written only when it differs from that agent's last note. Subagents get the sections in their system prompt for each run. Changes made during a run reach the agent through its tools' results.
+10. **Old drafts.** Draft threads from before this change reopen under the new model if that takes no extra work; otherwise they are deleted, after asking.
 
 ## Design
 
@@ -42,11 +43,12 @@ The fix is one general idea, **attachments**: a thread can carry things it works
   - `ChatState` gains the thread's attachments. The page renders the four plug-in points from them.
   - The network's view, overlays, composer lock and header actions move from `DraftPage` and `DraftPane` into the network attachment's hooks.
   - `DraftPage`, `DraftPane`, `DraftState`'s thread state and the draft send path are removed.
+  - `ds::ViewRail` renders a pane's views on its right edge, with the hide button at its foot; the chat pane uses it when a thread has an attachment.
   - A confirmation modal guards Delete.
 
 ## Rollout
 
-1. This spec, and the right-pane options on the Chat board.
+1. This spec, and the right-pane options on the Chat board (the view rail, option E, on the right).
 2. The graph PR.
 3. Dive backend.
 4. Dive UI, with the delete modal.
