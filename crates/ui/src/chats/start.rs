@@ -109,7 +109,7 @@ pub fn ChatStart(
     view! {
         <section class="start" aria-label="New chat">
             <div class="start-inner">
-                <h1>"How can I help today?"</h1>
+                <h1>"Where can we "<em>"dive"</em>" in?"</h1>
                 <StartComposer
                     draft=state.draft
                     placeholder=Signal::derive(move || format!("Message {}", state.agent.get()))
