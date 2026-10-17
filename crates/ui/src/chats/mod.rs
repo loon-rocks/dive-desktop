@@ -1,7 +1,6 @@
 pub mod blocks;
 pub mod conversation;
 pub mod detail;
-pub mod draft;
 pub mod fixtures;
 pub mod follow;
 pub mod list;
@@ -17,7 +16,9 @@ use crate::ipc;
 use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{AgentSummary, ThreadSummary, ThreadView};
+use loon_dive_ipc::{
+    AgentSummary, AttachmentView, DraftStart, NetworkAttachmentView, ThreadSummary, ThreadView,
+};
 
 pub const DEFAULT_AGENT: &str = "chat";
 
@@ -53,6 +54,27 @@ pub struct ChatState {
     pub error: RwSignal<Option<String>>,
     pub picked: RwSignal<u64>,
     pub call: RwSignal<Option<CallDetail>>,
+    pub seed: RwSignal<Option<DraftStart>>,
+    pub node: RwSignal<Option<String>>,
+    pub notes: RwSignal<Vec<String>>,
+    pub pane: RwSignal<Option<PaneView>>,
+    pub acting: RwSignal<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneView {
+    Network,
+    Usage,
+}
+
+pub fn pane_views(attachments: &[AttachmentView]) -> Vec<PaneView> {
+    attachments
+        .iter()
+        .map(|attachment| match attachment {
+            AttachmentView::Network(_) => PaneView::Network,
+        })
+        .chain([PaneView::Usage])
+        .collect()
 }
 
 impl ChatState {
@@ -70,6 +92,11 @@ impl ChatState {
             error: RwSignal::new(None),
             picked: RwSignal::new(0),
             call: RwSignal::new(None),
+            seed: RwSignal::new(None),
+            node: RwSignal::new(None),
+            notes: RwSignal::new(Vec::new()),
+            pane: RwSignal::new(None),
+            acting: RwSignal::new(false),
         }
     }
 
@@ -113,8 +140,89 @@ impl ChatState {
         });
     }
 
-    pub fn open(self, id: String) {
+    fn reset(self) {
         self.call.set(None);
+        self.seed.set(None);
+        self.node.set(None);
+        self.notes.set(Vec::new());
+        self.pane.set(None);
+    }
+
+    pub fn attachments(self) -> Vec<AttachmentView> {
+        let live = self.live.with(|live| {
+            live.as_ref()
+                .map(|live| live.attachments.clone())
+                .unwrap_or_default()
+        });
+        if !live.is_empty() {
+            return live;
+        }
+        self.view.with(|view| {
+            view.as_ref()
+                .map(|view| view.attachments.clone())
+                .unwrap_or_default()
+        })
+    }
+
+    pub fn network(self) -> Option<NetworkAttachmentView> {
+        self.attachments()
+            .into_iter()
+            .map(|attachment| match attachment {
+                AttachmentView::Network(network) => network,
+            })
+            .next()
+    }
+
+    pub fn current_pane(self) -> PaneView {
+        let views = pane_views(&self.attachments());
+        self.pane
+            .get()
+            .filter(|chosen| views.contains(chosen))
+            .unwrap_or(views[0])
+    }
+
+    pub fn start_draft(self, start: DraftStart) {
+        match start.thread.clone() {
+            Some(id) => self.open(id),
+            None => {
+                self.new_chat();
+                self.seed.set(Some(start));
+            }
+        }
+    }
+
+    pub fn act(
+        self,
+        kind: &'static str,
+        action: &'static str,
+        input: serde_json::Value,
+        done: Callback<()>,
+    ) {
+        let Some(thread) = self.selected.get_untracked() else {
+            return;
+        };
+        self.acting.set(true);
+        spawn_local(async move {
+            match ipc::attachment_act(&thread, kind, action, &input).await {
+                Ok(result) => {
+                    if let Some(message) = result.message {
+                        self.notes.update(|notes| notes.push(message));
+                    }
+                    self.view.update(|view| {
+                        if let Some(view) = view {
+                            view.attachments = result.attachments;
+                        }
+                    });
+                    done.run(());
+                }
+                Err(problem) => self.error.set(Some(problem)),
+            }
+            self.acting.set(false);
+        });
+    }
+
+    pub fn open(self, id: String) {
+        self.reset();
         self.picked.update(|n| *n += 1);
         self.selected.set(Some(id.clone()));
         self.error.set(None);
@@ -126,8 +234,33 @@ impl ChatState {
         });
     }
 
+    pub fn show(self, network: loon_dive_ipc::DraftNetwork, mut view: ThreadView, busy: bool) {
+        self.reset();
+        self.selected.set(Some(view.summary.id.clone()));
+        view.attachments = vec![AttachmentView::Network(NetworkAttachmentView {
+            state: loon_dive_ipc::AttachmentState::Open,
+            saved: None,
+            network,
+            item: None,
+        })];
+        self.view.set(Some(view));
+        self.live
+            .set(busy.then(|| Transcript::started(js_sys::Date::now())));
+    }
+
+    pub fn refresh_view(self) {
+        let Some(id) = self.selected.get_untracked() else {
+            return;
+        };
+        spawn_local(async move {
+            if let Ok(view) = ipc::thread(&id).await {
+                self.view.set(Some(view));
+            }
+        });
+    }
+
     pub fn new_chat(self) {
-        self.call.set(None);
+        self.reset();
         self.picked.update(|n| *n += 1);
         self.selected.set(None);
         self.view.set(None);
@@ -139,20 +272,31 @@ impl ChatState {
         if text.is_empty() || self.sending.get_untracked() {
             return;
         }
+        self.draft.set(String::new());
+        self.send_text(text);
+    }
+
+    pub fn send_text(self, text: String) {
+        if self.sending.get_untracked() {
+            return;
+        }
         let thread = self.selected.get_untracked();
-        let agent = thread.is_none().then(|| self.agent.get_untracked());
+        let seed = thread
+            .is_none()
+            .then(|| self.seed.get_untracked())
+            .flatten();
+        let agent = (thread.is_none() && seed.is_none()).then(|| self.agent.get_untracked());
         self.sending.set(true);
         self.error.set(None);
         self.pending.set(Some(text.clone()));
         self.live
             .set(Some(Transcript::started(js_sys::Date::now())));
-        self.draft.set(String::new());
         spawn_local(async move {
             let live = self.live;
             let result = ipc::send_message(
                 thread.as_deref(),
                 agent.as_deref(),
-                None,
+                seed.as_ref(),
                 &text,
                 move |event| {
                     live.update(|live| {
@@ -173,6 +317,7 @@ impl ChatState {
                 }
             }
             if let Some(id) = reopen {
+                self.seed.set(None);
                 self.selected.set(Some(id.clone()));
                 if let Ok(view) = ipc::thread(&id).await {
                     self.view.set(Some(view));

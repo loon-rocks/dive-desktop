@@ -1,4 +1,3 @@
-use super::draft::{kind_of, DraftState};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::icons::TypeIcon;
@@ -23,6 +22,27 @@ pub enum Phase {
     Building,
     Testing,
     Save,
+}
+
+#[derive(Clone, Copy)]
+pub struct NetworkHooks {
+    pub selected: RwSignal<Option<String>>,
+    pub network: Signal<DraftNetwork>,
+    pub send: Callback<String>,
+}
+
+impl NetworkHooks {
+    fn send_text(self, text: String) {
+        self.send.run(text);
+    }
+}
+
+pub fn kind_of(kind: DraftKind) -> Kind {
+    match kind {
+        DraftKind::Agent => Kind::Agent,
+        DraftKind::Plan => Kind::Plan,
+        DraftKind::Tool => Kind::Tool,
+    }
 }
 
 pub fn phase(network: &DraftNetwork) -> Phase {
@@ -210,7 +230,7 @@ fn DesignCard(design: DraftDesign, suggested: bool) -> impl IntoView {
 }
 
 #[component]
-fn DesignsView(state: DraftState, network: DraftNetwork) -> impl IntoView {
+fn DesignsView(state: NetworkHooks, network: DraftNetwork) -> impl IntoView {
     let designs = network.designs.clone().unwrap_or_default();
     view! {
         <h3 class="pane-label">"Yours"</h3>
@@ -391,7 +411,7 @@ pub fn Diagram(network: DraftNetwork) -> impl IntoView {
 }
 
 #[component]
-fn NodeItem(state: DraftState, node: DraftNode, index: usize, detail: bool) -> impl IntoView {
+fn NodeItem(state: NetworkHooks, node: DraftNode, index: usize, detail: bool) -> impl IntoView {
     let name = node.name.clone();
     let chosen = name.clone();
     let selected = move || state.selected.get().as_deref() == Some(chosen.as_str());
@@ -582,7 +602,7 @@ fn SecretsNeeded(
 
 #[component]
 pub fn NetworkPane(
-    state: DraftState,
+    state: NetworkHooks,
     network: DraftNetwork,
     save: Callback<SaveChoice>,
     discard: Callback<()>,

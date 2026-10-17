@@ -20,9 +20,9 @@ pub use chat::{
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use draft::{ActResult, AttachmentState, AttachmentView, NetworkAttachmentView};
 pub use draft::{
-    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftInterview, DraftItem,
-    DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart, DraftTest,
-    FactState, NodeSecret, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
+    DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftItem, DraftKind,
+    DraftNetwork, DraftNode, DraftRestate, DraftStart, DraftTest, FactState, NodeSecret,
+    NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
 };
 pub use models::{
     falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,

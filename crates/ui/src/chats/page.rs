@@ -1,6 +1,7 @@
 use super::conversation::{AgentSelect, ChatHead, Composer, Conversation};
 use super::ChatState;
 use crate::ds::chip::Chip;
+use crate::ds::dialog::ConfirmDialog;
 use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
@@ -29,8 +30,15 @@ pub fn ChatPage(
             .view
             .get()
             .map(|view| view.summary.title)
-            .unwrap_or_else(|| "New chat".to_string())
+            .unwrap_or_else(|| {
+                if state.seed.get().is_some() {
+                    "New draft".to_string()
+                } else {
+                    "New chat".to_string()
+                }
+            })
     };
+    let confirming = RwSignal::new(false);
     let agents = move || {
         state
             .view
@@ -61,14 +69,29 @@ pub fn ChatPage(
     view! {
         <Show
             when=move || !super::start::chat_blank(state)
-            fallback=move || view! { <super::start::ChatStart state plans start_draft /> }
+            fallback=move || if state.seed.get().is_some() {
+                view! { <super::start::DraftStartPage state /> }.into_any()
+            } else {
+                view! { <super::start::ChatStart state plans start_draft /> }.into_any()
+            }
         >
         <section class="chat" aria-label="Chat">
             <ChatHead
                 title=Signal::derive(title)
                 route=Signal::derive(agents)
                 deletable=Signal::derive(move || state.selected.get().is_some())
-                on_delete=Callback::new(delete)
+                on_delete=Callback::new(move |_| confirming.set(true))
+            />
+            <ConfirmDialog
+                open=confirming
+                title=Signal::derive(move || format!("Delete \u{201c}{}\u{201d}?", title()))
+                detail=Signal::derive(move || if state.network().is_some() {
+                    "This deletes the thread and its draft network. Anything you saved stays saved.".to_string()
+                } else {
+                    "This deletes the thread and its messages.".to_string()
+                })
+                confirm="Delete"
+                on_confirm=Callback::new(delete)
             />
             <Conversation
                 follow
@@ -77,7 +100,9 @@ pub fn ChatPage(
                 live=state.live
                 author=Signal::derive(move || state.view.get().map(|view| view.summary.active).unwrap_or_else(|| state.agent.get()))
                 error=state.error
-            />
+            >
+                {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
+            </Conversation>
             <ChatComposer state />
         </section>
         </Show>
@@ -91,10 +116,22 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
             .view
             .get()
             .map(|view| view.summary.active)
-            .unwrap_or_else(|| state.agent.get())
+            .unwrap_or_else(|| {
+                if state.seed.get().is_some() {
+                    "network_drafter".to_string()
+                } else {
+                    state.agent.get()
+                }
+            })
     };
+    let drafting = move || state.seed.get().is_some() || state.network().is_some();
     let placeholder = move || {
-        if state.selected.get().is_some() {
+        if state
+            .network()
+            .is_some_and(|network| network.network.testing.is_some())
+        {
+            "Wait for the test to finish".to_string()
+        } else if state.selected.get().is_some() {
             format!("Reply to {}", agent())
         } else {
             format!("Message {}", agent())
@@ -110,7 +147,7 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
             input_id="composer"
         >
             <Show
-                when=move || state.selected.get().is_none()
+                when=move || state.selected.get().is_none() && !drafting()
                 fallback=move || view! {
                     <span>"Talking to"</span>
                     <Chip kind=Kind::Agent name=agent() />

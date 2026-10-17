@@ -6,6 +6,7 @@ pub enum Variant {
     #[default]
     Secondary,
     Ghost,
+    Danger,
 }
 
 impl Variant {
@@ -14,6 +15,7 @@ impl Variant {
             Variant::Primary => "ds-button primary",
             Variant::Secondary => "ds-button secondary",
             Variant::Ghost => "ds-button ghost",
+            Variant::Danger => "ds-button danger",
         }
     }
 }

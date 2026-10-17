@@ -22,10 +22,10 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
-    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
-    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftStart, McpConnection, ModelsView,
+    NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, ProviderEdit,
+    ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView, SendResult, Settings,
+    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -660,126 +660,6 @@ async fn remove_pack(
     change_pack(&shell, PackAction::Remove, name, global).await
 }
 
-#[derive(Default)]
-struct Drafts {
-    session: tokio::sync::Mutex<Option<draft::DraftSession>>,
-}
-
-impl Drafts {
-    async fn current(
-        &self,
-    ) -> Result<
-        (
-            Arc<graph_runtime::workbench::Workbench>,
-            Arc<draft::Approvals>,
-        ),
-        String,
-    > {
-        self.session
-            .lock()
-            .await
-            .as_ref()
-            .map(|session| (session.workbench.clone(), session.approvals.clone()))
-            .ok_or_else(|| "no draft is open".to_string())
-    }
-}
-
-#[tauri::command]
-async fn draft_open(
-    shell: State<'_, Shell>,
-    drafts: State<'_, Drafts>,
-    start: DraftStart,
-    channel: tauri::ipc::Channel<DraftEvent>,
-) -> Result<DraftOpened, String> {
-    let runtime = open_runtime(&shell).await?;
-    let emit: draft::Emit = Arc::new(move |event| {
-        let _ = channel.send(event);
-    });
-    let mut slot = drafts.session.lock().await;
-    slot.take();
-    let (session, opened) = draft::open(&runtime, &start, shell.root().await, emit)
-        .await
-        .map_err(|error| format!("{error:#}"))?;
-    *slot = Some(session);
-    Ok(opened)
-}
-
-#[tauri::command]
-async fn draft_send(
-    drafts: State<'_, Drafts>,
-    message: String,
-) -> Result<loon_dive_ipc::SendResult, String> {
-    let (workbench, _) = drafts.current().await?;
-    workbench.send_message(message).await?;
-    Ok(loon_dive_ipc::SendResult {
-        thread_id: workbench.thread_id(),
-        active: workbench.active_agent(),
-    })
-}
-
-#[tauri::command]
-async fn draft_save(
-    shell: State<'_, Shell>,
-    drafts: State<'_, Drafts>,
-    choice: Option<loon_dive_ipc::SaveChoice>,
-) -> Result<String, String> {
-    let (workbench, _) = drafts.current().await?;
-    let choice = choice.unwrap_or_default();
-    let saved = if !workbench.network().is_empty() {
-        let scope = choice.scope.map(|scope| match scope {
-            loon_dive_ipc::SaveScope::Project => "project",
-            loon_dive_ipc::SaveScope::Everywhere => "everywhere",
-        });
-        workbench.save_network_to(scope, choice.skip).await
-    } else {
-        workbench.save_plan()
-    }?;
-    let root = shell.root().await;
-    shell.open(Some(root)).await;
-    Ok(saved)
-}
-
-#[tauri::command]
-async fn draft_discard(drafts: State<'_, Drafts>) -> Result<Option<String>, String> {
-    let (workbench, _) = drafts.current().await?;
-    Ok(workbench.discard_network())
-}
-
-#[tauri::command]
-async fn draft_answer(
-    drafts: State<'_, Drafts>,
-    id: u64,
-    approve: bool,
-    value: Option<serde_json::Value>,
-) -> Result<bool, String> {
-    let (_, approvals) = drafts.current().await?;
-    Ok(approvals.answer(id, approve, value))
-}
-
-#[tauri::command]
-async fn draft_close(drafts: State<'_, Drafts>) -> Result<(), String> {
-    drafts.session.lock().await.take();
-    Ok(())
-}
-
-#[tauri::command]
-async fn draft_delete(shell: State<'_, Shell>, drafts: State<'_, Drafts>) -> Result<(), String> {
-    let Some(session) = drafts.session.lock().await.take() else {
-        return Ok(());
-    };
-    let thread = session.workbench.thread_id();
-    drop(session);
-    let Some(id) = thread else {
-        return Ok(());
-    };
-    let runtime = open_runtime(&shell).await?;
-    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    graph_runtime::ops::thread::delete(store.as_ref(), &id)
-        .await
-        .map(|_| ())
-        .map_err(|error| format!("{error:#}"))
-}
-
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn send_message(
@@ -835,7 +715,6 @@ fn main() {
             tauri::async_runtime::block_on(shell.start());
             app.manage(shell);
             app.manage(Arc::new(Runs::default()));
-            app.manage(Drafts::default());
             app.manage(Arc::new(Asks::default()));
             let mut shots = shots::from_env().unwrap_or_else(|problem| {
                 eprintln!("shots: {problem}");
@@ -897,13 +776,6 @@ fn main() {
             tool_shapes,
             run_plan,
             send_message,
-            draft_open,
-            draft_send,
-            draft_save,
-            draft_discard,
-            draft_answer,
-            draft_close,
-            draft_delete,
             open_workspace,
             pick_workspace,
             new_workspace,

@@ -1,8 +1,11 @@
 use super::blocks::{call_kind, dollars, duration, group, stats, Block};
 use super::logs::{logs, SiteRow, ToolRow};
-use super::{CallDetail, ChatState};
-use crate::ds::button::Button;
+use super::network::{kind_of, NetworkHooks, NetworkPane};
+use super::{CallDetail, ChatState, PaneView};
+use crate::ds::button::{Button, Variant};
+use crate::ds::header::DetailHeader;
 use crate::ds::icons::{ModelIcon, TypeIcon};
+use crate::ds::source::Source;
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
 use crate::ds::yaml::Yaml;
@@ -10,7 +13,9 @@ use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{AgentUsage, EntryView, ThreadView, ValueField};
+use loon_dive_ipc::{
+    AgentUsage, DraftItem, EntryView, SaveChoice, SaveScope, ThreadView, ValueField,
+};
 
 pub fn participants(view: &ThreadView) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
@@ -251,6 +256,109 @@ fn ValueOutline(fields: Vec<ValueField>) -> impl IntoView {
 }
 
 #[component]
+fn NetworkView(
+    state: ChatState,
+    set_secret: Callback<(String, String)>,
+    refresh: Callback<()>,
+) -> impl IntoView {
+    let hooks = NetworkHooks {
+        selected: state.node,
+        network: Signal::derive(move || {
+            state
+                .network()
+                .map(|attached| attached.network)
+                .unwrap_or_default()
+        }),
+        send: Callback::new(move |text: String| state.send_text(text)),
+    };
+    let saving = state.acting;
+    let save = Callback::new(move |choice: SaveChoice| {
+        let scope = choice.scope.map(|scope| match scope {
+            SaveScope::Project => "project",
+            SaveScope::Everywhere => "everywhere",
+        });
+        state.act(
+            "network",
+            "save",
+            serde_json::json!({ "scope": scope, "skip": choice.skip }),
+            refresh,
+        );
+    });
+    let discard = Callback::new(move |_: ()| {
+        state.act(
+            "network",
+            "discard",
+            serde_json::json!({}),
+            Callback::new(|_| {}),
+        )
+    });
+    view! {
+        <section class="detail-panel" aria-label="Network">
+            {move || state.network().map(|attached| {
+                if !attached.network.is_empty() {
+                    let network = attached.network;
+                    return view! { <NetworkPane state=hooks network save discard saving set_secret /> }.into_any();
+                }
+                match attached.item {
+                    None => view! {
+                        <h2>"Network"</h2>
+                        <p class="muted">{match attached.saved {
+                            Some(saved) => saved,
+                            None => "Nothing drafted yet. Describe what you want to build.".to_string(),
+                        }}</p>
+                    }
+                    .into_any(),
+                    Some(item) => item_view(item, save, discard, saving).into_any(),
+                }
+            })}
+        </section>
+    }
+}
+
+fn item_view(
+    item: DraftItem,
+    save: Callback<SaveChoice>,
+    discard: Callback<()>,
+    saving: RwSignal<bool>,
+) -> impl IntoView {
+    let kind = kind_of(item.kind);
+    let name = item
+        .yaml
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("name: ")
+                .or_else(|| line.strip_prefix("identifier: "))
+        })
+        .unwrap_or("untitled")
+        .trim()
+        .to_string();
+    view! {
+        <DetailHeader kind name source=Source::NotSaved />
+        <div class="row-actions">
+            {if item.problems.is_empty() {
+                view! { <StatusLabel status=Status::Ready text="valid" /> }.into_any()
+            } else {
+                view! { <StatusLabel status=Status::Failed text=format!("{} problems", item.problems.len()) /> }.into_any()
+            }}
+            {item.tested.then(|| view! { <StatusLabel status=Status::Done text="tested" /> })}
+        </div>
+        {(!item.problems.is_empty()).then(|| view! {
+            <ul class="problem-list">{item.problems.iter().map(|p| view! { <li>{p.clone()}</li> }).collect_view()}</ul>
+        })}
+        {item.last_run.clone().map(|run| view! {
+            <h2>"Last test"</h2>
+            <pre class="yaml">{serde_json::to_string_pretty(&run).unwrap_or_default()}</pre>
+        })}
+        <h2>"YAML"</h2>
+        <Yaml text=item.yaml.clone() />
+        <div class="row-actions">
+            <Button variant=Variant::Primary on_click=Callback::new(move |_| save.run(SaveChoice::default())) disabled=saving.get_untracked()>"Save"</Button>
+            <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>
+        </div>
+    }
+}
+
+#[component]
 fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView {
     let count = fields.len();
     (count > 0).then(|| {
@@ -302,12 +410,20 @@ fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-pub fn ChatDetail(state: ChatState, open_agent: Callback<String>) -> impl IntoView {
+pub fn ChatDetail(
+    state: ChatState,
+    open_agent: Callback<String>,
+    set_secret: Callback<(String, String)>,
+    refresh: Callback<()>,
+) -> impl IntoView {
+    let showing =
+        move |pane: PaneView| state.call.with(Option::is_none) && state.current_pane() == pane;
     view! {
         {move || state.call.get().map(|call| view! {
             <CallPane call back=Callback::new(move |_| state.call.set(None)) />
         })}
-        {move || state.view.get().filter(|_| state.call.with(Option::is_none)).map(|view| {
+        {move || showing(PaneView::Network).then(|| view! { <NetworkView state set_secret refresh /> })}
+        {move || state.view.get().filter(|_| showing(PaneView::Usage)).map(|view| {
             let id = view.summary.id.clone();
             let blocks = group(view.entries.clone());
             let wall = turn_time(&blocks);

@@ -2,10 +2,11 @@ use crate::agents::detail::AgentDetail;
 use crate::agents::page::AgentPage;
 use crate::agents::AgentsState;
 use crate::chats::detail::ChatDetail;
-use crate::chats::draft::{DraftPage, DraftPane, DraftState};
 use crate::chats::page::ChatPage;
 use crate::chats::ChatState;
+use crate::chats::{pane_views, PaneView};
 use crate::ds::gallery::Gallery;
+use crate::ds::rail::{RailIcon, RailView, ViewRail};
 use crate::ipc;
 use crate::packs::page::{PackDetail, PackPage};
 use crate::packs::PacksState;
@@ -44,14 +45,6 @@ pub fn App() -> impl IntoView {
     let plans = PlansState::new();
     let tools = ToolsState::new();
     let packs = PacksState::new();
-    let drafts = DraftState::new();
-    Effect::new(move |was_busy: Option<bool>| {
-        let busy = drafts.busy.get();
-        if was_busy == Some(true) && !busy {
-            chats.refresh_threads();
-        }
-        busy
-    });
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new();
     provide_context(secrets);
@@ -78,16 +71,8 @@ pub fn App() -> impl IntoView {
         },
     )));
     let start_draft = Callback::new(move |start: loon_dive_ipc::DraftStart| {
-        drafts.start(start);
+        chats.start_draft(start);
         current.set(Section::Chats);
-    });
-    let delete_draft = Callback::new(move |_: ()| {
-        drafts.open.set(false);
-        chats.new_chat();
-        spawn_local(async move {
-            drafts.delete().await;
-            chats.refresh_threads();
-        });
     });
     let refresh_items = Callback::new(move |_: ()| {
         chats.reload_agents();
@@ -95,19 +80,9 @@ pub fn App() -> impl IntoView {
         plans.reload();
         tools.reload();
     });
-    Effect::new(move |previous: Option<u64>| {
-        let picked = chats.picked.get();
-        if previous.is_some_and(|before| before != picked) && drafts.open.get_untracked() {
-            drafts.close();
-        }
-        picked
-    });
     Effect::new(move |previous: Option<Option<String>>| {
         let root = workspace.get().map(|state| state.current.root);
         if root.is_some() && previous.flatten() != root {
-            if drafts.open.get_untracked() {
-                drafts.close();
-            }
             chats.reload();
             agents.reload();
             plans.reload();
@@ -233,7 +208,6 @@ pub fn App() -> impl IntoView {
         tools,
         packs,
         secrets,
-        drafts,
     });
 
     Effect::new(move |_| {
@@ -327,13 +301,49 @@ pub fn App() -> impl IntoView {
     let blank = move || {
         current.get() == Section::Chats
             && problems_free(workspace)
-            && if drafts.open.get() {
-                crate::chats::start::draft_blank(drafts)
-            } else {
-                crate::chats::start::chat_blank(chats)
-            }
+            && crate::chats::start::chat_blank(chats)
     };
     let right = move || settings.get().right_pane && !blank();
+    let rail_views = move || -> Vec<RailView> {
+        if blank() || !problems_free(workspace) {
+            return Vec::new();
+        }
+        match current.get() {
+            Section::Chats => pane_views(&chats.attachments())
+                .into_iter()
+                .map(|pane| match pane {
+                    PaneView::Network => RailView {
+                        key: "network",
+                        label: "Network",
+                        icon: RailIcon::Network,
+                    },
+                    PaneView::Usage => RailView {
+                        key: "usage",
+                        label: "Usage",
+                        icon: RailIcon::Usage,
+                    },
+                })
+                .collect(),
+            Section::Settings if !matches!(settings_tab.get(), Tab::Secrets | Tab::Models) => {
+                Vec::new()
+            }
+            Section::DesignSystem => Vec::new(),
+            _ => vec![RailView {
+                key: "details",
+                label: "Details",
+                icon: RailIcon::Details,
+            }],
+        }
+    };
+    let rail_current = move || -> Option<&'static str> {
+        match current.get() {
+            Section::Chats => Some(match chats.current_pane() {
+                PaneView::Network => "network",
+                PaneView::Usage => "usage",
+            }),
+            _ => Some("details"),
+        }
+    };
     let problems = move || match workspace.get().map(|state| state.status) {
         Some(WorkspaceStatus::Failed { problems }) => Some(problems),
         _ => None,
@@ -353,9 +363,7 @@ pub fn App() -> impl IntoView {
                 {move || match (problems(), current.get()) {
                     (Some(problems), _) => view! { <ConfigProblems problems /> }.into_any(),
                     (None, Section::DesignSystem) => view! { <Gallery /> }.into_any(),
-                    (None, Section::Chats) => if drafts.open.get() {
-                        view! { <DraftPage state=drafts on_delete=delete_draft /> }.into_any()
-                    } else {
+                    (None, Section::Chats) => {
                         view! {
                             <ChatPage
                                 state=chats
@@ -430,9 +438,6 @@ pub fn App() -> impl IntoView {
                 <Show when=move || !left()>
                     <PaneButton pane=Pane::Left shown=false on_click=Callback::new(move |_| toggle(Pane::Left)) />
                 </Show>
-                <Show when=move || !right() && !blank()>
-                    <PaneButton pane=Pane::Right shown=false on_click=Callback::new(move |_| toggle(Pane::Right)) />
-                </Show>
             </main>
             <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
                 <div
@@ -485,28 +490,20 @@ pub fn App() -> impl IntoView {
                             />
                         }
                         .into_any(),
-                        Section::Chats => if drafts.open.get() {
-                            view! {
-                                <DraftPane
-                                    state=drafts
-                                    refresh=refresh_items
-                                    set_secret=Callback::new(move |(name, why): (String, String)| {
-                                        secrets.set(name, Some(why), false, loon_dive_ipc::SecretScope::Project);
-                                    })
-                                />
-                            }.into_any()
-                        } else {
-                            view! {
-                                <ChatDetail
-                                    state=chats
-                                    open_agent=Callback::new(move |name: String| {
-                                        agents.selected.set(Some(name));
-                                        current.set(Section::Agents);
-                                    })
-                                />
-                            }
-                            .into_any()
-                        },
+                        Section::Chats => view! {
+                            <ChatDetail
+                                state=chats
+                                open_agent=Callback::new(move |name: String| {
+                                    agents.selected.set(Some(name));
+                                    current.set(Section::Agents);
+                                })
+                                set_secret=Callback::new(move |(name, why): (String, String)| {
+                                    secrets.set(name, Some(why), false, loon_dive_ipc::SecretScope::Project);
+                                })
+                                refresh=refresh_items
+                            />
+                        }
+                        .into_any(),
                         Section::Settings if settings_tab.get() == Tab::Secrets => {
                             view! { <SecretDetail state=secrets /> }.into_any()
                         }
@@ -515,13 +512,35 @@ pub fn App() -> impl IntoView {
                         }
                         _ => ().into_any(),
                     }}
-                    <PaneButton pane=Pane::Right shown=true on_click=Callback::new(move |_| toggle(Pane::Right)) />
                 </aside>
             </div>
+            <Show when=move || !rail_views().is_empty()>
+                <ViewRail
+                    views=Signal::derive(rail_views)
+                    current=Signal::derive(rail_current)
+                    open=Signal::derive(right)
+                    choose=Callback::new(move |key: &'static str| {
+                        let shown = right();
+                        if shown && rail_current() == Some(key) {
+                            toggle(Pane::Right);
+                            return;
+                        }
+                        match key {
+                            "network" => chats.pane.set(Some(PaneView::Network)),
+                            "usage" => chats.pane.set(Some(PaneView::Usage)),
+                            _ => {}
+                        }
+                        if !shown {
+                            toggle(Pane::Right);
+                        }
+                    })
+                    toggle=Callback::new(move |_| toggle(Pane::Right))
+                />
+            </Show>
             <SecretDialog
                 state=secrets
                 saved=Callback::new(move |name: String| {
-                    drafts.secret_set(&name);
+                    chats.refresh_view();
                     packs.secret_set(&name);
                     packs.reload();
                     models.reload();
@@ -533,12 +552,12 @@ pub fn App() -> impl IntoView {
                 models
                 save=Callback::new(save)
                 start_draft=Callback::new(move |prompt: String| {
-                    drafts.start(loon_dive_ipc::DraftStart {
+                    chats.start_draft(loon_dive_ipc::DraftStart {
                         kind: None,
                         name: None,
                         thread: None,
                     });
-                    drafts.draft.set(prompt);
+                    chats.draft.set(prompt);
                     current.set(Section::Chats);
                 })
             />

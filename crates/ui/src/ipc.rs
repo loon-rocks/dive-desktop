@@ -1,9 +1,8 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftEvent, DraftOpened, DraftStart,
-    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
-    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, Settings, ShotScript, ShotTheme, ThreadSummary, ThreadView, ToolCatalog, TryResult,
-    WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, ModelsView, NewMcpServer,
+    PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, ProviderEdit, ProviderProbe, Registry,
+    RoleEdit, RunEvent, SecretScope, SecretsView, SendResult, Settings, ShotScript, ShotTheme,
+    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -141,6 +140,32 @@ pub async fn send_message(
         .unwrap_or(JsValue::NULL);
     let _ = js_sys::Reflect::set(&args, &JsValue::from_str("draft"), &draft);
     invoke_streaming("send_message", args, on_event).await
+}
+
+#[derive(Serialize)]
+struct ActArgs<'a> {
+    thread: &'a str,
+    kind: &'a str,
+    action: &'a str,
+    input: &'a serde_json::Value,
+}
+
+pub async fn attachment_act(
+    thread: &str,
+    kind: &str,
+    action: &str,
+    input: &serde_json::Value,
+) -> Result<loon_dive_ipc::ActResult, String> {
+    invoke(
+        "attachment_act",
+        &ActArgs {
+            thread,
+            kind,
+            action,
+            input,
+        },
+    )
+    .await
 }
 
 pub async fn run_plan(
@@ -343,73 +368,6 @@ pub async fn update_pack(name: &str, global: bool) -> Result<PackChange, String>
 
 pub async fn remove_pack(name: &str, global: bool) -> Result<PackChange, String> {
     invoke("remove_pack", &PackNameArgs { name, global }).await
-}
-
-pub async fn draft_open(
-    start: &DraftStart,
-    on_event: impl Fn(DraftEvent) + 'static,
-) -> Result<DraftOpened, String> {
-    let channel = Channel::new();
-    let handler = Closure::<dyn FnMut(JsValue)>::new(move |message: JsValue| {
-        if let Ok(event) = serde_wasm_bindgen::from_value::<DraftEvent>(message) {
-            on_event(event);
-        }
-    });
-    channel.set_onmessage(handler.as_ref().unchecked_ref());
-    handler.forget();
-    let args = js_sys::Object::new();
-    let start = serde_wasm_bindgen::to_value(start).map_err(|error| error.to_string())?;
-    let _ = js_sys::Reflect::set(&args, &JsValue::from_str("start"), &start);
-    let _ = js_sys::Reflect::set(&args, &JsValue::from_str("channel"), &channel);
-    let value = tauri_invoke("draft_open", args.into())
-        .await
-        .map_err(describe)?;
-    serde_wasm_bindgen::from_value(value).map_err(|error| error.to_string())
-}
-
-#[derive(Serialize)]
-struct MessageArgs<'a> {
-    message: &'a str,
-}
-
-pub async fn draft_send(message: &str) -> Result<loon_dive_ipc::SendResult, String> {
-    invoke("draft_send", &MessageArgs { message }).await
-}
-
-#[derive(Serialize)]
-struct SaveArgs {
-    choice: Option<loon_dive_ipc::SaveChoice>,
-}
-
-pub async fn draft_save(choice: Option<loon_dive_ipc::SaveChoice>) -> Result<String, String> {
-    invoke("draft_save", &SaveArgs { choice }).await
-}
-
-pub async fn draft_discard() -> Result<Option<String>, String> {
-    invoke("draft_discard", &NoArgs {}).await
-}
-
-#[derive(Serialize)]
-struct ApprovalArgs {
-    id: u64,
-    approve: bool,
-    value: Option<serde_json::Value>,
-}
-
-pub async fn draft_answer(
-    id: u64,
-    approve: bool,
-    value: Option<serde_json::Value>,
-) -> Result<bool, String> {
-    invoke("draft_answer", &ApprovalArgs { id, approve, value }).await
-}
-
-pub async fn draft_delete() -> Result<(), String> {
-    invoke("draft_delete", &NoArgs {}).await
-}
-
-pub async fn draft_close() -> Result<(), String> {
-    invoke("draft_close", &NoArgs {}).await
 }
 
 pub async fn shot_script() -> Result<Option<ShotScript>, String> {

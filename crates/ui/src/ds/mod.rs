@@ -1,6 +1,7 @@
 pub mod button;
 pub mod card;
 pub mod chip;
+pub mod dialog;
 pub mod draft_row;
 pub mod edges;
 pub mod fields;
@@ -12,6 +13,7 @@ pub mod identity;
 pub mod link;
 pub mod node;
 pub mod page;
+pub mod rail;
 pub mod row;
 pub mod source;
 pub mod state;

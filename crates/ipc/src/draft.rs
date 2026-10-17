@@ -1,4 +1,3 @@
-use crate::run::RunEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -188,48 +187,6 @@ impl DraftNetwork {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum DraftEvent {
-    Run {
-        event: RunEvent,
-    },
-    ActiveAgent {
-        name: String,
-        note: Option<String>,
-    },
-    Notice {
-        text: String,
-    },
-    Item {
-        item: Option<DraftItem>,
-    },
-    Network {
-        network: Box<DraftNetwork>,
-    },
-    Saved {
-        ok: bool,
-        message: String,
-    },
-    Ask {
-        id: u64,
-        tool: String,
-        #[serde(default)]
-        prompt: Option<String>,
-        schema: Value,
-        default: Option<Value>,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DraftOpened {
-    pub active: String,
-    pub item: Option<DraftItem>,
-    pub network: DraftNetwork,
-    #[serde(default)]
-    pub thread: Option<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SaveScope {
@@ -258,8 +215,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn draft_events_round_trip() {
-        let event = DraftEvent::Item {
+    fn attachment_views_round_trip() {
+        let view = AttachmentView::Network(NetworkAttachmentView {
+            state: AttachmentState::Saved,
+            saved: Some("saved 2 files".to_string()),
+            network: DraftNetwork::default(),
             item: Some(DraftItem {
                 kind: DraftKind::Tool,
                 yaml: "name: greet\n".to_string(),
@@ -268,10 +228,10 @@ mod tests {
                 last_run: Some(serde_json::json!({"said": "hello"})),
                 dirty: true,
             }),
-        };
-        let text = serde_json::to_string(&event).unwrap();
-        assert!(text.starts_with(r#"{"kind":"item""#), "{text}");
-        assert_eq!(serde_json::from_str::<DraftEvent>(&text).unwrap(), event);
+        });
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(text.starts_with(r#"{"kind":"network""#), "{text}");
+        assert_eq!(serde_json::from_str::<AttachmentView>(&text).unwrap(), view);
     }
 
     #[test]
@@ -300,12 +260,6 @@ mod tests {
         };
         assert!(!network.is_empty());
         assert_eq!((network.drafted(), network.missing()), (1, 1));
-        let event = DraftEvent::Network {
-            network: Box::new(network),
-        };
-        let text = serde_json::to_string(&event).unwrap();
-        assert!(text.starts_with(r#"{"kind":"network""#), "{text}");
-        assert_eq!(serde_json::from_str::<DraftEvent>(&text).unwrap(), event);
     }
 }
 

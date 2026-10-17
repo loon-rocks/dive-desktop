@@ -1,5 +1,4 @@
 use super::conversation::{AgentSelect, MessageInput, SendButton};
-use super::draft::DraftState;
 use super::{ChatState, DEFAULT_AGENT};
 use crate::ds::icons::TypeIcon;
 use crate::ds::link::Opener;
@@ -77,15 +76,6 @@ pub fn chat_blank(state: ChatState) -> bool {
         && state.view.get().is_none()
         && state.pending.get().is_none()
         && state.live.get().is_none()
-        && state.error.get().is_none()
-}
-
-pub fn draft_blank(state: DraftState) -> bool {
-    state.view.with(Option::is_none)
-        && state.pending.with(Option::is_none)
-        && state.live.with(Option::is_none)
-        && state.notes.with(Vec::is_empty)
-        && state.approvals.with(Vec::is_empty)
         && state.error.get().is_none()
 }
 
@@ -182,18 +172,32 @@ pub fn ChatStart(
     }
 }
 
+pub fn draft_heading(start: &DraftStart) -> String {
+    match &start.name {
+        Some(name) => format!("What should change in {name}?"),
+        None => "What should we build?".to_string(),
+    }
+}
+
 #[component]
-pub fn DraftStartPage(state: DraftState) -> impl IntoView {
+pub fn DraftStartPage(state: ChatState) -> impl IntoView {
+    let heading = move || {
+        state
+            .seed
+            .get()
+            .map(|start| draft_heading(&start))
+            .unwrap_or_default()
+    };
     view! {
         <section class="start" aria-label="New draft">
             <div class="start-inner">
-                <h1>"What should we build?"</h1>
+                <h1>{heading}</h1>
                 <StartComposer
                     draft=state.draft
                     placeholder="Describe the agent you want, in your own words…".to_string()
                     send=Callback::new(move |_| state.send())
                 >
-                    {move || state.busy.get().then(|| view! { <span class="start-note">"Starting the drafter…"</span> })}
+                    {move || state.sending.get().then(|| view! { <span class="start-note">"Starting the drafter…"</span> })}
                 </StartComposer>
                 <div class="start-starters">
                     {STARTERS.iter().map(|starter| view! {

@@ -32,7 +32,6 @@ pub struct Targets {
     pub tools: ToolsState,
     pub packs: PacksState,
     pub secrets: SecretsState,
-    pub drafts: crate::chats::draft::DraftState,
 }
 
 pub fn section_of(section: ShotSection) -> Section {
@@ -88,7 +87,7 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         .and_then(crate::chats::fixtures::stage)
     {
         let busy = matches!(shot.draft.as_deref(), Some("validate"));
-        targets.drafts.show(network, view, busy);
+        targets.chats.show(network, view, busy);
         return;
     }
     match section {
