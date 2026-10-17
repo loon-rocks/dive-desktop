@@ -6,9 +6,13 @@
   gap: 8px;
 }
 
+.draft-restate-frame {
+  container-type: inline-size;
+}
+
 .draft-restate {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 14px;
   margin: 0;
   padding: 12px 14px;
@@ -27,6 +31,18 @@
 .draft-restate dd {
   margin: 0;
   color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 400px) {
+  .draft-restate {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .draft-restate dd + dt {
+    margin-top: 8px;
+  }
 }
 
 .draft-nodes {
@@ -243,7 +259,7 @@
   background-size: 16px 16px;
 }
 
-.sketch-diagram svg {
+.sketch-diagram > svg {
   position: absolute;
   inset: 0;
   overflow: visible;
@@ -273,71 +289,8 @@
 .edge-label.edge-handoff { color: var(--testing-fg); }
 .edge-label.edge-subagent { color: var(--subagent-ink); }
 
-.sketch-node {
-  position: absolute;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  padding: 6px 10px 6px 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.sketch-node.dashed {
-  border: 1.5px dashed var(--queued-border);
-}
-
-.sketch-node.active {
-  box-shadow: 0 0 0 3px var(--surface), 0 0 0 4.5px var(--accent);
-}
-
-.sketch-node.failed {
-  box-shadow: 0 0 0 3px var(--surface), 0 0 0 4.5px var(--failed-fg);
-}
-
-.sketch-badge {
-  position: absolute;
-  left: -10px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  box-sizing: border-box;
-  border: 2px solid var(--surface);
-  border-radius: 999px;
-}
-
-.sketch-badge.kind-agent { background: var(--agent); }
-.sketch-badge.kind-plan { background: var(--plan); }
-.sketch-badge.kind-tool { background: var(--tool); }
-.sketch-badge.faint { background: var(--faint); }
-
-.sketch-node-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.sketch-node-text b {
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sketch-node-text span {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sketch-slot .ds-node {
+  --node-ground: var(--surface);
 }
 
 .sketch-list {

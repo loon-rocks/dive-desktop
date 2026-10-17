@@ -1,8 +1,9 @@
 use super::draft::{kind_of, DraftState};
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
-use crate::ds::icons::{Tone, TypeIcon};
-use crate::ds::state::Status;
+use crate::ds::icons::TypeIcon;
+use crate::ds::node::Node;
+use crate::ds::state::{ItemState, Status};
 use crate::ds::status::StatusLabel;
 use crate::ds::tag::Tag;
 use crate::ds::yaml::Yaml;
@@ -92,6 +93,20 @@ pub fn heading(network: &DraftNetwork) -> (&'static str, String) {
             },
         ),
         Phase::Save => ("Save network", "test passed".to_string()),
+    }
+}
+
+pub fn node_state(status: NodeStatus, testing: bool) -> ItemState {
+    if testing {
+        return ItemState::Testing;
+    }
+    match status {
+        NodeStatus::Sketched | NodeStatus::Proposed | NodeStatus::Changed => ItemState::Queued,
+        NodeStatus::Drafting => ItemState::Running,
+        NodeStatus::Question => ItemState::Default,
+        NodeStatus::Drafted => ItemState::Draft,
+        NodeStatus::Ready => ItemState::Ready,
+        NodeStatus::Failed => ItemState::Failed,
     }
 }
 
@@ -358,19 +373,16 @@ pub fn Diagram(network: DraftNetwork) -> impl IntoView {
             }).collect_view()}
             {nodes.into_iter().map(|node| {
                 let (x, y) = at(&node.name).unwrap_or((0.0, 0.0));
-                let dashed = matches!(node.status, NodeStatus::Sketched | NodeStatus::Proposed | NodeStatus::Changed);
-                let active = node.status == NodeStatus::Drafting || testing.as_deref() == Some(node.name.as_str());
-                let failed = node.status == NodeStatus::Failed;
+                let tested = testing.as_deref() == Some(node.name.as_str());
                 view! {
-                    <div class="sketch-node" class:dashed=dashed class:active=active class:failed=failed
-                        style=format!("left: {x}px; top: {y}px; width: {NODE_W}px; height: {NODE_H}px")>
-                        <span class=format!("sketch-badge {}", if dashed { "faint" } else { kind_of(node.kind).class() })>
-                            <TypeIcon kind=kind_of(node.kind) size=14 tone=Tone::OnFill />
-                        </span>
-                        <span class="sketch-node-text">
-                            <b title=node.name.clone()>{node.name.clone()}</b>
-                            <span>{if testing.as_deref() == Some(node.name.as_str()) { "testing" } else { node.status.label() }}</span>
-                        </span>
+                    <div class="sketch-slot" style=format!("left: {x}px; top: {y}px; width: {NODE_W}px; height: {NODE_H}px")>
+                        <Node
+                            kind=kind_of(node.kind)
+                            name=node.name.clone()
+                            sub=if tested { "testing" } else { node.status.label() }
+                            state=node_state(node.status, tested)
+                            trail=false
+                        />
                     </div>
                 }
             }).collect_view()}
@@ -611,12 +623,14 @@ pub fn NetworkPane(
                     }
                 })}
                 {restate.filter(|_| current != Phase::Save).map(|restate| view! {
+                    <div class="draft-restate-frame">
                     <dl class="draft-restate">
                         <dt>"Outcome"</dt><dd>{restate.outcome}</dd>
                         {(!restate.success.is_empty()).then(|| view! { <dt>"Success"</dt><dd>{restate.success.clone()}</dd> })}
                         {(!restate.constraint.is_empty()).then(|| view! { <dt>"Constraint"</dt><dd>{restate.constraint.clone()}</dd> })}
                         {(!restate.out_of_scope.is_empty()).then(|| view! { <dt>"Out of scope"</dt><dd>{restate.out_of_scope.join(" · ")}</dd> })}
                     </dl>
+                    </div>
                 })}
                 {(!needs.is_empty()).then(|| view! { <SecretsNeeded needs=needs.clone() set_secret /> })}
                 <Diagram network=network.clone() />

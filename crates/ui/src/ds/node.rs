@@ -35,6 +35,7 @@ pub fn Node(
     #[prop(into)] name: String,
     #[prop(into)] sub: String,
     #[prop(optional)] state: ItemState,
+    #[prop(default = true)] trail: bool,
 ) -> impl IntoView {
     view! {
         <div class=classes("ds-node", Some(kind), state)>
@@ -45,7 +46,7 @@ pub fn Node(
                 <b class="ds-name" title=name.clone()>{name.clone()}</b>
                 <span class="ds-node-sub">{sub}</span>
             </span>
-            <Trail state />
+            {trail.then(|| view! { <Trail state /> })}
         </div>
     }
 }

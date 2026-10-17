@@ -1269,7 +1269,8 @@ button.side-group:hover {
   stroke-linecap: round;
 }
 
-.network-node {
+.network-node,
+.sketch-slot {
   position: absolute;
   padding: 0;
   border: 0;
@@ -1283,7 +1284,8 @@ button.side-group:hover {
   cursor: default;
 }
 
-.network-node .ds-node {
+.network-node .ds-node,
+.sketch-slot .ds-node {
   width: 100%;
   max-width: none;
   height: 100%;
@@ -1291,7 +1293,8 @@ button.side-group:hover {
   background: var(--surface);
 }
 
-.network-node .ds-node-sub {
+.network-node .ds-node-sub,
+.sketch-slot .ds-node-sub {
   overflow: hidden;
   font-size: 12px;
   line-height: 16px;
