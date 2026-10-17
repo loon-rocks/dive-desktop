@@ -372,6 +372,21 @@ pub fn App() -> impl IntoView {
         now
     });
 
+    Effect::new(move |before: Option<(u64, bool)>| {
+        let picked = chats.picked.get();
+        let drafted = chats
+            .network()
+            .is_some_and(|attached| !attached.network.is_empty());
+        let arrived = before.is_some_and(|(was_picked, had)| was_picked == picked && !had);
+        if arrived && drafted && current.get_untracked() == Section::Chats {
+            chats.pane.set(Some(PaneView::Network));
+            if !settings.get_untracked().right_pane {
+                toggle(Pane::Right);
+            }
+        }
+        (picked, drafted)
+    });
+
     let problems = move || match workspace.get().map(|state| state.status) {
         Some(WorkspaceStatus::Failed { problems }) => Some(problems),
         _ => None,
