@@ -48,6 +48,7 @@ pub fn App() -> impl IntoView {
     let secrets = SecretsState::new();
     provide_context(secrets);
     let models = crate::settings::models::ModelsState::new();
+    provide_context(crate::shell::activity::Answered(RwSignal::new(Vec::new())));
     provide_context(crate::chats::turn::OpenGroups(RwSignal::new(
         std::collections::HashSet::new(),
     )));

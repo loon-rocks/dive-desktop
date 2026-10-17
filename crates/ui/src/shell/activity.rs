@@ -39,71 +39,92 @@ pub fn ActivityIndicator(items: RwSignal<Vec<ActivityItem>>) -> impl IntoView {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Answered(pub RwSignal<Vec<(u64, &'static str)>>);
+
 #[component]
 pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
-    let values = RwSignal::new(
-        question
-            .fields
-            .iter()
-            .map(|field| (field.name.clone(), String::new()))
-            .collect::<Vec<_>>(),
-    );
-    let problem = RwSignal::new(None::<String>);
-    let fields = question.fields.clone();
+    let approval = ask::is_approval(&question.fields);
     let id = question.id;
+    let shared = use_context::<Answered>().unwrap_or_else(|| Answered(RwSignal::new(Vec::new())));
+    let values = RwSignal::new(ask::prefilled(&question.fields, question.default.as_ref()));
+    let problem = RwSignal::new(None::<String>);
+    let answered = move || {
+        shared.0.with(|done| {
+            done.iter()
+                .find(|(seen, _)| *seen == id)
+                .map(|(_, note)| *note)
+        })
+    };
+    let fields = question.fields.clone();
+    let default = question.default.clone();
+    let send = move |value: Option<serde_json::Value>, note: &'static str| {
+        shared.0.update(|done| done.push((id, note)));
+        spawn_local(async move {
+            let _ = ipc::answer(id, value).await;
+        });
+    };
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
+        if approval {
+            send(Some(ask::approval(&fields, default.as_ref())), "Approved");
+            return;
+        }
         match ask::answer(&fields, &values.get_untracked()) {
-            Ok(value) => {
-                spawn_local(async move {
-                    let _ = ipc::answer(id, Some(value)).await;
-                });
-            }
+            Ok(value) => send(Some(value), "Answered"),
             Err(message) => problem.set(Some(message)),
         }
     };
-    let decline = move |_: ()| {
-        spawn_local(async move {
-            let _ = ipc::answer(id, None).await;
-        });
-    };
+    let decline = move |_: ()| send(None, "Declined");
     view! {
-        <form class="question" on:submit=submit>
-            <p class="question-prompt">{question.prompt.clone()}</p>
-            {question
-                .fields
-                .into_iter()
-                .map(|field| {
-                    let name = field.name.clone();
-                    let checkbox = field.kind == ask::FieldKind::Boolean;
-                    let set = move |text: String| {
-                        values.update(|values| {
-                            if let Some(entry) = values.iter_mut().find(|(n, _)| *n == name) {
-                                entry.1 = text;
-                            }
-                        })
-                    };
-                    view! {
-                        <label class="question-field">
-                            <span>{field.title.clone()}</span>
-                            {if checkbox {
-                                view! {
-                                    <input type="checkbox" on:change=move |event| set(event_target_checked(&event).to_string()) />
+        <Show
+            when=move || answered().is_none()
+            fallback=move || view! { <p class="msg-meta">{move || answered().unwrap_or_default()}</p> }
+        >
+            <form class="question" on:submit=submit.clone()>
+                <p class="question-prompt">{question.prompt.clone()}</p>
+                {(!approval).then(|| question
+                    .fields
+                    .clone()
+                    .into_iter()
+                    .map(|field| {
+                        let name = field.name.clone();
+                        let checkbox = field.kind == ask::FieldKind::Boolean;
+                        let initial = values
+                            .get_untracked()
+                            .into_iter()
+                            .find(|(n, _)| *n == name)
+                            .map(|(_, text)| text)
+                            .unwrap_or_default();
+                        let set = move |text: String| {
+                            values.update(|values| {
+                                if let Some(entry) = values.iter_mut().find(|(n, _)| *n == name) {
+                                    entry.1 = text;
                                 }
-                                .into_any()
-                            } else {
-                                view! { <input on:input=move |event| set(event_target_value(&event)) /> }.into_any()
-                            }}
-                        </label>
-                    }
-                })
-                .collect_view()}
-            {move || problem.get().map(|message| view! { <p class="run-error">{message}</p> })}
-            <div class="question-actions">
-                <button type="submit" class="ds-button primary">"Answer"</button>
-                <Button on_click=Callback::new(decline)>"Decline"</Button>
-            </div>
-        </form>
+                            })
+                        };
+                        view! {
+                            <label class="question-field">
+                                <span>{field.title.clone()}</span>
+                                {if checkbox {
+                                    view! {
+                                        <input type="checkbox" prop:checked=initial == "true" on:change=move |event| set(event_target_checked(&event).to_string()) />
+                                    }
+                                    .into_any()
+                                } else {
+                                    view! { <input prop:value=initial on:input=move |event| set(event_target_value(&event)) /> }.into_any()
+                                }}
+                            </label>
+                        }
+                    })
+                    .collect_view())}
+                {move || problem.get().map(|message| view! { <p class="run-error">{message}</p> })}
+                <div class="question-actions">
+                    <button type="submit" class="ds-button primary">{if approval { "Approve" } else { "Answer" }}</button>
+                    <Button on_click=Callback::new(decline)>"Decline"</Button>
+                </div>
+            </form>
+        </Show>
     }
 }
 

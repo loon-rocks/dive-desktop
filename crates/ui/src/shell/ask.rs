@@ -49,6 +49,35 @@ pub fn fields(schema: &Value) -> Vec<Field> {
         .unwrap_or_default()
 }
 
+pub fn is_approval(fields: &[Field]) -> bool {
+    !fields.is_empty() && fields.iter().all(|field| field.kind == FieldKind::Boolean)
+}
+
+pub fn approval(fields: &[Field], default: Option<&Value>) -> Value {
+    let mut object = default
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    for field in fields {
+        object.insert(field.name.clone(), Value::Bool(true));
+    }
+    Value::Object(object)
+}
+
+pub fn prefilled(fields: &[Field], default: Option<&Value>) -> Vec<(String, String)> {
+    fields
+        .iter()
+        .map(|field| {
+            let text = match default.and_then(|default| default.get(&field.name)) {
+                Some(Value::String(text)) => text.clone(),
+                Some(Value::Null) | None => String::new(),
+                Some(other) => other.to_string(),
+            };
+            (field.name.clone(), text)
+        })
+        .collect()
+}
+
 pub fn answer(fields: &[Field], raw: &[(String, String)]) -> Result<Value, String> {
     let mut object = Map::new();
     for field in fields {
@@ -85,6 +114,30 @@ pub fn answer(fields: &[Field], raw: &[(String, String)]) -> Result<Value, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_yes_or_no_ask_is_an_approval_that_answers_yes_on_top_of_its_default() {
+        let schema = serde_json::json!({
+            "type": "object",
+            "required": ["run"],
+            "properties": {"run": {"type": "boolean", "description": "Go ahead?"}}
+        });
+        let asked = fields(&schema);
+        assert!(is_approval(&asked));
+        assert_eq!(
+            approval(
+                &asked,
+                Some(&serde_json::json!({"run": false, "note": "x"}))
+            ),
+            serde_json::json!({"run": true, "note": "x"})
+        );
+        let text = fields(&serde_json::json!({"properties": {"name": {"type": "string"}}}));
+        assert!(!is_approval(&text));
+        assert_eq!(
+            prefilled(&text, Some(&serde_json::json!({"name": "release"}))),
+            vec![("name".to_string(), "release".to_string())]
+        );
+    }
     use serde_json::json;
 
     fn schema() -> Value {

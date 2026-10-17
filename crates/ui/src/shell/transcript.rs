@@ -49,6 +49,7 @@ pub struct Question {
     pub id: u64,
     pub prompt: String,
     pub fields: Vec<Field>,
+    pub default: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -183,12 +184,16 @@ impl Transcript {
             RunEvent::Handoff { from, to, .. } => self.lines.push(Line::Handoff { from, to }),
             RunEvent::Usage { summary } => self.lines.push(Line::Note(summary)),
             RunEvent::Ask {
-                id, prompt, schema, ..
+                id,
+                prompt,
+                schema,
+                default,
             } => {
                 self.question = Some(Question {
                     id,
                     prompt,
                     fields: fields(&schema),
+                    default,
                 })
             }
             RunEvent::Finished { output, is_error } => {
