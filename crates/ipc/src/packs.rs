@@ -35,7 +35,7 @@ pub struct PackInfo {
 pub enum PackFact {
     Text(String),
     Code(String),
-    Item(String),
+    Tool(String),
     Agent(String),
     Step(String),
     Sep,

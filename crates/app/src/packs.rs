@@ -35,7 +35,7 @@ fn agent_item(doc: &AgentDoc) -> PackItem {
         PackFact::Text("model".to_string()),
         PackFact::Code(doc.model.clone()),
     ];
-    chips(&mut facts, "uses", &doc.tools, PackFact::Item);
+    chips(&mut facts, "uses", &doc.tools, PackFact::Tool);
     chips(&mut facts, "hands off to", &doc.handoffs, PackFact::Agent);
     let label = if doc.subagents.len() == 1 {
         "subagent"
@@ -71,7 +71,7 @@ fn plan_item(doc: &PlanDoc) -> PackItem {
         if step.tool_name.starts_with("builtin__") || !step.tool_name.contains("__") {
             PackFact::Step(name)
         } else {
-            PackFact::Item(name)
+            PackFact::Tool(name)
         }
     }));
     PackItem {

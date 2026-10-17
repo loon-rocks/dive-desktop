@@ -363,7 +363,7 @@ fn Facts(facts: Vec<PackFact>) -> impl IntoView {
             {facts.into_iter().map(|fact| match fact {
                 PackFact::Text(text) => view! { <span>{text}</span> }.into_any(),
                 PackFact::Code(text) => view! { <code>{text}</code> }.into_any(),
-                PackFact::Item(name) => view! { <FactChip kind=Kind::Tool name /> }.into_any(),
+                PackFact::Tool(name) => view! { <FactChip kind=Kind::Tool name /> }.into_any(),
                 PackFact::Agent(name) => view! { <FactChip kind=Kind::Agent name /> }.into_any(),
                 PackFact::Step(name) => view! { <span class="pack-step">{name}</span> }.into_any(),
                 PackFact::Sep => view! { <span aria-hidden="true">"·"</span> }.into_any(),
