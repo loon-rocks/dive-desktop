@@ -1,7 +1,7 @@
-use super::draft::DraftLine;
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork,
-    DraftNode, DraftRestate, DraftTest, FactState, NodeStatus,
+    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NodeStatus, ThreadSummary,
+    ThreadView, ToolCallState, ToolCard,
 };
 
 fn fact(label: &str, text: &str, state: FactState) -> DraftFact {
@@ -113,16 +113,129 @@ fn sketched(statuses: [NodeStatus; 4]) -> Vec<DraftNode> {
     ]
 }
 
-fn agent(text: &str) -> DraftLine {
-    DraftLine::Agent {
-        author: "network_drafter".into(),
-        text: text.into(),
+const DRAFTER: &str = "network_drafter";
+const START: i64 = 1_792_159_699_000;
+
+enum Line {
+    User(&'static str),
+    Agent(&'static str),
+    Tool(&'static str, Option<bool>),
+    Card(&'static str, ToolCard),
+    Subagent(EntryView),
+}
+
+fn agent(text: &'static str) -> Line {
+    Line::Agent(text)
+}
+
+fn interview_card(intro: &str, confidence: u8, missing: &str, question: &str, guess: &str) -> Line {
+    Line::Card(
+        "workbench__set_interview",
+        ToolCard::Interview {
+            intro: intro.into(),
+            confidence,
+            missing: missing.into(),
+            question: question.into(),
+            guess: guess.into(),
+        },
+    )
+}
+
+fn thread(lines: Vec<Line>) -> ThreadView {
+    let mut entries = Vec::new();
+    let mut at = START;
+    let mut ids = 0;
+    let model = |entries: &mut Vec<EntryView>, at: &mut i64| {
+        *at += 2400;
+        entries.push(EntryView::Model {
+            author: DRAFTER.into(),
+            role: Some("drafter".into()),
+            decision: false,
+            model: "claude-sonnet-5-5".into(),
+            input_tokens: 6400,
+            output_tokens: 320,
+            ms: Some(2400),
+            cost_micros: Some(24_000),
+            at: Some(*at),
+        });
+    };
+    let mut turn_open = false;
+    for line in lines {
+        match line {
+            Line::User(text) => {
+                at += 20_000;
+                turn_open = false;
+                entries.push(EntryView::User {
+                    text: text.into(),
+                    at: Some(at),
+                });
+            }
+            Line::Agent(text) => {
+                model(&mut entries, &mut at);
+                turn_open = true;
+                entries.push(EntryView::Agent {
+                    author: DRAFTER.into(),
+                    text: text.into(),
+                });
+            }
+            Line::Tool(name, state) => {
+                if !turn_open {
+                    model(&mut entries, &mut at);
+                    turn_open = true;
+                }
+                ids += 1;
+                at += 300;
+                entries.push(EntryView::Tool {
+                    id: format!("c{ids}"),
+                    author: DRAFTER.into(),
+                    name: name.into(),
+                    state: match state {
+                        Some(true) => ToolCallState::Done,
+                        Some(false) => ToolCallState::Failed,
+                        None => ToolCallState::Pending,
+                    },
+                    summary: String::new(),
+                    ms: state.map(|_| 300),
+                    card: None,
+                });
+            }
+            Line::Card(name, card) => {
+                model(&mut entries, &mut at);
+                turn_open = true;
+                ids += 1;
+                entries.push(EntryView::Tool {
+                    id: format!("c{ids}"),
+                    author: DRAFTER.into(),
+                    name: name.into(),
+                    state: ToolCallState::Done,
+                    summary: String::new(),
+                    ms: Some(4),
+                    card: Some(card),
+                });
+            }
+            Line::Subagent(run) => {
+                turn_open = true;
+                entries.push(run);
+            }
+        }
+    }
+    ThreadView {
+        summary: ThreadSummary {
+            id: "draft-fixture".into(),
+            title: "Release briefing".into(),
+            message_count: entries.len() as i64,
+            updated_at: at,
+            owner: "front_desk".into(),
+            active: DRAFTER.into(),
+        },
+        entries,
+        usage: Vec::new(),
     }
 }
 
-pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
-    let request = DraftLine::User(
-        "I want something that tells the team what changed since the last release, and flags anything risky.".into(),
+pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
+    let request = Line::User(
+        "I want something that tells the team what changed since the last release, and flags anything risky.",
     );
     let interview = |confidence: u8,
                      missing: &str,
@@ -171,24 +284,23 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
         interview: Some(interview(95, "", None, None, known.clone())),
         ..DraftNetwork::default()
     };
-    let subagent = |run: u64,
-                    agent: &str,
-                    node: &str,
-                    tools: &[&str],
-                    status: &str,
-                    summary: &str,
-                    seconds: f64| DraftLine::Subagent {
-        run,
-        agent: agent.into(),
-        node: Some(node.into()),
-        tools: tools.iter().map(|t| (t.to_string(), Some(true))).collect(),
-        status: Some(status.into()),
-        summary: Some(summary.into()),
-        is_error: false,
-        seconds: Some(seconds),
-    };
+    let subagent =
+        |agent: &str, node: &str, tools: &[&str], status: &str, summary: &str, seconds: f64| {
+            Line::Subagent(EntryView::Subagent {
+                caller: DRAFTER.into(),
+                agent: agent.into(),
+                finished: true,
+                steps: tools.len() * 2,
+                node: Some(node.into()),
+                tools: tools.iter().map(|t| (t.to_string(), Some(true))).collect(),
+                status: Some(status.into()),
+                summary: Some(summary.into()),
+                is_error: false,
+                seconds: Some(seconds),
+            })
+        };
     Some(match name {
-        "empty" => (DraftNetwork::default(), Vec::new()),
+        "empty" => (DraftNetwork::default(), thread(Vec::new())),
         "interview" => (
             DraftNetwork {
                 interview: Some(interview(
@@ -207,32 +319,30 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                 )),
                 ..DraftNetwork::default()
             },
-            vec![
+            thread(vec![
                 request,
-                DraftLine::Tool { name: "plan__search_tools".into(), state: Some(true) },
-                DraftLine::Tool { name: "builtin__catalog_tools".into(), state: Some(true) },
-                DraftLine::Tool { name: "builtin__score_candidates".into(), state: Some(true) },
-                DraftLine::Tool { name: "builtin__describe_tools".into(), state: Some(false) },
-                DraftLine::Tool { name: "workbench__list_artifacts".into(), state: Some(true) },
-                DraftLine::Tool { name: "workbench__set_interview".into(), state: Some(true) },
-                DraftLine::Interview {
-                    author: "network_drafter".into(),
-                    intro: "My read: a briefing the team reads before shipping, drawn from what merged since the last release.".into(),
-                    confidence: 35,
-                    missing: "where the team reads it, what counts as risky".into(),
-                    question: "Where does the team read it: by asking in a chat here, as a Slack post, or as a file in the repo?".into(),
-                    guess: "Asking in a chat here, right before a release. Posting it to Slack is a second step you'd add later.".into(),
-                },
-                DraftLine::User("Chat here. Slack can wait.".into()),
-                DraftLine::Interview {
-                    author: "network_drafter".into(),
-                    intro: "Then it's an on-demand briefing in chat, and Slack is out of scope.".into(),
-                    confidence: 55,
-                    missing: "what counts as risky".into(),
-                    question: "What makes a change risky to you?".into(),
-                    guess: "Anything that makes users change something when they upgrade: config keys, file formats, CLI flags. Not the size of the diff.".into(),
-                },
-            ],
+                Line::Tool("plan__search_tools", Some(true)),
+                Line::Tool("builtin__catalog_tools", Some(true)),
+                Line::Tool("builtin__score_candidates", Some(true)),
+                Line::Tool("builtin__describe_tools", Some(false)),
+                Line::Tool("workbench__list_artifacts", Some(true)),
+                Line::Tool("workbench__set_interview", Some(true)),
+                interview_card(
+                        "My read: a briefing the team reads before shipping, drawn from what merged since the last release.",
+                        35,
+                        "where the team reads it, what counts as risky",
+                        "Where does the team read it: by asking in a chat here, as a Slack post, or as a file in the repo?",
+                        "Asking in a chat here, right before a release. Posting it to Slack is a second step you'd add later.",
+                    ),
+                Line::User("Chat here. Slack can wait."),
+                interview_card(
+                        "Then it's an on-demand briefing in chat, and Slack is out of scope.",
+                        55,
+                        "what counts as risky",
+                        "What makes a change risky to you?",
+                        "Anything that makes users change something when they upgrade: config keys, file formats, CLI flags. Not the size of the diff.",
+                    ),
+            ]),
         ),
         "pushback" => (
             DraftNetwork {
@@ -268,11 +378,10 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                 }),
                 ..DraftNetwork::default()
             },
-            vec![
-                DraftLine::Divider("4 questions answered · 80% confident".into()),
-                DraftLine::User("Honestly, can we just make one agent on Opus with all the GitHub tools? Seems simpler.".into()),
+            thread(vec![
+                Line::User("Honestly, can we just make one agent on Opus with all the GitHub tools? Seems simpler."),
                 agent("I'd push back on that.\n\nThat agent reads every PR since the release on the largest model, each time someone asks: one long Opus turn over about 38 diffs, and nothing you can test in pieces.\n\nThe same briefing comes from a small agent that calls a plan: 38 one-line summaries on `fast`, 8 at a time, a risk check per PR on `judge`, and one short reduce. No step reads more than one PR, and the big model never runs.\n\nWhich do you want? I'll build either."),
-            ],
+            ]),
         ),
         "restate" => (
             DraftNetwork {
@@ -282,24 +391,36 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                 }),
                 ..DraftNetwork::default()
             },
-            vec![
-                DraftLine::User("Go with your design.".into()),
-                DraftLine::Restate {
-                    author: "network_drafter".into(),
-                    intro: "Here's what I think you want:".into(),
-                    facts: known.clone(),
-                },
-                DraftLine::User("Yes".into()),
-                DraftLine::Divider("You confirmed the restate · 95% confident".into()),
-            ],
+            thread(vec![
+                Line::User("Go with your design."),
+                Line::Card(
+                    "workbench__set_interview",
+                    ToolCard::Restate {
+                        intro: "Here's what I think you want:".into(),
+                        facts: known.clone(),
+                    },
+                ),
+                Line::User("Yes"),
+                Line::Card(
+                    "workbench__set_sketch",
+                    ToolCard::Confirmed {
+                        confidence: Some(95),
+                    },
+                ),
+            ]),
         ),
         "sketch" => (
             sketch_network(sketched([NodeStatus::Sketched; 4])),
-            vec![
-                DraftLine::Divider("You confirmed the restate · 95% confident".into()),
-                DraftLine::Tool { name: "workbench__set_sketch".into(), state: Some(true) },
+            thread(vec![
+                Line::Card(
+                    "workbench__set_sketch",
+                    ToolCard::Confirmed {
+                        confidence: Some(95),
+                    },
+                ),
+                Line::Tool("workbench__set_sketch", Some(true)),
                 agent("The sketch is on the right. The only agent is `release_desk` on a small model; everything that reads PRs is a plan, so each piece can be tested and tuned alone.\n\n`release_digest` exits early when nothing merged, and routes: with no risky PRs it skips the risk section entirely.\n\nBuild it?"),
-            ],
+            ]),
         ),
         "feedback" => {
             let mut nodes = sketched([NodeStatus::Sketched, NodeStatus::Sketched, NodeStatus::Changed, NodeStatus::Sketched]);
@@ -319,21 +440,20 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                     interview: Some(interview(70, "when it posts, and who sees it first", Some("Should it post on its own when a release is published, or only when someone asks release_desk to post the briefing?"), Some("Only when asked."), facts)),
                     ..sketch_network(nodes)
                 },
-                vec![
+                thread(vec![
                     agent("The sketch is on the right. Build it?"),
-                    DraftLine::User("Drop the route. Always include the risk section, even when it's empty.".into()),
-                    DraftLine::Tool { name: "workbench__set_sketch".into(), state: Some(true) },
+                    Line::User("Drop the route. Always include the risk section, even when it's empty."),
+                    Line::Tool("workbench__set_sketch", Some(true)),
                     agent("Done. `release_digest` always writes a risk section and says \u{201c}none\u{201d} when nothing qualifies. It costs nothing extra: the reduce writes it either way."),
-                    DraftLine::User("Can it also post the briefing to #releases in Slack?".into()),
-                    DraftLine::Interview {
-                        author: "network_drafter".into(),
-                        intro: "That reopens the restate: posting to Slack was out of scope. Before I change the sketch:".into(),
-                        confidence: 70,
-                        missing: "when it posts, and who sees it first".into(),
-                        question: "Should it post on its own when a release is published, or only when someone asks release_desk to post the briefing?".into(),
-                        guess: "Only when asked, so a briefing nobody has read never reaches the channel. That adds slack__tool__post_message to release_desk and no model call.".into(),
-                    },
-                ],
+                    Line::User("Can it also post the briefing to #releases in Slack?"),
+                    interview_card(
+                        "That reopens the restate: posting to Slack was out of scope. Before I change the sketch:",
+                        70,
+                        "when it posts, and who sees it first",
+                        "Should it post on its own when a release is published, or only when someone asks release_desk to post the briefing?",
+                        "Only when asked, so a briefing nobody has read never reaches the channel. That adds slack__tool__post_message to release_desk and no model call.",
+                    ),
+                ]),
             )
         }
         "build" => {
@@ -344,20 +464,19 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
             nodes[3].note = Some("agent_drafter, after release_digest".into());
             (
                 sketch_network(nodes),
-                vec![
-                    DraftLine::User("Build it.".into()),
-                    subagent(1, "tool_drafter", "changelog_section", &["workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted and tried on v0.16.0 → 14 lines.", 4.2),
-                    subagent(2, "plan_drafter", "summarize_prs", &["workbench__describe_tool", "workbench__set_artifact", "workbench__set_artifact"], "drafted", "Drafted: map over PRs on fast, concurrency 8, each item pruned to title, body and file list. Valid.", 11.8),
-                    subagent(3, "plan_drafter", "release_digest", &["workbench__describe_tool"], "question", "Returned a question instead of guessing: which counts as the last release?", 3.1),
-                    DraftLine::Interview {
-                        author: "network_drafter".into(),
-                        intro: "One gap in the sketch before I go on.".into(),
-                        confidence: 90,
-                        missing: "which release to compare against".into(),
-                        question: "Which counts as the last release: the latest GitHub release, or the latest git tag?".into(),
-                        guess: "The latest GitHub release. Your tags include release candidates like v0.16.0-rc, which would cut the briefing short.".into(),
-                    },
-                ],
+                thread(vec![
+                    Line::User("Build it."),
+                    subagent("tool_drafter", "changelog_section", &["workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted and tried on v0.16.0 → 14 lines.", 4.2),
+                    subagent("plan_drafter", "summarize_prs", &["workbench__describe_tool", "workbench__set_artifact", "workbench__set_artifact"], "drafted", "Drafted: map over PRs on fast, concurrency 8, each item pruned to title, body and file list. Valid.", 11.8),
+                    subagent("plan_drafter", "release_digest", &["workbench__describe_tool"], "question", "Returned a question instead of guessing: which counts as the last release?", 3.1),
+                    interview_card(
+                        "One gap in the sketch before I go on.",
+                        90,
+                        "which release to compare against",
+                        "Which counts as the last release: the latest GitHub release, or the latest git tag?",
+                        "The latest GitHub release. Your tags include release candidates like v0.16.0-rc, which would cut the briefing short.",
+                    ),
+                ]),
             )
         }
         "validate" => (
@@ -372,14 +491,13 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                 testing: Some("release_desk".into()),
                 ..sketch_network(needing(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready]), "GITHUB_TOKEN"))
             },
-            vec![
-                DraftLine::User("The latest GitHub release.".into()),
-                DraftLine::Divider("plan_drafter drafted release_digest · agent_drafter drafted release_desk".into()),
-                DraftLine::Tool { name: "workbench__test_network".into(), state: Some(false) },
+            thread(vec![
+                Line::User("The latest GitHub release."),
+                Line::Tool("workbench__test_network", Some(false)),
                 agent("Too many flags. The risk check judged by diff size; the restate says risky means config keys, file formats, CLI flags and packs."),
-                subagent(4, "plan_drafter", "release_digest", &["workbench__set_artifact"], "drafted", "Revised the risk filter's question to the restate's four criteria.", 6.4),
-                DraftLine::Tool { name: "workbench__test_network".into(), state: None },
-            ],
+                subagent("plan_drafter", "release_digest", &["workbench__set_artifact"], "drafted", "Revised the risk filter's question to the restate's four criteria.", 6.4),
+                Line::Tool("workbench__test_network", None),
+            ]),
         ),
         "save" => (
             DraftNetwork {
@@ -393,15 +511,18 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, Vec<DraftLine>)> {
                 tested: true,
                 ..sketch_network(sketched([NodeStatus::Ready; 4]))
             },
-            vec![
-                DraftLine::Tool { name: "workbench__test_network".into(), state: Some(true) },
-                DraftLine::TestAnswer {
-                    entry: "release_desk".into(),
-                    passed: true,
-                    answer: "38 PRs merged since v0.16.0. Packs install from git; pack authors get new, check, run, test and release.\n\n**Risky:** PR 163 moves github and slack tools into packs, so `[tools].packs` configs must migrate. PR 171 renames tools to `github__tool__*`.".into(),
-                },
+            thread(vec![
+                Line::Tool("workbench__test_network", Some(true)),
+                Line::Card(
+                    "workbench__test_network",
+                    ToolCard::Test {
+                        entry: "release_desk".into(),
+                        passed: true,
+                        answer: "38 PRs merged since v0.16.0. Packs install from git; pack authors get new, check, run, test and release.\n\n**Risky:** PR 163 moves github and slack tools into packs, so `[tools].packs` configs must migrate. PR 171 renames tools to `github__tool__*`.".into(),
+                    },
+                ),
                 agent("The test passed: 78 calls, all on small models, none reading more than one PR. Save the network when you're ready."),
-            ],
+            ]),
         ),
         _ => return None,
     })
@@ -423,9 +544,9 @@ mod tests {
             "validate",
             "save",
         ] {
-            let (network, lines) = stage(name).unwrap();
+            let (network, view) = stage(name).unwrap();
             assert!(!network.is_empty(), "{name}");
-            assert!(!lines.is_empty(), "{name}");
+            assert!(!view.entries.is_empty(), "{name}");
         }
         assert!(stage("bogus").is_none());
     }

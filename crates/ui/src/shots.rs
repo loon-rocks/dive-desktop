@@ -81,13 +81,13 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
 
 fn select(targets: Targets, shot: &Shot, section: ShotSection) {
     let select = shot.select.clone();
-    if let Some((network, lines)) = shot
+    if let Some((network, view)) = shot
         .draft
         .as_deref()
         .and_then(crate::chats::fixtures::stage)
     {
         let busy = matches!(shot.draft.as_deref(), Some("validate"));
-        targets.drafts.show(network, lines, busy);
+        targets.drafts.show(network, view, busy);
         return;
     }
     match section {

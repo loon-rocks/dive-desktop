@@ -19,25 +19,69 @@ fn millis(elapsed: Duration) -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
-fn top_level_agent(site: &str) -> bool {
+pub fn top_level_agent(site: &str) -> bool {
     site.starts_with("agent:") && !site.contains('/')
+}
+
+pub fn model_call_event(call: &graph_core::usage::ModelCallEvent) -> RunEvent {
+    RunEvent::ModelCall {
+        role: call.role.clone(),
+        decision: call.kind == graph_config::ModelKind::Decision,
+        model: call.model.clone(),
+        input_tokens: call.usage.input_tokens
+            + call.usage.cache_creation_input_tokens
+            + call.usage.cache_read_input_tokens,
+        output_tokens: call.usage.output_tokens,
+        millis: millis(call.elapsed),
+        cost_usd: call.cost_usd,
+    }
 }
 
 impl EventSink for ChannelSink {
     fn model_call(&self, call: &graph_core::usage::ModelCallEvent) {
-        if !top_level_agent(&call.site) {
-            return;
+        if top_level_agent(&call.site) {
+            (self.emit)(model_call_event(call));
         }
-        (self.emit)(RunEvent::ModelCall {
-            role: call.role.clone(),
-            decision: call.kind == graph_config::ModelKind::Decision,
-            model: call.model.clone(),
-            input_tokens: call.usage.input_tokens
-                + call.usage.cache_creation_input_tokens
-                + call.usage.cache_read_input_tokens,
-            output_tokens: call.usage.output_tokens,
-            millis: millis(call.elapsed),
-            cost_usd: call.cost_usd,
+    }
+
+    fn subagent_started(&self, run: u64, agent: &str, _caller: &str, input: &Value) {
+        (self.emit)(RunEvent::SubagentStarted {
+            run,
+            agent: agent.to_string(),
+            node: input["node"].as_str().map(str::to_string),
+        });
+    }
+
+    fn subagent_tool_started(&self, run: u64, name: &str, _args: &Value) {
+        (self.emit)(RunEvent::SubagentTool {
+            run,
+            name: name.to_string(),
+            finished: None,
+        });
+    }
+
+    fn subagent_tool_finished(&self, run: u64, name: &str, _elapsed: Duration, is_error: bool) {
+        (self.emit)(RunEvent::SubagentTool {
+            run,
+            name: name.to_string(),
+            finished: Some(!is_error),
+        });
+    }
+
+    fn subagent_finished(
+        &self,
+        run: u64,
+        _agent: &str,
+        output: &Value,
+        is_error: bool,
+        elapsed: Duration,
+    ) {
+        (self.emit)(RunEvent::SubagentFinished {
+            run,
+            status: output["status"].as_str().map(str::to_string),
+            summary: crate::chat::outcome_summary(output),
+            is_error,
+            seconds: elapsed.as_secs_f64(),
         });
     }
 

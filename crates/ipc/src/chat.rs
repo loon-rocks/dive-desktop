@@ -1,3 +1,4 @@
+use crate::draft::DraftFact;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,7 +26,7 @@ pub enum ToolCallState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum EntryView {
     User {
@@ -62,6 +63,8 @@ pub enum EntryView {
         summary: String,
         #[serde(default)]
         ms: Option<u64>,
+        #[serde(default)]
+        card: Option<ToolCard>,
     },
     Handoff {
         from: String,
@@ -74,6 +77,45 @@ pub enum EntryView {
         agent: String,
         finished: bool,
         steps: usize,
+        #[serde(default)]
+        node: Option<String>,
+        #[serde(default)]
+        tools: Vec<(String, Option<bool>)>,
+        #[serde(default)]
+        status: Option<String>,
+        #[serde(default)]
+        summary: Option<String>,
+        #[serde(default)]
+        is_error: bool,
+        #[serde(default)]
+        seconds: Option<f64>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ToolCard {
+    Interview {
+        intro: String,
+        confidence: u8,
+        missing: String,
+        question: String,
+        guess: String,
+    },
+    Restate {
+        intro: String,
+        facts: Vec<DraftFact>,
+    },
+    Reply {
+        text: String,
+    },
+    Confirmed {
+        confidence: Option<u8>,
+    },
+    Test {
+        entry: String,
+        passed: bool,
+        answer: String,
     },
 }
 
@@ -127,6 +169,13 @@ mod tests {
                     state: ToolCallState::Done,
                     summary: String::new(),
                     ms: None,
+                    card: Some(ToolCard::Interview {
+                        intro: "My read.".to_string(),
+                        confidence: 70,
+                        missing: "auth".to_string(),
+                        question: "Auth?".to_string(),
+                        guess: "None".to_string(),
+                    }),
                 },
             ],
             usage: vec![AgentUsage {

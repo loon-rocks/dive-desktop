@@ -5,9 +5,11 @@ use graph_llm::types::ChatMessage;
 use graph_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use graph_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, EntryView, ThreadSummary, ThreadView, ToolCallState,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, ThreadSummary, ThreadView,
+    ToolCallState, ToolCard,
 };
-use std::collections::BTreeMap;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
 
 pub fn summary(thread: &RuntimeSummary) -> ThreadSummary {
     ThreadSummary {
@@ -122,6 +124,7 @@ pub fn entries(
     roles: &BTreeMap<String, String>,
 ) -> Vec<EntryView> {
     let mut views = Vec::new();
+    let mut cards = Cards::default();
     for entry in entries {
         match &entry.body {
             EntryBody::Message { message } => {
@@ -142,7 +145,14 @@ pub fn entries(
                         at: Some(entry.at),
                     });
                 }
-                push_message(&mut views, &entry.author, message, entry.ms, entry.at)
+                push_message(
+                    &mut views,
+                    &mut cards,
+                    &entry.author,
+                    message,
+                    entry.ms,
+                    entry.at,
+                )
             }
             EntryBody::Handoff {
                 from,
@@ -158,7 +168,9 @@ pub fn entries(
             EntryBody::SubagentRun {
                 agent,
                 caller,
+                input,
                 messages,
+                output,
                 final_,
                 ..
             } => views.push(EntryView::Subagent {
@@ -166,6 +178,12 @@ pub fn entries(
                 agent: agent.clone(),
                 finished: *final_,
                 steps: messages.len(),
+                node: input["node"].as_str().map(str::to_string),
+                tools: subagent_tools(messages),
+                status: output["status"].as_str().map(str::to_string),
+                summary: outcome_summary(output),
+                is_error: !*final_ || output["status"].as_str() == Some("failed"),
+                seconds: entry.ms.map(|ms| ms as f64 / 1000.0),
             }),
         }
     }
@@ -203,14 +221,180 @@ pub fn summarize(arguments: &serde_json::Value) -> String {
     clip(&parts.join(" \u{b7} "), SUMMARY_TOTAL)
 }
 
+const SUBAGENT_SUMMARY: usize = 240;
+
+pub fn outcome_summary(output: &Value) -> Option<String> {
+    output["summary"]
+        .as_str()
+        .or_else(|| output["error"].as_str())
+        .or_else(|| output.as_str())
+        .map(|text| clip(text, SUBAGENT_SUMMARY))
+        .filter(|text| !text.is_empty())
+}
+
+fn subagent_tools(messages: &[ChatMessage]) -> Vec<(String, Option<bool>)> {
+    let mut tools: Vec<(String, String, Option<bool>)> = Vec::new();
+    for message in messages {
+        match message {
+            ChatMessage::Assistant { tool_calls, .. } => tools.extend(
+                tool_calls
+                    .iter()
+                    .map(|call| (call.id.clone(), call.name.clone(), None)),
+            ),
+            ChatMessage::ToolResult {
+                tool_call_id,
+                is_error,
+                ..
+            } => {
+                if let Some(tool) = tools.iter_mut().find(|(id, _, _)| id == tool_call_id) {
+                    tool.2 = Some(!*is_error);
+                }
+            }
+            ChatMessage::User { .. } => {}
+        }
+    }
+    tools
+        .into_iter()
+        .map(|(_, name, done)| (name, done))
+        .collect()
+}
+
+pub const SET_INTERVIEW: &str = "workbench__set_interview";
+pub const PROPOSE_DESIGNS: &str = "workbench__propose_designs";
+pub const SET_SKETCH: &str = "workbench__set_sketch";
+pub const TEST_NETWORK: &str = "workbench__test_network";
+
+#[derive(Default)]
+pub struct Cards {
+    confidence: Option<u8>,
+    interviewed: bool,
+    confirmed: bool,
+    tests: HashMap<String, String>,
+}
+
+fn fact_state(state: &str) -> FactState {
+    match state {
+        "known" => FactState::Known,
+        "asking" => FactState::Asking,
+        "missing" => FactState::Missing,
+        _ => FactState::Guess,
+    }
+}
+
+fn text_of(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap_or_default().trim().to_string()
+}
+
+impl Cards {
+    pub fn call(&mut self, name: &str, arguments: &Value, id: &str) -> Option<ToolCard> {
+        match name {
+            SET_INTERVIEW => {
+                self.interviewed = true;
+                let confidence = arguments["confidence"].as_u64().map(|n| n.min(100) as u8);
+                self.confidence = confidence.or(self.confidence);
+                Some(interview_card(arguments, confidence.unwrap_or(0)))
+            }
+            PROPOSE_DESIGNS => {
+                let text = text_of(arguments, "reply");
+                (!text.is_empty()).then_some(ToolCard::Reply { text })
+            }
+            TEST_NETWORK => {
+                self.tests
+                    .insert(id.to_string(), text_of(arguments, "entry"));
+                None
+            }
+            _ => None,
+        }
+    }
+
+    pub fn result(
+        &mut self,
+        name: &str,
+        id: &str,
+        content: &Value,
+        is_error: bool,
+    ) -> Option<ToolCard> {
+        match name {
+            SET_SKETCH if !is_error && self.interviewed && !self.confirmed => {
+                self.confirmed = true;
+                Some(ToolCard::Confirmed {
+                    confidence: self.confidence,
+                })
+            }
+            TEST_NETWORK if !is_error => {
+                let report = match content {
+                    Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+                    other => other.clone(),
+                };
+                let passed = report["passed"].as_bool()?;
+                Some(ToolCard::Test {
+                    entry: self.tests.remove(id).unwrap_or_default(),
+                    passed,
+                    answer: report["answer"].as_str().unwrap_or_default().to_string(),
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+fn interview_card(arguments: &Value, confidence: u8) -> ToolCard {
+    let reply = text_of(arguments, "reply");
+    let question = text_of(arguments, "question");
+    let guess = text_of(arguments, "guess");
+    if !question.is_empty() && !guess.is_empty() {
+        let intro = reply
+            .split("Question:")
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        return ToolCard::Interview {
+            intro,
+            confidence,
+            missing: text_of(arguments, "missing"),
+            question,
+            guess,
+        };
+    }
+    let facts: Vec<DraftFact> = arguments["facts"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|fact| DraftFact {
+            label: text_of(fact, "label"),
+            text: text_of(fact, "text"),
+            state: fact_state(fact["state"].as_str().unwrap_or_default()),
+            previous: fact["previous"]
+                .as_str()
+                .map(str::to_string)
+                .filter(|previous| !previous.is_empty()),
+        })
+        .filter(|fact| !fact.label.is_empty())
+        .collect();
+    if !facts.is_empty() && reply.to_lowercase().contains("yes, no, or refine") {
+        let first = reply.lines().next().unwrap_or_default().trim();
+        let intro = if first.starts_with('-') || first.starts_with('*') {
+            String::new()
+        } else {
+            first.to_string()
+        };
+        return ToolCard::Restate { intro, facts };
+    }
+    ToolCard::Reply { text: reply }
+}
+
 fn push_message(
     views: &mut Vec<EntryView>,
+    cards: &mut Cards,
     author: &str,
     message: &ChatMessage,
     took: Option<u64>,
     at: i64,
 ) {
     match message {
+        ChatMessage::User { .. } if author.starts_with("context:") => {}
         ChatMessage::User { content } => views.push(EntryView::User {
             text: content.clone(),
             at: Some(at),
@@ -233,24 +417,35 @@ fn push_message(
                 state: ToolCallState::Pending,
                 summary: summarize(&call.arguments),
                 ms: None,
+                card: cards.call(&call.name, &call.arguments, &call.id),
             }));
         }
         ChatMessage::ToolResult {
             tool_call_id,
+            content,
             is_error,
-            ..
         } => {
             let pending = views
                 .iter_mut()
                 .rev()
                 .find(|view| matches!(view, EntryView::Tool { id, .. } if id == tool_call_id));
-            if let Some(EntryView::Tool { state, ms, .. }) = pending {
+            if let Some(EntryView::Tool {
+                name,
+                state,
+                ms,
+                card,
+                ..
+            }) = pending
+            {
                 *state = if *is_error {
                     ToolCallState::Failed
                 } else {
                     ToolCallState::Done
                 };
                 *ms = took;
+                if let Some(found) = cards.result(name, tool_call_id, content, *is_error) {
+                    *card = Some(found);
+                }
             }
         }
     }
@@ -620,5 +815,195 @@ mod tests {
             )[0],
             EntryView::User { at: Some(0), .. }
         ));
+    }
+
+    fn calls(calls: Vec<(&str, &str, serde_json::Value)>) -> EntryBody {
+        message(ChatMessage::Assistant {
+            content: None,
+            tool_calls: calls
+                .into_iter()
+                .map(|(id, name, arguments)| ToolCall {
+                    id: id.into(),
+                    name: name.into(),
+                    arguments,
+                })
+                .collect(),
+            thinking: Default::default(),
+        })
+    }
+
+    fn result(id: &str, content: serde_json::Value) -> EntryBody {
+        message(ChatMessage::ToolResult {
+            tool_call_id: id.into(),
+            content,
+            is_error: false,
+        })
+    }
+
+    fn card(views: &[EntryView], id: &str) -> Option<ToolCard> {
+        views.iter().find_map(|view| match view {
+            EntryView::Tool {
+                id: found, card, ..
+            } if found == id => card.clone(),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn workbench_calls_carry_interview_restate_confirm_and_test_cards() {
+        let drafter = "network_drafter";
+        let thread = vec![
+            entry(
+                1,
+                drafter,
+                calls(vec![(
+                    "i1",
+                    SET_INTERVIEW,
+                    json!({
+                        "reply": "My read: a research agent.\n\nQuestion: Does crawl4ai need a key?",
+                        "confidence": 70,
+                        "missing": "auth",
+                        "question": "Does crawl4ai need a key?",
+                        "guess": "No auth on either.",
+                        "facts": [{"label": "Outcome", "text": "research agent", "state": "known"}]
+                    }),
+                )]),
+            ),
+            entry(2, drafter, result("i1", json!({"shown": true}))),
+            entry(
+                3,
+                drafter,
+                calls(vec![(
+                    "i2",
+                    SET_INTERVIEW,
+                    json!({
+                        "reply": "Here's what I'll build:\n- Outcome: research agent\n\nYes, no, or refine?",
+                        "confidence": 90,
+                        "facts": [
+                            {"label": "Outcome", "text": "research agent", "state": "known"},
+                            {"label": "Auth", "text": "Bearer key", "state": "guess"}
+                        ]
+                    }),
+                )]),
+            ),
+            entry(4, drafter, result("i2", json!({"shown": true}))),
+            entry(5, drafter, calls(vec![("s1", SET_SKETCH, json!({}))])),
+            entry(6, drafter, result("s1", json!({"ok": true}))),
+            entry(7, drafter, calls(vec![("s2", SET_SKETCH, json!({}))])),
+            entry(8, drafter, result("s2", json!({"ok": true}))),
+            entry(
+                9,
+                drafter,
+                calls(vec![(
+                    "t1",
+                    TEST_NETWORK,
+                    json!({"entry": "researcher", "message": "hi"}),
+                )]),
+            ),
+            entry(
+                10,
+                drafter,
+                result(
+                    "t1",
+                    json!({"passed": true, "ran": ["researcher"], "answer": "NVDA is $180."}),
+                ),
+            ),
+        ];
+        let mut thread = thread;
+        thread.insert(
+            0,
+            entry(
+                0,
+                "context:network_drafter",
+                message(ChatMessage::User {
+                    content: "## Model roles".into(),
+                }),
+            ),
+        );
+        let views = entries(&thread, &BTreeMap::new(), &BTreeMap::new());
+        assert!(!views
+            .iter()
+            .any(|view| matches!(view, EntryView::User { .. })));
+        assert_eq!(
+            card(&views, "i1"),
+            Some(ToolCard::Interview {
+                intro: "My read: a research agent.".into(),
+                confidence: 70,
+                missing: "auth".into(),
+                question: "Does crawl4ai need a key?".into(),
+                guess: "No auth on either.".into(),
+            })
+        );
+        match card(&views, "i2") {
+            Some(ToolCard::Restate { intro, facts }) => {
+                assert_eq!(intro, "Here's what I'll build:");
+                assert_eq!(facts.len(), 2);
+                assert_eq!(facts[1].state, FactState::Guess);
+            }
+            other => panic!("expected a restate card, got {other:?}"),
+        }
+        assert_eq!(
+            card(&views, "s1"),
+            Some(ToolCard::Confirmed {
+                confidence: Some(90)
+            })
+        );
+        assert_eq!(card(&views, "s2"), None);
+        assert_eq!(
+            card(&views, "t1"),
+            Some(ToolCard::Test {
+                entry: "researcher".into(),
+                passed: true,
+                answer: "NVDA is $180.".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn subagent_runs_carry_their_node_tools_status_and_time() {
+        let mut run = entry(
+            1,
+            "tool_drafter",
+            EntryBody::SubagentRun {
+                agent: "tool_drafter".into(),
+                caller: "network_drafter".into(),
+                input: json!({"node": "crawl"}),
+                messages: vec![
+                    ChatMessage::Assistant {
+                        content: None,
+                        tool_calls: vec![ToolCall {
+                            id: "b".into(),
+                            name: "builtin__try_tool".into(),
+                            arguments: json!({}),
+                        }],
+                        thinking: Default::default(),
+                    },
+                    ChatMessage::ToolResult {
+                        tool_call_id: "b".into(),
+                        content: json!({}),
+                        is_error: false,
+                    },
+                ],
+                output: json!({"status": "drafted", "summary": "Drafted and tried."}),
+                final_: true,
+            },
+        );
+        run.ms = Some(4200);
+        let views = entries(&[run], &BTreeMap::new(), &BTreeMap::new());
+        assert_eq!(
+            views,
+            vec![EntryView::Subagent {
+                caller: "network_drafter".into(),
+                agent: "tool_drafter".into(),
+                finished: true,
+                steps: 2,
+                node: Some("crawl".into()),
+                tools: vec![("builtin__try_tool".into(), Some(true))],
+                status: Some("drafted".into()),
+                summary: Some("Drafted and tried.".into()),
+                is_error: false,
+                seconds: Some(4.2),
+            }]
+        );
     }
 }

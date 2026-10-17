@@ -1,3 +1,4 @@
+use crate::run::RunEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -190,18 +191,8 @@ impl DraftNetwork {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DraftEvent {
-    Delta {
-        text: String,
-    },
-    ToolStarted {
-        name: String,
-    },
-    ToolFinished {
-        name: String,
-        is_error: bool,
-    },
-    TurnFinished {
-        error: Option<String>,
+    Run {
+        event: RunEvent,
     },
     ActiveAgent {
         name: String,
@@ -215,24 +206,6 @@ pub enum DraftEvent {
     },
     Network {
         network: Box<DraftNetwork>,
-    },
-    SubagentStarted {
-        run: u64,
-        agent: String,
-        node: Option<String>,
-    },
-    SubagentTool {
-        run: u64,
-        name: String,
-        finished: Option<bool>,
-    },
-    SubagentFinished {
-        run: u64,
-        agent: String,
-        status: Option<String>,
-        summary: Option<String>,
-        is_error: bool,
-        seconds: f64,
     },
     Saved {
         ok: bool,
@@ -254,15 +227,7 @@ pub struct DraftOpened {
     pub item: Option<DraftItem>,
     pub network: DraftNetwork,
     #[serde(default)]
-    pub history: Vec<DraftHistory>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum DraftHistory {
-    User { text: String },
-    Agent { author: String, text: String },
-    Event { event: DraftEvent },
+    pub thread: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -257,6 +257,7 @@ mod tests {
                     state: ToolCallState::Done,
                     summary: String::new(),
                     ms: None,
+                    card: None,
                 },
                 EntryView::Handoff {
                     from: "triage".into(),
@@ -269,6 +270,12 @@ mod tests {
                     agent: "reviewer".into(),
                     finished: true,
                     steps: 1,
+                    node: None,
+                    tools: Vec::new(),
+                    status: None,
+                    summary: None,
+                    is_error: false,
+                    seconds: None,
                 },
             ],
         };

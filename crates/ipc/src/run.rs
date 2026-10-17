@@ -55,6 +55,23 @@ pub enum RunEvent {
         millis: u64,
         cost_usd: Option<f64>,
     },
+    SubagentStarted {
+        run: u64,
+        agent: String,
+        node: Option<String>,
+    },
+    SubagentTool {
+        run: u64,
+        name: String,
+        finished: Option<bool>,
+    },
+    SubagentFinished {
+        run: u64,
+        status: Option<String>,
+        summary: Option<String>,
+        is_error: bool,
+        seconds: f64,
+    },
     Planning,
     Synthesizing,
     Usage {

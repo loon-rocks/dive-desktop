@@ -1,4 +1,4 @@
-use loon_dive_ipc::{EntryView, ToolCallState};
+use loon_dive_ipc::{EntryView, ToolCallState, ToolCard};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
@@ -7,11 +7,6 @@ pub enum Call {
         state: ToolCallState,
         summary: String,
         ms: Option<u64>,
-    },
-    Subagent {
-        agent: String,
-        finished: bool,
-        steps: usize,
     },
     Model {
         role: Option<String>,
@@ -24,13 +19,26 @@ pub enum Call {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Subagent {
+    pub agent: String,
+    pub node: Option<String>,
+    pub tools: Vec<(String, Option<bool>)>,
+    pub status: Option<String>,
+    pub summary: Option<String>,
+    pub is_error: bool,
+    pub seconds: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Part {
     Calls(Vec<Call>),
     Text(String),
+    Card(ToolCard),
+    Subagent(Subagent),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Block {
     User {
         text: String,
@@ -114,7 +122,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
     let mut batch: Vec<(String, bool, u64)> = Vec::new();
     for call in parts.iter().flat_map(|part| match part {
         Part::Calls(calls) => calls.as_slice(),
-        Part::Text(_) => &[],
+        _ => &[],
     }) {
         match call {
             Call::Model {
@@ -171,7 +179,6 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     ms.unwrap_or(0),
                 ));
             }
-            Call::Subagent { .. } => {}
         }
     }
     flush_batch(&mut stats, &mut batch);
@@ -227,6 +234,10 @@ pub fn is_handoff_tool(name: &str) -> bool {
     name.starts_with("transfer_to_") || name == "transfer_back"
 }
 
+pub fn is_subagent_tool(name: &str) -> bool {
+    name.starts_with("agent__")
+}
+
 pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
     let mut blocks = Vec::new();
     for entry in entries {
@@ -271,38 +282,54 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 message,
                 back,
             }),
-            EntryView::Tool { name, .. } if is_handoff_tool(&name) => {}
+            EntryView::Tool { name, .. } if is_handoff_tool(&name) || is_subagent_tool(&name) => {}
             EntryView::Tool {
                 author,
                 name,
                 state,
                 summary,
                 ms,
+                card,
                 ..
-            } => add_call(
-                &mut blocks,
-                &author,
-                Call::Tool {
-                    name,
-                    state,
-                    summary,
-                    ms,
-                },
-            ),
+            } => {
+                add_call(
+                    &mut blocks,
+                    &author,
+                    Call::Tool {
+                        name,
+                        state,
+                        summary,
+                        ms,
+                    },
+                );
+                if let Some(card) = card {
+                    let part = match card {
+                        ToolCard::Reply { text } if text.trim().is_empty() => continue,
+                        ToolCard::Reply { text } => Part::Text(text),
+                        card => Part::Card(card),
+                    };
+                    turn(&mut blocks, &author).push(part);
+                }
+            }
             EntryView::Subagent {
                 caller,
                 agent,
-                finished,
-                steps,
-            } => add_call(
-                &mut blocks,
-                &caller,
-                Call::Subagent {
-                    agent,
-                    finished,
-                    steps,
-                },
-            ),
+                node,
+                tools,
+                status,
+                summary,
+                is_error,
+                seconds,
+                ..
+            } => turn(&mut blocks, &caller).push(Part::Subagent(Subagent {
+                agent,
+                node,
+                tools,
+                status,
+                summary,
+                is_error,
+                seconds: seconds.or(Some(0.0)),
+            })),
             EntryView::Agent { author, text } => turn(&mut blocks, &author).push(Part::Text(text)),
         }
     }
@@ -352,6 +379,7 @@ mod tests {
             state: ToolCallState::Done,
             summary: String::new(),
             ms: None,
+            card: None,
         }
     }
 
@@ -399,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn subagent_runs_join_the_callers_tool_card() {
+    fn subagent_runs_are_blocks_in_the_callers_turn() {
         let blocks = group(vec![
             tool("release_notes", "a"),
             EntryView::Subagent {
@@ -407,14 +435,58 @@ mod tests {
                 agent: "reviewer".into(),
                 finished: true,
                 steps: 2,
+                node: None,
+                tools: vec![("git_log".into(), Some(true))],
+                status: None,
+                summary: Some("Looks fine.".into()),
+                is_error: false,
+                seconds: Some(1.5),
             },
+        ]);
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        let Block::Agent { parts, .. } = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        assert!(matches!(&parts[0], Part::Calls(calls) if calls.len() == 1));
+        assert!(
+            matches!(&parts[1], Part::Subagent(run) if run.agent == "reviewer" && run.seconds == Some(1.5))
+        );
+    }
+
+    #[test]
+    fn tool_cards_follow_their_call_and_replies_read_as_text() {
+        let card = |id: &str, card: ToolCard| EntryView::Tool {
+            id: id.into(),
+            author: "network_drafter".into(),
+            name: "workbench__set_interview".into(),
+            state: ToolCallState::Done,
+            summary: String::new(),
+            ms: None,
+            card: Some(card),
+        };
+        let interview = ToolCard::Interview {
+            intro: "My read.".into(),
+            confidence: 70,
+            missing: "auth".into(),
+            question: "Auth?".into(),
+            guess: "None".into(),
+        };
+        let blocks = group(vec![
+            card("a", interview.clone()),
+            card(
+                "b",
+                ToolCard::Reply {
+                    text: "Two designs.".into(),
+                },
+            ),
         ]);
         let Block::Agent { parts, .. } = &blocks[0] else {
             panic!("{blocks:?}");
         };
-        assert!(
-            matches!(&parts[0], Part::Calls(calls) if matches!(&calls[1], Call::Subagent { agent, .. } if agent == "reviewer"))
-        );
+        assert!(matches!(&parts[0], Part::Calls(calls) if calls.len() == 1));
+        assert_eq!(parts[1], Part::Card(interview));
+        assert!(matches!(&parts[2], Part::Calls(calls) if calls.len() == 1));
+        assert_eq!(parts[3], Part::Text("Two designs.".into()));
     }
 
     #[test]
@@ -455,6 +527,7 @@ mod tests {
             state,
             summary: String::new(),
             ms: Some(ms),
+            card: None,
         }
     }
 
@@ -499,7 +572,7 @@ mod tests {
         );
         assert!(has_calls(match &parts[0] {
             Part::Calls(calls) => calls,
-            Part::Text(_) => panic!("{parts:?}"),
+            _ => panic!("{parts:?}"),
         }));
     }
 
@@ -512,7 +585,7 @@ mod tests {
         assert_eq!(stats(parts).unwrap().cost_micros, None);
         assert!(!has_calls(match &parts[0] {
             Part::Calls(calls) => calls,
-            Part::Text(_) => panic!("{parts:?}"),
+            _ => panic!("{parts:?}"),
         }));
     }
 

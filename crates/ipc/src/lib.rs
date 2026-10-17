@@ -15,12 +15,13 @@ mod workspace;
 pub use agents::{AgentInfo, Origin};
 pub use chat::{
     AgentSummary, AgentUsage, EntryView, SendResult, ThreadSummary, ThreadView, ToolCallState,
+    ToolCard,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use draft::{
-    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftHistory, DraftInterview,
-    DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart,
-    DraftTest, FactState, NodeSecret, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
+    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftInterview, DraftItem,
+    DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart, DraftTest,
+    FactState, NodeSecret, NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
 };
 pub use models::{
     falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,

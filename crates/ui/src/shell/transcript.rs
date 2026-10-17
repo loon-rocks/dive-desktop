@@ -1,4 +1,4 @@
-use crate::chats::blocks::is_handoff_tool;
+use crate::chats::blocks::{is_handoff_tool, is_subagent_tool};
 use crate::shell::ask::{fields, Field};
 use loon_dive_ipc::RunEvent;
 
@@ -23,6 +23,16 @@ pub enum Line {
         output: u64,
         ms: u64,
         cost_micros: Option<u64>,
+    },
+    Subagent {
+        run: u64,
+        agent: String,
+        node: Option<String>,
+        tools: Vec<(String, Option<bool>)>,
+        status: Option<String>,
+        summary: Option<String>,
+        is_error: bool,
+        seconds: Option<f64>,
     },
 }
 
@@ -110,6 +120,13 @@ impl Transcript {
         }
     }
 
+    fn subagent(&mut self, id: u64) -> Option<&mut Line> {
+        self.lines
+            .iter_mut()
+            .rev()
+            .find(|line| matches!(line, Line::Subagent { run, .. } if *run == id))
+    }
+
     fn record(&mut self, event: RunEvent) {
         match event {
             RunEvent::TextDelta { text } | RunEvent::SolverDelta { text } => {
@@ -119,7 +136,7 @@ impl Transcript {
                 }
             }
             RunEvent::ToolStarted { name, .. } | RunEvent::ToolFinished { name, .. }
-                if is_handoff_tool(&name) => {}
+                if is_handoff_tool(&name) || is_subagent_tool(&name) => {}
             RunEvent::ToolStarted { name, .. } => self.lines.push(Line::Tool {
                 name,
                 state: ToolState::Running,
@@ -182,6 +199,57 @@ impl Transcript {
                 ms: millis,
                 cost_micros: cost_usd.map(|cost| (cost * 1_000_000.0).round() as u64),
             }),
+            RunEvent::SubagentStarted { run, agent, node } => self.lines.push(Line::Subagent {
+                run,
+                agent,
+                node,
+                tools: Vec::new(),
+                status: None,
+                summary: None,
+                is_error: false,
+                seconds: None,
+            }),
+            RunEvent::SubagentTool {
+                run,
+                name,
+                finished,
+            } => {
+                if let Some(Line::Subagent { tools, .. }) = self.subagent(run) {
+                    match finished {
+                        None => tools.push((name, None)),
+                        Some(ok) => {
+                            if let Some(entry) = tools
+                                .iter_mut()
+                                .rev()
+                                .find(|(n, done)| *n == name && done.is_none())
+                            {
+                                entry.1 = Some(ok);
+                            }
+                        }
+                    }
+                }
+            }
+            RunEvent::SubagentFinished {
+                run,
+                status: done_status,
+                summary: done_summary,
+                is_error: failed,
+                seconds: took,
+            } => {
+                if let Some(Line::Subagent {
+                    status,
+                    summary,
+                    is_error,
+                    seconds,
+                    ..
+                }) = self.subagent(run)
+                {
+                    *status = done_status;
+                    *summary = done_summary;
+                    *is_error = failed;
+                    *seconds = Some(took);
+                }
+            }
             RunEvent::Started { .. }
             | RunEvent::StepStarted { .. }
             | RunEvent::StepFinished { .. }
@@ -276,6 +344,46 @@ mod tests {
             4000.0,
         );
         assert_eq!(transcript.in_flight(5000.0), None);
+    }
+
+    #[test]
+    fn subagent_runs_fill_in_their_tools_and_outcome() {
+        let mut transcript = Transcript::default();
+        transcript.apply(RunEvent::SubagentStarted {
+            run: 1,
+            agent: "tool_drafter".into(),
+            node: Some("crawl".into()),
+        });
+        transcript.apply(RunEvent::SubagentTool {
+            run: 1,
+            name: "builtin__try_tool".into(),
+            finished: None,
+        });
+        transcript.apply(RunEvent::SubagentTool {
+            run: 1,
+            name: "builtin__try_tool".into(),
+            finished: Some(true),
+        });
+        transcript.apply(RunEvent::SubagentFinished {
+            run: 1,
+            status: Some("drafted".into()),
+            summary: Some("Drafted.".into()),
+            is_error: false,
+            seconds: 2.5,
+        });
+        assert_eq!(
+            transcript.lines,
+            vec![Line::Subagent {
+                run: 1,
+                agent: "tool_drafter".into(),
+                node: Some("crawl".into()),
+                tools: vec![("builtin__try_tool".into(), Some(true))],
+                status: Some("drafted".into()),
+                summary: Some("Drafted.".into()),
+                is_error: false,
+                seconds: Some(2.5),
+            }]
+        );
     }
 
     #[test]

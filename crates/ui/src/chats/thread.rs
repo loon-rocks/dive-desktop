@@ -1,0 +1,489 @@
+use super::blocks::{
+    dollars, duration, group, has_calls, stats, tokens, Block, Call, Part, Subagent, TurnStats,
+};
+use super::network::{InterviewCard, RestateCard, SubagentBlock, TestAnswerCard};
+use super::turn::{
+    call_group, call_group_with, clock, handoff_view, markdown_view, model_row, tool_row, GroupRow,
+    GroupSummary, TurnHead,
+};
+use crate::ds::state::{Glyph, Status};
+use crate::ds::status::StatusLabel;
+use crate::shell::activity::QuestionForm;
+use crate::shell::transcript::{Line, ToolState, Transcript};
+use leptos::prelude::*;
+use loon_dive_ipc::{DraftKind, ThreadView, ToolCallState, ToolCard};
+
+#[component]
+pub fn ThreadEntries(
+    view: Signal<Option<ThreadView>>,
+    pending: Signal<Option<String>>,
+    live: Signal<Option<Transcript>>,
+    author: Signal<String>,
+) -> impl IntoView {
+    let now = RwSignal::new(js_sys::Date::now());
+    let ticker = set_interval_with_handle(
+        move || {
+            if live.with_untracked(|live| live.as_ref().is_some_and(|live| !live.finished)) {
+                now.set(js_sys::Date::now());
+            }
+        },
+        std::time::Duration::from_millis(200),
+    )
+    .ok();
+    on_cleanup(move || {
+        if let Some(ticker) = ticker {
+            ticker.clear();
+        }
+    });
+    view! {
+        {move || {
+            let view = view.get();
+            let thread = view.as_ref().map(|view| view.summary.id.clone()).unwrap_or_default();
+            view.map(|view| group(view.entries))
+                .unwrap_or_default()
+                .into_iter()
+                .enumerate()
+                .map(|(index, block)| render_block(format!("{thread}/{index}"), block))
+                .collect_view()
+        }}
+        {move || pending.get().map(|text| view! { <div class="msg-user">{text}</div> })}
+        {move || live.get().map(|current| {
+            let author = author.get();
+            view! {
+                <div class="turn live">
+                    <TurnHead author />
+                    {move || live.with(|live| live.as_ref().map(|live| {
+                        let calls = live_calls(&live.lines);
+                        let stats = stats(&[Part::Calls(calls)]).unwrap_or_default();
+                        waterfall(stats, live.in_flight(now.get()))
+                    }))}
+                    {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines)}
+                    {(!current.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
+                </div>
+                {current.question.map(|question| view! { <QuestionForm question /> })}
+            }
+        })}
+    }
+}
+
+pub fn node_kind(agent: &str) -> Option<DraftKind> {
+    match agent {
+        "tool_drafter" => Some(DraftKind::Tool),
+        "plan_drafter" => Some(DraftKind::Plan),
+        "agent_drafter" => Some(DraftKind::Agent),
+        _ => None,
+    }
+}
+
+fn subagent_view(run: Subagent) -> AnyView {
+    let node_kind = node_kind(&run.agent);
+    view! {
+        <SubagentBlock
+            agent=run.agent
+            node=run.node
+            node_kind
+            tools=run.tools
+            status=run.status
+            summary=run.summary
+            is_error=run.is_error
+            seconds=run.seconds
+        />
+    }
+    .into_any()
+}
+
+fn card_view(card: ToolCard) -> AnyView {
+    match card {
+        ToolCard::Interview {
+            intro,
+            confidence,
+            missing,
+            question,
+            guess,
+        } => view! { <InterviewCard intro confidence missing question guess /> }.into_any(),
+        ToolCard::Restate { intro, facts } => view! { <RestateCard intro facts /> }.into_any(),
+        ToolCard::Reply { text } => markdown_view(&text).into_any(),
+        ToolCard::Confirmed { confidence } => {
+            let text = match confidence {
+                Some(confidence) => {
+                    format!("You confirmed the restate \u{b7} {confidence}% confident")
+                }
+                None => "You confirmed the restate".to_string(),
+            };
+            view! { <div class="msg-divider"><span>{text}</span></div> }.into_any()
+        }
+        ToolCard::Test {
+            entry,
+            passed,
+            answer,
+        } => view! { <TestAnswerCard entry passed answer /> }.into_any(),
+    }
+}
+
+fn render_block(key: String, block: Block) -> AnyView {
+    match block {
+        Block::User { text, sent } => view! {
+            <div class="msg-user">{text}</div>
+            {sent.map(|at| stamp("Sent", at, "msg-time sent"))}
+        }
+        .into_any(),
+        Block::Handoff {
+            from,
+            to,
+            message,
+            back,
+        } => handoff_view(Some(from), to, message, back),
+        Block::Agent {
+            author,
+            parts,
+            done,
+        } => {
+            let summary = stats(&parts);
+            view! {
+                <div class="turn">
+                    <TurnHead author />
+                    {summary.map(|stats| waterfall(stats, None))}
+                    {parts.into_iter().enumerate().map(|(index, part)| match part {
+                        Part::Calls(calls) if !has_calls(&calls) => ().into_any(),
+                        Part::Calls(calls) => call_card(format!("{key}/{index}"), calls),
+                        Part::Text(text) => markdown_view(&text).into_any(),
+                        Part::Card(card) => card_view(card),
+                        Part::Subagent(run) => subagent_view(run),
+                    }).collect_view()}
+                    {done.map(|at| stamp("Done", at, "msg-time done"))}
+                </div>
+            }
+            .into_any()
+        }
+    }
+}
+
+fn stamp(word: &'static str, at: i64, class: &'static str) -> AnyView {
+    let (time, full) = clock(at);
+    view! { <time class=class title=full>{format!("{word} {time}")}</time> }.into_any()
+}
+
+fn priced(cost_micros: Option<u64>, ms: Option<u64>) -> Option<String> {
+    match (cost_micros, ms) {
+        (Some(cost), Some(ms)) => Some(format!("{} \u{b7} {}", dollars(cost), duration(ms))),
+        (Some(cost), None) => Some(dollars(cost)),
+        (None, ms) => ms.map(duration),
+    }
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
+    let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
+    let last_shade = stats
+        .segments
+        .iter()
+        .rev()
+        .find(|segment| segment.model)
+        .map_or(0, |segment| segment.shade % 4);
+    let pending = in_flight.map(|(model, ms)| {
+        let class = if model {
+            format!("turn-strip-seg model shade-{last_shade} pending")
+        } else {
+            "turn-strip-seg tool pending".to_string()
+        };
+        view! { <span class=class style=format!("flex-grow: {}", ms.max(1))></span> }
+    });
+    let segments = stats
+        .segments
+        .iter()
+        .map(|segment| {
+            let class = match (segment.model, segment.failed) {
+                (true, _) => format!("turn-strip-seg model shade-{}", segment.shade % 4),
+                (false, true) => "turn-strip-seg failed".to_string(),
+                (false, false) => "turn-strip-seg tool".to_string(),
+            };
+            view! { <span class=class style=format!("flex-grow: {}", segment.ms.max(1)) title=segment.label.clone()></span> }
+        })
+        .collect_view();
+    let usage = match stats.cost_micros {
+        Some(cost) => format!(
+            "{} in \u{b7} {} out \u{b7} {}",
+            tokens(stats.input),
+            tokens(stats.output),
+            dollars(cost)
+        ),
+        None => format!(
+            "{} in \u{b7} {} out",
+            tokens(stats.input),
+            tokens(stats.output)
+        ),
+    };
+    view! {
+        <div class="turn-timing">
+            <div class="turn-strip-line">
+                <span class="turn-strip" aria-hidden="true">{segments}{pending}</span>
+                <span class="turn-took">{duration(wall)}</span>
+            </div>
+            <div class="turn-legend">
+                {stats.roles.iter().enumerate().map(|(index, role)| {
+                    let hover = format!("{} role \u{b7} {}", role.role, role.models.join(", "));
+                    view! {
+                        <span title=hover>
+                            <span class=format!("turn-key-icon shade-{}", index % 4)><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
+                            {format!("{} {} \u{b7} {}", role.role, duration(role.ms), plural(role.calls, "call", "calls"))}
+                        </span>
+                    }
+                }).collect_view()}
+                {(stats.tool_calls > 0).then(|| view! {
+                    <span><span class="turn-key tool" aria-hidden="true"></span>{format!("tools {} \u{b7} {}", duration(stats.tool_ms), plural(stats.tool_calls, "call", "calls"))}</span>
+                })}
+                {(stats.model_calls > 0).then(|| view! { <span class="mono">{usage}</span> })}
+            </div>
+        </div>
+    }
+    .into_any()
+}
+
+fn call_card(key: String, calls: Vec<Call>) -> AnyView {
+    let part_stats = stats(&[Part::Calls(calls.clone())]);
+    let tool_count = calls
+        .iter()
+        .filter(|call| !matches!(call, Call::Model { .. }))
+        .count();
+    let custom = part_stats.map(|part| {
+        let took = match part.cost_micros {
+            Some(cost) => format!("{} \u{b7} {}", dollars(cost), duration(part.wall_ms())),
+            None => duration(part.wall_ms()),
+        };
+        GroupSummary {
+            label: format!(
+                "{} \u{b7} {}",
+                plural(tool_count, "tool", "tools"),
+                plural(part.model_calls, "model call", "model calls")
+            ),
+            took,
+        }
+    });
+    let rows = calls
+        .into_iter()
+        .map(|call| match call {
+            Call::Tool {
+                name,
+                state,
+                summary,
+                ms,
+            } => {
+                let (glyph, class, label) = match state {
+                    ToolCallState::Done => (Some(Glyph::Check), "call-status done", "done"),
+                    ToolCallState::Failed => (Some(Glyph::Cross), "call-status failed", "failed"),
+                    ToolCallState::Pending => (None, "call-status pending", "no result"),
+                };
+                GroupRow {
+                    view: tool_row(name, glyph, class, label, summary, ms.map(duration)),
+                    running: false,
+                    failed: state == ToolCallState::Failed,
+                    ms,
+                }
+            }
+            Call::Model {
+                role,
+                decision,
+                model,
+                input,
+                output,
+                ms,
+                cost_micros,
+            } => {
+                let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
+                GroupRow {
+                    view: model_row(
+                        role.unwrap_or_else(|| model.clone()),
+                        model,
+                        decision,
+                        detail,
+                        priced(cost_micros, ms),
+                    ),
+                    running: false,
+                    failed: false,
+                    ms,
+                }
+            }
+        })
+        .collect();
+    match custom {
+        Some(custom) => call_group_with(key, rows, Some(custom)),
+        None => call_group(key, rows),
+    }
+}
+
+fn live_calls(lines: &[Line]) -> Vec<Call> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Model {
+                role,
+                decision,
+                model,
+                input,
+                output,
+                ms,
+                cost_micros,
+            } => Some(Call::Model {
+                role: Some(role.clone()),
+                decision: *decision,
+                model: model.clone(),
+                input: *input,
+                output: *output,
+                ms: Some(*ms),
+                cost_micros: *cost_micros,
+            }),
+            Line::Tool {
+                name,
+                state: ToolState::Done | ToolState::Failed,
+                ms,
+                ..
+            } => Some(Call::Tool {
+                name: name.clone(),
+                state: match line {
+                    Line::Tool {
+                        state: ToolState::Failed,
+                        ..
+                    } => ToolCallState::Failed,
+                    _ => ToolCallState::Done,
+                },
+                summary: String::new(),
+                ms: *ms,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+enum LiveRow {
+    Tool(String, ToolState, Option<u64>),
+    Model(String, String, bool, String, u64, Option<u64>),
+}
+
+fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
+    let mut parts: Vec<AnyView> = Vec::new();
+    let mut rows: Vec<LiveRow> = Vec::new();
+    let mut models = 0usize;
+    let mut tools = 0usize;
+    let flush = |rows: &mut Vec<LiveRow>,
+                 parts: &mut Vec<AnyView>,
+                 models: &mut usize,
+                 tools: &mut usize| {
+        if *tools == 0 {
+            rows.clear();
+            *models = 0;
+            return;
+        }
+        let custom = (*models > 0).then(|| GroupSummary {
+            label: format!(
+                "{} \u{b7} {}",
+                plural(*tools, "tool", "tools"),
+                plural(*models, "model call", "model calls")
+            ),
+            took: String::new(),
+        });
+        let group_rows = std::mem::take(rows)
+            .into_iter()
+            .map(|row| match row {
+                LiveRow::Tool(name, state, ms) => {
+                    let (glyph, class, label) = match state {
+                        ToolState::Running => (Glyph::Spin, "call-status running", "running"),
+                        ToolState::Done => (Glyph::Check, "call-status done", "done"),
+                        ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
+                    };
+                    GroupRow {
+                        view: tool_row(
+                            name,
+                            Some(glyph),
+                            class,
+                            label,
+                            String::new(),
+                            ms.map(duration),
+                        ),
+                        running: state == ToolState::Running,
+                        failed: state == ToolState::Failed,
+                        ms,
+                    }
+                }
+                LiveRow::Model(role, model, decision, detail, ms, cost) => GroupRow {
+                    view: model_row(role, model, decision, detail, priced(cost, Some(ms))),
+                    running: false,
+                    failed: false,
+                    ms: Some(ms),
+                },
+            })
+            .collect();
+        parts.push(call_group_with(
+            format!("{key}/{}", parts.len()),
+            group_rows,
+            custom,
+        ));
+        *models = 0;
+        *tools = 0;
+    };
+    for line in lines {
+        match line {
+            Line::Tool { name, state, ms } => {
+                tools += 1;
+                rows.push(LiveRow::Tool(name, state, ms));
+            }
+            Line::Model {
+                role,
+                decision,
+                model,
+                input,
+                output,
+                ms,
+                cost_micros,
+            } => {
+                models += 1;
+                let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
+                rows.push(LiveRow::Model(
+                    role,
+                    model,
+                    decision,
+                    detail,
+                    ms,
+                    cost_micros,
+                ));
+            }
+            Line::Text(text) => {
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
+                parts.push(markdown_view(&text).into_any());
+            }
+            Line::Note(text) => {
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
+                parts.push(view! { <p class="msg-meta">{text}</p> }.into_any());
+            }
+            Line::Handoff { from, to } => {
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
+                parts.push(handoff_view(Some(from), to, String::new(), false));
+            }
+            Line::Subagent {
+                agent,
+                node,
+                tools: used,
+                status,
+                summary,
+                is_error,
+                seconds,
+                ..
+            } => {
+                flush(&mut rows, &mut parts, &mut models, &mut tools);
+                parts.push(subagent_view(Subagent {
+                    agent,
+                    node,
+                    tools: used,
+                    status,
+                    summary,
+                    is_error,
+                    seconds,
+                }));
+            }
+        }
+    }
+    flush(&mut rows, &mut parts, &mut models, &mut tools);
+    parts
+}

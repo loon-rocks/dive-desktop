@@ -1,0 +1,70 @@
+# Spec: one transcript for chats and drafts
+
+Part of `chats` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Replaces the draft page's own transcript.
+
+## Objective
+
+Chats and drafts show a conversation the same way. Today they have two renderers built on two data paths:
+
+- **Chats** render persisted thread entries (`EntryView` → `Block`/`Part`) plus a live `Transcript` of `RunEvent`s.
+- **Drafts** render `DraftLine`s, which come from `DraftEvent`s live and from `DraftHistory` on reopen.
+
+Every transcript feature landed on the chat page first. Drafts are missing Sent/Done stamps, the waterfall, model rows and costs. Their interview and restate cards are guessed at reply time from the network signal, so they fail to appear live and never appear on reopen.
+
+A draft session is a thread with the same entry kinds as a chat. Drafts should therefore render through the chat transcript. The only things that belong to drafting are the network pane, the approval queue, and richer rendering for a few workbench tool calls.
+
+## Behavior
+
+1. **One transcript component**, `chats::thread::ThreadEntries`. It renders a thread's persisted entries, the pending user message and the live turn. Both `ChatPage` and `DraftPage` use it.
+2. **Drafts load their thread like a chat.** After each turn, and on reopen, the draft page fetches the persisted thread (`thread` command) and replaces the live turn with it. Until the first turn persists, the page shows only the pending message and the live turn.
+3. **The live turn is the same `Transcript`.** The draft session forwards its conversation events as `RunEvent`s:
+   - text deltas;
+   - tool start and finish, with duration;
+   - top-level model calls, with tokens and cost;
+   - handoffs;
+   - subagent runs;
+   - finish.
+
+   The draft page therefore shows the waterfall, the working label and the collapsed call groups exactly as a chat does.
+4. **Tool cards.** A tool call can carry a card, which the core derives from the call's arguments and result. The transcript renders the card after the call row:
+   - **`workbench__set_interview` with a question** shows its reply's lead-in, the confidence meter with what's missing, and the question with its guess.
+   - **`workbench__set_interview` whose reply asks "Yes, no, or refine?"** shows the restate: the lead-in, the facts and the question.
+   - **Any other `set_interview` or `propose_designs` call** shows its `reply` as the agent's text. Stop tools put the reply in the arguments, not in the message content.
+   - **The first successful `workbench__set_sketch` after an interview** shows a divider: "You confirmed the restate · N% confident".
+   - **`workbench__test_network`** shows the test answer card: the entry, passed or failed, and the answer.
+5. **Subagent runs** render as the subagent block in both pages: agent, node, the tools it called with their status, its status, summary and time. This is live from events and persisted from the `subagent_run` entry.
+6. **Draft-only overlays** stay on the draft page:
+   - the approval queue, under the transcript;
+   - Save and Discard notes, shown after the transcript for the session;
+   - the network pane;
+   - the "Wait for the test to finish" composer state.
+7. **Sent and Done stamps, the waterfall and costs** appear in drafts because they come from the shared component.
+
+## Design
+
+- **graph (`dev/desktop`, #204):** `WorkbenchEvent::AgentModelCall` carries the conversation's model calls, and `AgentToolFinished` carries `elapsed`.
+- **ipc:**
+  - `EntryView::Tool` gains `card: Option<ToolCard>` (`Interview`, `Restate`, `Reply`, `Confirmed`, `Test`).
+  - `EntryView::Subagent` gains `node`, `tools`, `status`, `summary`, `is_error` and `seconds`.
+  - `RunEvent` gains `SubagentStarted`, `SubagentTool` and `SubagentFinished`.
+  - `DraftEvent` gains `Run { event }`, which replaces `Delta`, `ToolStarted`, `ToolFinished`, `TurnFinished` and the subagent variants.
+  - `DraftOpened` drops `history` and carries `thread: Option<String>`.
+  - `draft_send` returns `SendResult`.
+  - `DraftHistory` is removed.
+- **app:**
+  - `chat::entries` derives cards and subagent detail for every thread, so a draft thread opened as a chat renders the same way.
+  - `draft::translate` maps workbench events to `RunEvent`s, keeping only top-level agent model calls, as the chat sink does.
+  - The chat sink forwards subagent events too.
+- **ui:**
+  - `blocks::group` adds `Part::Card` and `Part::Subagent`.
+  - `ThreadEntries` holds the render code from `page.rs`.
+  - `DraftState` keeps `view: Option<ThreadView>`, `live: Option<Transcript>`, `pending` and `notes` instead of `lines`.
+  - `DraftLine`, `classify`, `replay` and `milestones` go away.
+
+## Success criteria
+
+1. A new draft's interview reply shows the confidence meter and the question with its guess while the session is open, and again after reopening the thread.
+2. Draft turns show Sent and Done stamps, the waterfall with model and tool time, and model rows with costs, both live and persisted.
+3. Builder runs show as subagent blocks live and after reopening, in drafts and in chats.
+4. Chats look and behave as before, apart from subagent blocks.
+5. Lint and tests pass, and `mise run shots` renders the chat and draft screens.

@@ -3,9 +3,9 @@ use graph_runtime::workbench::{
     ArtifactKind, GateKind, NetworkView, Start, UiDecision, Workbench, WorkbenchEvent,
 };
 use loon_dive_ipc::{
-    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftHistory, DraftInterview,
-    DraftItem, DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart,
-    DraftTest, FactState, NodeSecret, NodeStatus,
+    DraftDesign, DraftDesigns, DraftEdge, DraftEvent, DraftFact, DraftInterview, DraftItem,
+    DraftKind, DraftNetwork, DraftNode, DraftOpened, DraftRestate, DraftStart, DraftTest,
+    FactState, NodeSecret, NodeStatus, RunEvent,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -209,153 +209,6 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
     }
 }
 
-const REPLAYED_RUNS: u64 = 1 << 40;
-
-pub fn history(entries: &[graph_core::NewEntry]) -> Vec<DraftHistory> {
-    use graph_core::store::EntryBody;
-    use graph_llm::types::ChatMessage;
-    let mut out = Vec::new();
-    let mut calls: HashMap<String, String> = HashMap::new();
-    let mut runs = 0u64;
-    for entry in entries {
-        match &entry.body {
-            EntryBody::Message {
-                message: ChatMessage::User { content },
-            } if entry.author == "user" => out.push(DraftHistory::User {
-                text: content.clone(),
-            }),
-            EntryBody::Message {
-                message:
-                    ChatMessage::Assistant {
-                        content,
-                        tool_calls,
-                        ..
-                    },
-            } => {
-                let text = content
-                    .as_ref()
-                    .filter(|text| !text.trim().is_empty())
-                    .cloned()
-                    .or_else(|| {
-                        tool_calls
-                            .iter()
-                            .find_map(|call| call.arguments["reply"].as_str().map(str::to_string))
-                    });
-                for call in tool_calls {
-                    calls.insert(call.id.clone(), call.name.clone());
-                    out.push(DraftHistory::Event {
-                        event: DraftEvent::ToolStarted {
-                            name: call.name.clone(),
-                        },
-                    });
-                }
-                if let Some(text) = text {
-                    out.push(DraftHistory::Agent {
-                        author: entry.author.clone(),
-                        text,
-                    });
-                }
-            }
-            EntryBody::Message {
-                message:
-                    ChatMessage::ToolResult {
-                        tool_call_id,
-                        is_error,
-                        ..
-                    },
-            } => {
-                if let Some(name) = calls.get(tool_call_id) {
-                    out.push(DraftHistory::Event {
-                        event: DraftEvent::ToolFinished {
-                            name: name.clone(),
-                            is_error: *is_error,
-                        },
-                    });
-                }
-            }
-            EntryBody::Message { .. } => {}
-            EntryBody::Handoff { from, to, via, .. } => out.push(DraftHistory::Event {
-                event: DraftEvent::ActiveAgent {
-                    name: to.clone(),
-                    note: Some(format!(
-                        "\u{21e2} {from} handed {} to {to}",
-                        if via.as_deref() == Some("transfer_back") {
-                            "back"
-                        } else {
-                            "off"
-                        }
-                    )),
-                },
-            }),
-            EntryBody::SubagentRun {
-                agent,
-                input,
-                messages,
-                output,
-                final_,
-                ..
-            } => {
-                runs += 1;
-                let run = REPLAYED_RUNS + runs;
-                out.push(DraftHistory::Event {
-                    event: DraftEvent::SubagentStarted {
-                        run,
-                        agent: agent.clone(),
-                        node: input["node"].as_str().map(str::to_string),
-                    },
-                });
-                let mut inner: HashMap<&str, &str> = HashMap::new();
-                for message in messages {
-                    match message {
-                        ChatMessage::Assistant { tool_calls, .. } => {
-                            for call in tool_calls {
-                                inner.insert(&call.id, &call.name);
-                                out.push(DraftHistory::Event {
-                                    event: DraftEvent::SubagentTool {
-                                        run,
-                                        name: call.name.clone(),
-                                        finished: None,
-                                    },
-                                });
-                            }
-                        }
-                        ChatMessage::ToolResult {
-                            tool_call_id,
-                            is_error,
-                            ..
-                        } => {
-                            if let Some(name) = inner.get(tool_call_id.as_str()) {
-                                out.push(DraftHistory::Event {
-                                    event: DraftEvent::SubagentTool {
-                                        run,
-                                        name: name.to_string(),
-                                        finished: Some(!*is_error),
-                                    },
-                                });
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                out.push(DraftHistory::Event {
-                    event: DraftEvent::SubagentFinished {
-                        run,
-                        agent: agent.clone(),
-                        status: output["status"].as_str().map(str::to_string),
-                        summary: output["summary"]
-                            .as_str()
-                            .or_else(|| output["error"].as_str())
-                            .map(str::to_string),
-                        is_error: !*final_ || output["status"].as_str() == Some("failed"),
-                        seconds: entry.ms.unwrap_or(0) as f64 / 1000.0,
-                    },
-                });
-            }
-        }
-    }
-    out
-}
-
 pub fn plan_item(doc: &graph_core::pipeline::doc::PlanDoc, dirty: bool) -> DraftItem {
     DraftItem {
         kind: DraftKind::Plan,
@@ -373,17 +226,70 @@ pub fn current_item(workbench: &Workbench) -> Option<DraftItem> {
         .map(|doc| plan_item(&doc, workbench.is_dirty()))
 }
 
-pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEvent> {
-    Some(match event {
-        WorkbenchEvent::AgentDelta(text) => DraftEvent::Delta { text },
-        WorkbenchEvent::AgentToolStarted(name) => DraftEvent::ToolStarted { name },
-        WorkbenchEvent::AgentToolFinished { name, is_error } => {
-            DraftEvent::ToolFinished { name, is_error }
+fn run(event: RunEvent) -> DraftEvent {
+    DraftEvent::Run { event }
+}
+
+fn millis(elapsed: std::time::Duration) -> u64 {
+    u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+}
+
+pub fn handoff_note(note: &str, to: &str) -> Option<(String, bool)> {
+    let rest = note.trim_start_matches('\u{21e2}').trim();
+    let rest = rest.strip_suffix(to)?.trim_end();
+    if let Some(from) = rest.strip_suffix("handed back to") {
+        Some((from.trim().to_string(), true))
+    } else {
+        rest.strip_suffix("handed off to")
+            .map(|from| (from.trim().to_string(), false))
+    }
+    .filter(|(from, _)| !from.is_empty())
+}
+
+pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Vec<DraftEvent> {
+    let one = match event {
+        WorkbenchEvent::AgentDelta(text) => run(RunEvent::TextDelta { text }),
+        WorkbenchEvent::AgentToolStarted(name) => run(RunEvent::ToolStarted {
+            name,
+            args: Value::Null,
+        }),
+        WorkbenchEvent::AgentToolFinished {
+            name,
+            is_error,
+            elapsed,
+        } => run(RunEvent::ToolFinished {
+            name,
+            millis: millis(elapsed),
+            is_error,
+        }),
+        WorkbenchEvent::AgentModelCall(call) => {
+            if !crate::bridge::sink::top_level_agent(&call.site) {
+                return Vec::new();
+            }
+            run(crate::bridge::sink::model_call_event(&call))
         }
-        WorkbenchEvent::TurnFinished(result) => DraftEvent::TurnFinished {
-            error: result.err(),
-        },
-        WorkbenchEvent::ActiveAgent { name, note } => DraftEvent::ActiveAgent { name, note },
+        WorkbenchEvent::TurnFinished(result) => run(match result {
+            Ok(text) => RunEvent::Finished {
+                output: Value::String(text),
+                is_error: false,
+            },
+            Err(error) => RunEvent::Finished {
+                output: serde_json::json!({ "error": error }),
+                is_error: true,
+            },
+        }),
+        WorkbenchEvent::ActiveAgent { name, note } => {
+            let mut events = Vec::new();
+            if let Some((from, back)) = note.as_deref().and_then(|note| handoff_note(note, &name)) {
+                events.push(run(RunEvent::Handoff {
+                    from,
+                    to: name.clone(),
+                    back,
+                }));
+            }
+            events.push(DraftEvent::ActiveAgent { name, note });
+            return events;
+        }
         WorkbenchEvent::AgentNotice(text) | WorkbenchEvent::Status(text) => {
             DraftEvent::Notice { text }
         }
@@ -393,37 +299,37 @@ pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEv
         WorkbenchEvent::NetworkChanged(view) => DraftEvent::Network {
             network: Box::new(network(&view)),
         },
-        WorkbenchEvent::SubagentStarted { run, agent, input } => DraftEvent::SubagentStarted {
-            run,
+        WorkbenchEvent::SubagentStarted {
+            run: id,
+            agent,
+            input,
+        } => run(RunEvent::SubagentStarted {
+            run: id,
             agent,
             node: input["node"].as_str().map(str::to_string),
-        },
+        }),
         WorkbenchEvent::SubagentTool {
-            run,
+            run: id,
             name,
             finished,
-        } => DraftEvent::SubagentTool {
-            run,
+        } => run(RunEvent::SubagentTool {
+            run: id,
             name,
             finished,
-        },
+        }),
         WorkbenchEvent::SubagentFinished {
-            run,
-            agent,
+            run: id,
             output,
             is_error,
             seconds,
-        } => DraftEvent::SubagentFinished {
-            run,
-            agent,
+            ..
+        } => run(RunEvent::SubagentFinished {
+            run: id,
             status: output["status"].as_str().map(str::to_string),
-            summary: output["summary"]
-                .as_str()
-                .or_else(|| output["error"].as_str())
-                .map(str::to_string),
+            summary: crate::chat::outcome_summary(&output),
             is_error,
             seconds,
-        },
+        }),
         WorkbenchEvent::Saved(result) => match result {
             Ok(message) => DraftEvent::Saved { ok: true, message },
             Err(message) => DraftEvent::Saved { ok: false, message },
@@ -445,21 +351,16 @@ pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Option<DraftEv
                     default,
                 }
             }
-            GateKind::BeforeCall => {
+            GateKind::BeforeCall | GateKind::OnError { .. } => {
                 let _ = reply.send(UiDecision::Proceed {
                     continue_mode: true,
                 });
-                return None;
-            }
-            GateKind::OnError { .. } => {
-                let _ = reply.send(UiDecision::Proceed {
-                    continue_mode: true,
-                });
-                return None;
+                return Vec::new();
             }
         },
-        _ => return None,
-    })
+        _ => return Vec::new(),
+    };
+    vec![one]
 }
 
 pub struct DraftSession {
@@ -487,7 +388,7 @@ pub async fn open(
     let forward_root = root.clone();
     let forwarder = tauri::async_runtime::spawn(async move {
         while let Some(event) = rx.recv().await {
-            if let Some(mut event) = translate(event, &forward_approvals) {
+            for mut event in translate(event, &forward_approvals) {
                 if let DraftEvent::Network { network } = &mut event {
                     mark_secrets(network, &forward_root);
                 }
@@ -503,7 +404,7 @@ pub async fn open(
             mark_secrets(&mut opened, &root);
             opened
         },
-        history: history(&workbench.history.lock().await),
+        thread: workbench.thread_id(),
     };
     Ok((
         DraftSession {
@@ -530,120 +431,85 @@ mod tests {
     }
 
     #[test]
-    fn history_replays_tool_calls_handoffs_and_subagent_runs() {
-        use graph_core::store::EntryBody;
-        use graph_core::NewEntry;
-        use graph_llm::types::{ChatMessage, ToolCall};
-        let call = |id: &str, name: &str| ToolCall {
-            id: id.into(),
-            name: name.into(),
-            arguments: serde_json::json!({}),
-        };
-        let result = |id: &str, is_error: bool| ChatMessage::ToolResult {
-            tool_call_id: id.into(),
-            content: Value::Null,
-            is_error,
-        };
-        let entries = vec![
-            NewEntry::new(
-                "user",
-                EntryBody::Message {
-                    message: ChatMessage::User {
-                        content: "hi".into(),
-                    },
-                },
-            ),
-            NewEntry::new(
-                "front_desk",
-                EntryBody::Handoff {
-                    from: "front_desk".into(),
-                    to: "network_drafter".into(),
-                    message: String::new(),
-                    via: None,
-                },
-            ),
-            NewEntry::new(
-                "network_drafter",
-                EntryBody::Message {
-                    message: ChatMessage::Assistant {
-                        content: Some("Sketching.".into()),
-                        tool_calls: vec![call("a", "workbench__set_sketch")],
-                        thinking: Default::default(),
-                    },
-                },
-            ),
-            NewEntry::new(
-                "network_drafter",
-                EntryBody::Message {
-                    message: result("a", true),
-                },
-            ),
-            NewEntry::new(
-                "tool_drafter",
-                EntryBody::SubagentRun {
-                    agent: "tool_drafter".into(),
-                    caller: "network_drafter".into(),
-                    input: serde_json::json!({"node": "crawl"}),
-                    messages: vec![
-                        ChatMessage::Assistant {
-                            content: None,
-                            tool_calls: vec![call("b", "builtin__try_tool")],
-                            thinking: Default::default(),
-                        },
-                        result("b", false),
-                    ],
-                    output: serde_json::json!({"status": "drafted", "summary": "done"}),
-                    final_: true,
-                },
-            ),
-        ];
-        let replayed = history(&entries);
-        assert!(replayed.iter().all(|entry| match entry {
-            DraftHistory::Event {
-                event: DraftEvent::SubagentStarted { run, .. },
-            } => *run < (1 << 53),
-            _ => true,
-        }));
-        let kinds: Vec<String> = replayed
-            .iter()
-            .map(|entry| match entry {
-                DraftHistory::User { text } => format!("user {text}"),
-                DraftHistory::Agent { author, text } => format!("{author} {text}"),
-                DraftHistory::Event { event } => match event {
-                    DraftEvent::ToolStarted { name } => format!("start {name}"),
-                    DraftEvent::ToolFinished { name, is_error } => {
-                        format!("finish {name} {is_error}")
-                    }
-                    DraftEvent::ActiveAgent { note, .. } => note.clone().unwrap_or_default(),
-                    DraftEvent::SubagentStarted { agent, node, .. } => {
-                        format!("sub {agent} {}", node.clone().unwrap_or_default())
-                    }
-                    DraftEvent::SubagentTool { name, finished, .. } => {
-                        format!("subtool {name} {finished:?}")
-                    }
-                    DraftEvent::SubagentFinished {
-                        status, is_error, ..
-                    } => {
-                        format!("subdone {} {is_error}", status.clone().unwrap_or_default())
-                    }
-                    other => format!("{other:?}"),
-                },
-            })
-            .collect();
+    fn workbench_turn_events_reach_the_ui_as_run_events() {
+        let approvals = Approvals::default();
+        let events = translate(
+            WorkbenchEvent::ActiveAgent {
+                name: "network_drafter".into(),
+                note: Some("\u{21e2} front_desk handed off to network_drafter".into()),
+            },
+            &approvals,
+        );
         assert_eq!(
-            kinds,
+            events,
             vec![
-                "user hi",
-                "\u{21e2} front_desk handed off to network_drafter",
-                "start workbench__set_sketch",
-                "network_drafter Sketching.",
-                "finish workbench__set_sketch true",
-                "sub tool_drafter crawl",
-                "subtool builtin__try_tool None",
-                "subtool builtin__try_tool Some(true)",
-                "subdone drafted false",
+                DraftEvent::Run {
+                    event: RunEvent::Handoff {
+                        from: "front_desk".into(),
+                        to: "network_drafter".into(),
+                        back: false,
+                    },
+                },
+                DraftEvent::ActiveAgent {
+                    name: "network_drafter".into(),
+                    note: Some("\u{21e2} front_desk handed off to network_drafter".into()),
+                },
             ]
         );
+        let finished = translate(
+            WorkbenchEvent::AgentToolFinished {
+                name: "workbench__set_sketch".into(),
+                is_error: false,
+                elapsed: std::time::Duration::from_millis(40),
+            },
+            &approvals,
+        );
+        assert_eq!(
+            finished,
+            vec![DraftEvent::Run {
+                event: RunEvent::ToolFinished {
+                    name: "workbench__set_sketch".into(),
+                    millis: 40,
+                    is_error: false,
+                },
+            }]
+        );
+        let call = |site: &str| graph_core::usage::ModelCallEvent {
+            kind: graph_config::ModelKind::Chat,
+            site: site.into(),
+            role: "chat".into(),
+            provider: "anthropic".into(),
+            model: "haiku".into(),
+            usage: Default::default(),
+            elapsed: std::time::Duration::from_millis(900),
+            cost_usd: Some(0.002),
+            input: None,
+            output: None,
+        };
+        let own = translate(
+            WorkbenchEvent::AgentModelCall(Box::new(call("agent:network_drafter"))),
+            &approvals,
+        );
+        assert!(matches!(
+            own.as_slice(),
+            [DraftEvent::Run {
+                event: RunEvent::ModelCall { millis: 900, .. }
+            }]
+        ));
+        let nested = translate(
+            WorkbenchEvent::AgentModelCall(Box::new(call(
+                "agent:network_drafter/agent__tool_drafter",
+            ))),
+            &approvals,
+        );
+        assert!(nested.is_empty());
+        let done = translate(WorkbenchEvent::TurnFinished(Err("boom".into())), &approvals);
+        assert!(matches!(
+            done.as_slice(),
+            [DraftEvent::Run {
+                event: RunEvent::Finished { is_error: true, .. }
+            }]
+        ));
     }
 
     #[test]
@@ -704,7 +570,7 @@ mod tests {
             scope: serde_json::Map::new(),
             reply: tx,
         };
-        assert!(translate(event, &approvals).is_none());
+        assert!(translate(event, &approvals).is_empty());
         assert!(matches!(rx.await.unwrap(), UiDecision::Proceed { .. }));
     }
 }

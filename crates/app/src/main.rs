@@ -674,9 +674,16 @@ async fn draft_open(
 }
 
 #[tauri::command]
-async fn draft_send(drafts: State<'_, Drafts>, message: String) -> Result<String, String> {
+async fn draft_send(
+    drafts: State<'_, Drafts>,
+    message: String,
+) -> Result<loon_dive_ipc::SendResult, String> {
     let (workbench, _) = drafts.current().await?;
-    workbench.send_message(message).await
+    workbench.send_message(message).await?;
+    Ok(loon_dive_ipc::SendResult {
+        thread_id: workbench.thread_id(),
+        active: workbench.active_agent(),
+    })
 }
 
 #[tauri::command]

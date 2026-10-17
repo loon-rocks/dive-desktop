@@ -80,8 +80,10 @@ pub fn chat_blank(state: ChatState) -> bool {
 }
 
 pub fn draft_blank(state: DraftState) -> bool {
-    state.lines.with(Vec::is_empty)
-        && state.live.with(String::is_empty)
+    state.view.with(Option::is_none)
+        && state.pending.with(Option::is_none)
+        && state.live.with(Option::is_none)
+        && state.notes.with(Vec::is_empty)
         && state.approvals.with(Vec::is_empty)
         && state.error.get().is_none()
 }

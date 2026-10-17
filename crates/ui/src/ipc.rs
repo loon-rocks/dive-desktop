@@ -365,7 +365,7 @@ struct MessageArgs<'a> {
     message: &'a str,
 }
 
-pub async fn draft_send(message: &str) -> Result<String, String> {
+pub async fn draft_send(message: &str) -> Result<loon_dive_ipc::SendResult, String> {
     invoke("draft_send", &MessageArgs { message }).await
 }
 
