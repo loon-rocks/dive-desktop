@@ -2,7 +2,7 @@ use graph_config::pack::PackLayer;
 use graph_core::agent::doc::AgentDoc;
 use graph_core::packs::LoadedPack;
 use graph_core::pipeline::doc::PlanDoc;
-use graph_core::user_tools::{ToolKind, UserToolDoc};
+use graph_core::user_tools::UserToolDoc;
 use graph_runtime::ops::pack::{self as ops, AddRequest, LayerChoice, PackError};
 use graph_runtime::packs::author;
 use graph_runtime::packs::git::RemoteRefs;
@@ -84,27 +84,7 @@ fn plan_item(doc: &PlanDoc) -> PackItem {
 
 fn tool_item(pack: &str, doc: &UserToolDoc) -> PackItem {
     let mut facts = Vec::new();
-    match &doc.kind {
-        ToolKind::Exec { command, .. } => {
-            facts.push(PackFact::Text("runs".to_string()));
-            facts.push(PackFact::Code(
-                command
-                    .split_whitespace()
-                    .next()
-                    .map(short_path)
-                    .unwrap_or_default(),
-            ));
-        }
-        ToolKind::Prompt { model, .. } => {
-            facts.push(PackFact::Text("prompts".to_string()));
-            facts.push(PackFact::Code(
-                model.clone().unwrap_or_else(|| "a model".to_string()),
-            ));
-        }
-        _ => facts.push(PackFact::Text("reshapes its input".to_string())),
-    }
     if doc.read_only == Some(true) {
-        facts.push(PackFact::Sep);
         facts.push(PackFact::Text("read-only".to_string()));
     }
     PackItem {
@@ -113,10 +93,6 @@ fn tool_item(pack: &str, doc: &UserToolDoc) -> PackItem {
         description: doc.description.clone(),
         facts,
     }
-}
-
-fn short_path(command: &str) -> String {
-    command.rsplit('/').next().unwrap_or(command).to_string()
 }
 
 fn describe_loaded(loaded: &LoadedPack, servers: &BTreeSet<String>) -> PackInfo {

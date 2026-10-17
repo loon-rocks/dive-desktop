@@ -1,5 +1,6 @@
 use super::{requirement_lines, unmet, PackTab, PacksState};
 use crate::ds::button::{Button, Variant};
+use crate::ds::fields::{FieldItem, FieldRow};
 use crate::ds::icons::{PackName, TypeIcon};
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
@@ -391,12 +392,15 @@ fn ItemGroup(kind: Kind, word: &'static str, items: Vec<PackItem>) -> impl IntoV
                 {move || {
                     let shown = if expanded.get() { total } else { total.min(limit) };
                     items.iter().take(shown).map(|item| view! {
-                        <li>
-                            <span class="pack-item-head">
-                                <span class=format!("pack-count {}", kind.class())><TypeIcon kind size=12 />{kind.label()}</span>
-                                <b class="pack-item-name" title=item.name.clone()>{item.name.clone()}</b>
-                            </span>
-                            {(!item.description.is_empty()).then(|| view! { <span class="pack-item-description" title=item.description.clone()>{item.description.clone()}</span> })}
+                        <li class="pack-item">
+                            <FieldRow
+                                field=FieldItem {
+                                    name: item.name.clone(),
+                                    description: item.description.clone(),
+                                    ..FieldItem::default()
+                                }
+                                lead=view! { <TypeIcon kind size=12 /> }.into_any()
+                            />
                             {(!item.facts.is_empty()).then(|| view! { <Facts facts=item.facts.clone() /> })}
                         </li>
                     }).collect_view()
