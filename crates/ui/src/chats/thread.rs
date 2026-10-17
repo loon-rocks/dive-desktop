@@ -62,7 +62,9 @@ pub fn ThreadEntries(
                         waterfall(
                             format!("live/{}/legend", live.run_id.unwrap_or_default()),
                             stats,
-                            live.in_flight(now.get()),
+                            live.in_flight(now.get()).map(|(model, ms)| {
+                                ((!model).then(|| live.running_kind()), ms)
+                            }),
                         )
                     }))}
                     {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines)}
@@ -191,7 +193,7 @@ fn kind_class(kind: Kind) -> &'static str {
     }
 }
 
-fn waterfall(key: String, stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
+fn waterfall(key: String, stats: TurnStats, in_flight: Option<(Option<Kind>, u64)>) -> AnyView {
     let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
     let last_shade = stats
         .segments
@@ -199,11 +201,10 @@ fn waterfall(key: String, stats: TurnStats, in_flight: Option<(bool, u64)>) -> A
         .rev()
         .find(|segment| segment.model)
         .map_or(0, |segment| segment.shade % 4);
-    let pending = in_flight.map(|(model, ms)| {
-        let class = if model {
-            format!("turn-strip-seg model shade-{last_shade} pending")
-        } else {
-            "turn-strip-seg tool pending".to_string()
+    let pending = in_flight.map(|(running, ms)| {
+        let class = match running {
+            None => format!("turn-strip-seg model shade-{last_shade} pending"),
+            Some(kind) => format!("turn-strip-seg {} pending", kind_class(kind)),
         };
         view! { <span class=class style=format!("flex-grow: {}", ms.max(1))></span> }
     });
@@ -268,8 +269,31 @@ fn waterfall(key: String, stats: TurnStats, in_flight: Option<(bool, u64)>) -> A
             }
         })
         .collect_view();
+    let running = in_flight.map(|(running, ms)| {
+        let (mark, name) = match running {
+            None => (
+                view! { <span class=format!("turn-key-icon shade-{last_shade}")><crate::ds::icons::ModelIcon decision=false size=11 /></span> }.into_any(),
+                "model call",
+            ),
+            Some(kind) => (
+                view! { <span class=format!("turn-key {} pending", kind_class(kind)) aria-hidden="true"></span> }.into_any(),
+                match kind {
+                    Kind::Plan => "plan",
+                    Kind::Agent => "agent",
+                    Kind::Tool => "tool",
+                },
+            ),
+        };
+        view! {
+            <span class="turn-legend-item">
+                {mark}
+                {name}
+                <span class="turn-legend-numbers">{format!("running \u{b7} {}", duration(ms))}</span>
+            </span>
+        }
+    });
     let Disclosure { open, toggle } = disclosure(key);
-    let legend = view! { <div class="turn-legend">{roles}{kinds}</div> };
+    let legend = view! { <div class="turn-legend">{roles}{kinds}{running}</div> };
     let priced = stats.model_calls > 0;
     view! {
         <div class="turn-timing">

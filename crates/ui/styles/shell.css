@@ -3514,7 +3514,8 @@ button.shape-row:not(:disabled):hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .turn-strip-seg.pending {
+  .turn-strip-seg.pending,
+  .turn-key.pending {
     animation: turn-strip-pulse 1.2s ease-in-out infinite;
   }
 }

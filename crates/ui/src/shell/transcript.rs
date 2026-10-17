@@ -94,6 +94,25 @@ impl Transcript {
         }
     }
 
+    pub fn running_kind(&self) -> crate::ds::Kind {
+        let running: Vec<crate::ds::Kind> = self
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Tool {
+                    name,
+                    state: ToolState::Running,
+                    ..
+                } => Some(crate::chats::blocks::call_kind(name)),
+                _ => None,
+            })
+            .collect();
+        [crate::ds::Kind::Agent, crate::ds::Kind::Plan]
+            .into_iter()
+            .find(|kind| running.contains(kind))
+            .unwrap_or(crate::ds::Kind::Tool)
+    }
+
     #[cfg(test)]
     pub fn apply(&mut self, event: RunEvent) {
         self.apply_at(event, 0.0);
@@ -355,6 +374,16 @@ mod tests {
             4000.0,
         );
         assert_eq!(transcript.in_flight(5000.0), None);
+        let mut building = Transcript::default();
+        building.apply(RunEvent::ToolStarted {
+            name: "user__search".into(),
+            args: serde_json::json!({}),
+        });
+        building.apply(RunEvent::ToolStarted {
+            name: "agent__plan_drafter".into(),
+            args: serde_json::json!({}),
+        });
+        assert_eq!(building.running_kind(), crate::ds::Kind::Agent);
     }
 
     #[test]
