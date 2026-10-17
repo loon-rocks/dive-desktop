@@ -258,6 +258,7 @@ mod tests {
                     summary: String::new(),
                     ms: None,
                     card: None,
+                    nested: Vec::new(),
                 },
                 EntryView::Handoff {
                     from: "triage".into(),

@@ -39,6 +39,7 @@ A draft session is a thread with the same entry kinds as a chat. Drafts should t
    - the network pane;
    - the "Wait for the test to finish" composer state.
 7. **Sent and Done stamps, the waterfall and costs** appear in drafts because they come from the shared component.
+8. **Every model call at any depth counts.** A turn's totals and the per-agent usage include model calls made inside tools: a subagent's own calls, a plan's steps, and prompt tools. These come from the `calls` graph saves on each tool result (store version 4, graph #205) and, live, from model call events flagged `nested`. They add to tokens, cost and the role legend, but not to the waterfall's segments, which show the turn's own time. A builder's `agent__…` call is hidden as a row, but its time still counts toward the tools segment.
 
 ## Design
 

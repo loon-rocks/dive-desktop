@@ -262,12 +262,7 @@ pub fn translate(event: WorkbenchEvent, approvals: &Approvals) -> Vec<DraftEvent
             millis: millis(elapsed),
             is_error,
         }),
-        WorkbenchEvent::AgentModelCall(call) => {
-            if !crate::bridge::sink::top_level_agent(&call.site) {
-                return Vec::new();
-            }
-            run(crate::bridge::sink::model_call_event(&call))
-        }
+        WorkbenchEvent::AgentModelCall(call) => run(crate::bridge::sink::model_call_event(&call)),
         WorkbenchEvent::TurnFinished(result) => run(match result {
             Ok(text) => RunEvent::Finished {
                 output: Value::String(text),
@@ -502,7 +497,12 @@ mod tests {
             ))),
             &approvals,
         );
-        assert!(nested.is_empty());
+        assert!(matches!(
+            nested.as_slice(),
+            [DraftEvent::Run {
+                event: RunEvent::ModelCall { nested: true, .. }
+            }]
+        ));
         let done = translate(WorkbenchEvent::TurnFinished(Err("boom".into())), &approvals);
         assert!(matches!(
             done.as_slice(),

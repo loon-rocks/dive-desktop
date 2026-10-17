@@ -24,6 +24,7 @@ pub fn top_level_agent(site: &str) -> bool {
 }
 
 pub fn model_call_event(call: &graph_core::usage::ModelCallEvent) -> RunEvent {
+    let nested = !top_level_agent(&call.site);
     RunEvent::ModelCall {
         role: call.role.clone(),
         decision: call.kind == graph_config::ModelKind::Decision,
@@ -34,14 +35,13 @@ pub fn model_call_event(call: &graph_core::usage::ModelCallEvent) -> RunEvent {
         output_tokens: call.usage.output_tokens,
         millis: millis(call.elapsed),
         cost_usd: call.cost_usd,
+        nested,
     }
 }
 
 impl EventSink for ChannelSink {
     fn model_call(&self, call: &graph_core::usage::ModelCallEvent) {
-        if top_level_agent(&call.site) {
-            (self.emit)(model_call_event(call));
-        }
+        (self.emit)(model_call_event(call));
     }
 
     fn subagent_started(&self, run: u64, agent: &str, _caller: &str, input: &Value) {

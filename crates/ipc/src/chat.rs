@@ -65,6 +65,8 @@ pub enum EntryView {
         ms: Option<u64>,
         #[serde(default)]
         card: Option<ToolCard>,
+        #[serde(default)]
+        nested: Vec<NestedModel>,
     },
     Handoff {
         from: String,
@@ -90,6 +92,20 @@ pub enum EntryView {
         #[serde(default)]
         seconds: Option<f64>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NestedModel {
+    pub agent: String,
+    pub role: String,
+    #[serde(default)]
+    pub decision: bool,
+    pub model: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub ms: u64,
+    #[serde(default)]
+    pub cost_micros: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -169,6 +185,16 @@ mod tests {
                     state: ToolCallState::Done,
                     summary: String::new(),
                     ms: None,
+                    nested: vec![NestedModel {
+                        agent: "tool_drafter".to_string(),
+                        role: "drafter".to_string(),
+                        decision: false,
+                        model: "claude-sonnet-5-5".to_string(),
+                        input_tokens: 900,
+                        output_tokens: 40,
+                        ms: 1200,
+                        cost_micros: Some(3000),
+                    }],
                     card: Some(ToolCard::Interview {
                         intro: "My read.".to_string(),
                         confidence: 70,

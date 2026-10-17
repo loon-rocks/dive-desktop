@@ -1,7 +1,7 @@
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork,
-    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NodeStatus, ThreadSummary,
-    ThreadView, ToolCallState, ToolCard,
+    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NestedModel, NodeStatus,
+    ThreadSummary, ThreadView, ToolCallState, ToolCard,
 };
 
 fn fact(label: &str, text: &str, state: FactState) -> DraftFact {
@@ -197,6 +197,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     summary: String::new(),
                     ms: state.map(|_| 300),
                     card: None,
+                    nested: Vec::new(),
                 });
             }
             Line::Card(name, card) => {
@@ -211,10 +212,37 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     summary: String::new(),
                     ms: Some(4),
                     card: Some(card),
+                    nested: Vec::new(),
                 });
             }
             Line::Subagent(run) => {
                 turn_open = true;
+                if let EntryView::Subagent { agent, seconds, .. } = &run {
+                    ids += 1;
+                    let ms = (seconds.unwrap_or(0.0) * 1000.0) as u64;
+                    entries.push(EntryView::Tool {
+                        id: format!("c{ids}"),
+                        author: DRAFTER.into(),
+                        name: format!("agent__{agent}"),
+                        state: ToolCallState::Done,
+                        summary: String::new(),
+                        ms: Some(ms),
+                        card: None,
+                        nested: vec![
+                            NestedModel {
+                                agent: agent.clone(),
+                                role: "drafter".into(),
+                                decision: false,
+                                model: "claude-sonnet-5-5".into(),
+                                input_tokens: 8200,
+                                output_tokens: 640,
+                                ms: ms / 2,
+                                cost_micros: Some(34_000),
+                            };
+                            2
+                        ],
+                    });
+                }
                 entries.push(run);
             }
         }

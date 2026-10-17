@@ -1,12 +1,13 @@
 use graph_config::ModelPrice;
 use graph_core::agent::doc::AgentSource;
+use graph_core::trace::Call;
 use graph_core::{EntryBody, ThreadEntry};
 use graph_llm::types::ChatMessage;
 use graph_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use graph_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, ThreadSummary, ThreadView,
-    ToolCallState, ToolCard,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedModel, ThreadSummary,
+    ThreadView, ToolCallState, ToolCard,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -80,16 +81,13 @@ fn cost(price: &ModelPrice, usage: &graph_core::EntryUsage) -> f64 {
 
 pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> Vec<AgentUsage> {
     let mut rows: Vec<(AgentUsage, bool)> = Vec::new();
-    for entry in entries {
-        let Some(used) = &entry.usage else {
-            continue;
-        };
-        let index = match rows.iter().position(|(row, _)| row.agent == entry.author) {
+    let mut add = |agent: &str, used: &graph_core::EntryUsage| {
+        let index = match rows.iter().position(|(row, _)| row.agent == agent) {
             Some(index) => index,
             None => {
                 rows.push((
                     AgentUsage {
-                        agent: entry.author.clone(),
+                        agent: agent.to_string(),
                         calls: 0,
                         input_tokens: 0,
                         output_tokens: 0,
@@ -114,8 +112,61 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
                 row.cost_usd = None;
             }
         }
+    };
+    for entry in entries {
+        if let Some(used) = &entry.usage {
+            add(&entry.author, used);
+        }
+        let mut stack: Vec<&Call> = entry.calls.iter().collect();
+        while let Some(call) = stack.pop() {
+            match call {
+                Call::Model { site, usage, .. } => add(&attributed(site, &entry.author), usage),
+                Call::Tool { calls, .. } => stack.extend(calls.iter()),
+            }
+        }
     }
     rows.into_iter().map(|(row, _)| row).collect()
+}
+
+pub fn attributed(site: &str, author: &str) -> String {
+    site.rsplit_once("agent__")
+        .map(|(_, rest)| rest.split('/').next().unwrap_or_default().to_string())
+        .filter(|agent| !agent.is_empty())
+        .unwrap_or_else(|| author.to_string())
+}
+
+pub fn nested_models(
+    calls: &[Call],
+    author: &str,
+    prices: &BTreeMap<String, ModelPrice>,
+) -> Vec<NestedModel> {
+    let mut out = Vec::new();
+    for call in calls {
+        match call {
+            Call::Model {
+                role,
+                site,
+                decision,
+                ms,
+                usage,
+            } => out.push(NestedModel {
+                agent: attributed(site, author),
+                role: role.clone(),
+                decision: *decision,
+                model: usage.model.clone(),
+                input_tokens: usage.input_tokens
+                    + usage.cache_creation_input_tokens
+                    + usage.cache_read_input_tokens,
+                output_tokens: usage.output_tokens,
+                ms: *ms,
+                cost_micros: prices
+                    .get(&usage.model)
+                    .map(|price| (cost(price, usage) * 1_000_000.0).round() as u64),
+            }),
+            Call::Tool { calls, .. } => out.extend(nested_models(calls, author, prices)),
+        }
+    }
+    out
 }
 
 pub fn entries(
@@ -152,7 +203,17 @@ pub fn entries(
                     message,
                     entry.ms,
                     entry.at,
-                )
+                );
+                if let (ChatMessage::ToolResult { tool_call_id, .. }, false) =
+                    (message, entry.calls.is_empty())
+                {
+                    let found = views.iter_mut().rev().find(
+                        |view| matches!(view, EntryView::Tool { id, .. } if id == tool_call_id),
+                    );
+                    if let Some(EntryView::Tool { nested, .. }) = found {
+                        *nested = nested_models(&entry.calls, &entry.author, prices);
+                    }
+                }
             }
             EntryBody::Handoff {
                 from,
@@ -418,6 +479,7 @@ fn push_message(
                 summary: summarize(&call.arguments),
                 ms: None,
                 card: cards.call(&call.name, &call.arguments, &call.id),
+                nested: Vec::new(),
             }));
         }
         ChatMessage::ToolResult {
@@ -504,6 +566,7 @@ mod tests {
             body,
             ms: None,
             usage: None,
+            calls: Vec::new(),
         }
     }
 
@@ -1004,6 +1067,94 @@ mod tests {
                 is_error: false,
                 seconds: Some(4.2),
             }]
+        );
+    }
+
+    #[test]
+    fn a_tool_result_s_nested_calls_are_priced_and_counted_for_the_agent_that_made_them() {
+        let used = |model: &str, input: u64| graph_core::EntryUsage {
+            model: model.into(),
+            input_tokens: input,
+            output_tokens: 10,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+        };
+        let mut reply = entry(
+            1,
+            "network_drafter",
+            message(ChatMessage::Assistant {
+                content: None,
+                tool_calls: vec![ToolCall {
+                    id: "c1".into(),
+                    name: "agent__tool_drafter".into(),
+                    arguments: json!({}),
+                }],
+                thinking: Default::default(),
+            }),
+        );
+        reply.usage = Some(used("sonnet", 100));
+        let mut result = entry(
+            2,
+            "network_drafter",
+            message(ChatMessage::ToolResult {
+                tool_call_id: "c1".into(),
+                content: json!({}),
+                is_error: false,
+            }),
+        );
+        result.calls = vec![
+            Call::Model {
+                role: "drafter".into(),
+                site: "agent:network_drafter/agent__tool_drafter".into(),
+                decision: false,
+                ms: 900,
+                usage: used("sonnet", 1000),
+            },
+            Call::Tool {
+                name: "plan__compose_plan".into(),
+                ms: 3000,
+                is_error: false,
+                calls: vec![Call::Model {
+                    role: "judge".into(),
+                    site: "compose_plan/E2".into(),
+                    decision: true,
+                    ms: 400,
+                    usage: used("haiku", 500),
+                }],
+            },
+        ];
+        let prices = BTreeMap::from([(
+            "sonnet".to_string(),
+            ModelPrice {
+                input: 3.0,
+                output: 15.0,
+                cache_write: None,
+                cache_read: None,
+            },
+        )]);
+        let thread = vec![reply, result];
+        let views = entries(&thread, &prices, &BTreeMap::new());
+        let nested = views
+            .iter()
+            .find_map(|view| match view {
+                EntryView::Tool { nested, .. } => Some(nested.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(nested.len(), 2);
+        assert_eq!(nested[0].agent, "tool_drafter");
+        assert_eq!(nested[0].cost_micros, Some(3150));
+        assert_eq!(nested[1].agent, "network_drafter");
+        assert!(nested[1].decision);
+        assert_eq!(nested[1].cost_micros, None);
+        let rows = usage(&thread, &prices);
+        let calls: Vec<(&str, u64, u64)> = rows
+            .iter()
+            .map(|row| (row.agent.as_str(), row.calls, row.input_tokens))
+            .collect();
+        assert_eq!(
+            calls,
+            [("network_drafter", 2, 600), ("tool_drafter", 1, 1000)]
         );
     }
 }

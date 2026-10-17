@@ -54,6 +54,8 @@ pub enum RunEvent {
         output_tokens: u64,
         millis: u64,
         cost_usd: Option<f64>,
+        #[serde(default)]
+        nested: bool,
     },
     SubagentStarted {
         run: u64,

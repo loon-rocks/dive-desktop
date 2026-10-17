@@ -1,4 +1,4 @@
-use crate::chats::blocks::{is_handoff_tool, is_subagent_tool};
+use crate::chats::blocks::is_handoff_tool;
 use crate::shell::ask::{fields, Field};
 use loon_dive_ipc::RunEvent;
 
@@ -23,6 +23,7 @@ pub enum Line {
         output: u64,
         ms: u64,
         cost_micros: Option<u64>,
+        nested: bool,
     },
     Subagent {
         run: u64,
@@ -99,7 +100,7 @@ impl Transcript {
 
     pub fn apply_at(&mut self, event: RunEvent, now: f64) {
         match &event {
-            RunEvent::ModelCall { .. } => self.waiting_since = None,
+            RunEvent::ModelCall { nested: false, .. } => self.waiting_since = None,
             RunEvent::ToolStarted { .. } => {
                 self.waiting_since = None;
                 if self.tools_since.is_none() {
@@ -136,7 +137,7 @@ impl Transcript {
                 }
             }
             RunEvent::ToolStarted { name, .. } | RunEvent::ToolFinished { name, .. }
-                if is_handoff_tool(&name) || is_subagent_tool(&name) => {}
+                if is_handoff_tool(&name) => {}
             RunEvent::ToolStarted { name, .. } => self.lines.push(Line::Tool {
                 name,
                 state: ToolState::Running,
@@ -190,6 +191,7 @@ impl Transcript {
                 output_tokens,
                 millis,
                 cost_usd,
+                nested,
             } => self.lines.push(Line::Model {
                 role,
                 decision,
@@ -198,6 +200,7 @@ impl Transcript {
                 output: output_tokens,
                 ms: millis,
                 cost_micros: cost_usd.map(|cost| (cost * 1_000_000.0).round() as u64),
+                nested,
             }),
             RunEvent::SubagentStarted { run, agent, node } => self.lines.push(Line::Subagent {
                 run,
@@ -308,6 +311,7 @@ mod tests {
                 output_tokens: 2,
                 millis: 1400,
                 cost_usd: Some(0.003),
+                nested: false,
             },
             2400.0,
         );

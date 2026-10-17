@@ -7,6 +7,7 @@ pub enum Call {
         state: ToolCallState,
         summary: String,
         ms: Option<u64>,
+        hidden: bool,
     },
     Model {
         role: Option<String>,
@@ -16,6 +17,7 @@ pub enum Call {
         output: u64,
         ms: Option<u64>,
         cost_micros: Option<u64>,
+        nested: bool,
     },
 }
 
@@ -80,6 +82,7 @@ pub struct TurnStats {
     pub segments: Vec<Segment>,
     pub roles: Vec<RoleTime>,
     pub model_calls: usize,
+    pub nested_calls: usize,
     pub model_ms: u64,
     pub tool_calls: usize,
     pub tool_ms: u64,
@@ -133,8 +136,11 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 output,
                 ms,
                 cost_micros,
+                nested,
             } => {
-                flush_batch(&mut stats, &mut batch);
+                if !nested {
+                    flush_batch(&mut stats, &mut batch);
+                }
                 let ms = ms.unwrap_or(0);
                 let name = role.clone().unwrap_or_else(|| model.clone());
                 let shade = match stats.roles.iter().position(|seen| seen.role == name) {
@@ -156,11 +162,15 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 if !entry.models.contains(model) {
                     entry.models.push(model.clone());
                 }
-                stats.model_calls += 1;
-                stats.model_ms += ms;
                 stats.input += input;
                 stats.output += output;
                 stats.cost_micros = stats.cost_micros.zip(*cost_micros).map(|(a, b)| a + b);
+                if *nested {
+                    stats.nested_calls += 1;
+                    continue;
+                }
+                stats.model_calls += 1;
+                stats.model_ms += ms;
                 stats.segments.push(Segment {
                     model: true,
                     failed: false,
@@ -186,7 +196,9 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
 }
 
 pub fn has_calls(calls: &[Call]) -> bool {
-    calls.iter().any(|call| !matches!(call, Call::Model { .. }))
+    calls
+        .iter()
+        .any(|call| matches!(call, Call::Tool { hidden: false, .. }))
 }
 
 pub fn tokens(count: u64) -> String {
@@ -265,6 +277,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                         output: output_tokens,
                         ms,
                         cost_micros,
+                        nested: false,
                     },
                 );
                 if let Some(Block::Agent { done, .. }) = blocks.last_mut() {
@@ -282,7 +295,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 message,
                 back,
             }),
-            EntryView::Tool { name, .. } if is_handoff_tool(&name) || is_subagent_tool(&name) => {}
+            EntryView::Tool { name, .. } if is_handoff_tool(&name) => {}
             EntryView::Tool {
                 author,
                 name,
@@ -290,8 +303,10 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 summary,
                 ms,
                 card,
+                nested,
                 ..
             } => {
+                let hidden = is_subagent_tool(&name);
                 add_call(
                     &mut blocks,
                     &author,
@@ -300,8 +315,25 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                         state,
                         summary,
                         ms,
+                        hidden,
                     },
                 );
+                for call in nested {
+                    add_call(
+                        &mut blocks,
+                        &author,
+                        Call::Model {
+                            role: Some(call.role),
+                            decision: call.decision,
+                            model: call.model,
+                            input: call.input_tokens,
+                            output: call.output_tokens,
+                            ms: Some(call.ms),
+                            cost_micros: call.cost_micros,
+                            nested: true,
+                        },
+                    );
+                }
                 if let Some(card) = card {
                     let part = match card {
                         ToolCard::Reply { text } if text.trim().is_empty() => continue,
@@ -380,6 +412,7 @@ mod tests {
             summary: String::new(),
             ms: None,
             card: None,
+            nested: Vec::new(),
         }
     }
 
@@ -463,6 +496,7 @@ mod tests {
             summary: String::new(),
             ms: None,
             card: Some(card),
+            nested: Vec::new(),
         };
         let interview = ToolCard::Interview {
             intro: "My read.".into(),
@@ -528,6 +562,7 @@ mod tests {
             summary: String::new(),
             ms: Some(ms),
             card: None,
+            nested: Vec::new(),
         }
     }
 
@@ -590,6 +625,46 @@ mod tests {
     }
 
     #[test]
+    fn nested_model_calls_count_in_the_totals_but_not_the_waterfall() {
+        let mut builder = tool("network_drafter", "agent__tool_drafter");
+        if let EntryView::Tool { ms, nested, .. } = &mut builder {
+            *ms = Some(4000);
+            *nested = vec![loon_dive_ipc::NestedModel {
+                agent: "tool_drafter".into(),
+                role: "drafter".into(),
+                decision: false,
+                model: "sonnet".into(),
+                input_tokens: 800,
+                output_tokens: 50,
+                ms: 1500,
+                cost_micros: Some(20),
+            }];
+        }
+        let blocks = group(vec![model("network_drafter", 1000, Some(10), 0), builder]);
+        let Block::Agent { parts, .. } = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        let Part::Calls(calls) = &parts[0] else {
+            panic!("{parts:?}");
+        };
+        assert!(
+            !has_calls(calls),
+            "a builder call alone draws no call group"
+        );
+        let stats = stats(parts).unwrap();
+        assert_eq!((stats.model_calls, stats.nested_calls), (1, 1));
+        assert_eq!(stats.wall_ms(), 5000);
+        assert_eq!(stats.cost_micros, Some(30));
+        assert_eq!(stats.segments.len(), 2);
+        let drafter = stats
+            .roles
+            .iter()
+            .find(|role| role.role == "drafter")
+            .unwrap();
+        assert_eq!((drafter.calls, drafter.ms), (1, 1500));
+    }
+
+    #[test]
     fn each_role_in_a_turn_gets_its_own_shade_and_time() {
         let call = |role: &str, model: &str, ms: u64| Call::Model {
             role: Some(role.into()),
@@ -599,6 +674,7 @@ mod tests {
             output: 1,
             ms: Some(ms),
             cost_micros: None,
+            nested: false,
         };
         let stats = stats(&[Part::Calls(vec![
             call("chat", "sonnet", 1000),

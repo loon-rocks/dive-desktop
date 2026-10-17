@@ -1,5 +1,6 @@
 use super::blocks::{
-    dollars, duration, group, has_calls, stats, tokens, Block, Call, Part, Subagent, TurnStats,
+    dollars, duration, group, has_calls, is_subagent_tool, stats, tokens, Block, Call, Part,
+    Subagent, TurnStats,
 };
 use super::network::{InterviewCard, RestateCard, SubagentBlock, TestAnswerCard};
 use super::turn::{
@@ -246,7 +247,7 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
     let part_stats = stats(&[Part::Calls(calls.clone())]);
     let tool_count = calls
         .iter()
-        .filter(|call| !matches!(call, Call::Model { .. }))
+        .filter(|call| matches!(call, Call::Tool { hidden: false, .. }))
         .count();
     let custom = part_stats.map(|part| {
         let took = match part.cost_micros {
@@ -264,12 +265,19 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
     });
     let rows = calls
         .into_iter()
+        .filter(|call| {
+            !matches!(
+                call,
+                Call::Tool { hidden: true, .. } | Call::Model { nested: true, .. }
+            )
+        })
         .map(|call| match call {
             Call::Tool {
                 name,
                 state,
                 summary,
                 ms,
+                ..
             } => {
                 let (glyph, class, label) = match state {
                     ToolCallState::Done => (Some(Glyph::Check), "call-status done", "done"),
@@ -291,6 +299,7 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
                 output,
                 ms,
                 cost_micros,
+                ..
             } => {
                 let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
                 GroupRow {
@@ -326,6 +335,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 output,
                 ms,
                 cost_micros,
+                nested,
             } => Some(Call::Model {
                 role: Some(role.clone()),
                 decision: *decision,
@@ -334,6 +344,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 output: *output,
                 ms: Some(*ms),
                 cost_micros: *cost_micros,
+                nested: *nested,
             }),
             Line::Tool {
                 name,
@@ -351,6 +362,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 },
                 summary: String::new(),
                 ms: *ms,
+                hidden: is_subagent_tool(name),
             }),
             _ => None,
         })
@@ -425,10 +437,12 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
     };
     for line in lines {
         match line {
+            Line::Tool { name, .. } if is_subagent_tool(&name) => {}
             Line::Tool { name, state, ms } => {
                 tools += 1;
                 rows.push(LiveRow::Tool(name, state, ms));
             }
+            Line::Model { nested: true, .. } => {}
             Line::Model {
                 role,
                 decision,
@@ -437,6 +451,7 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                 output,
                 ms,
                 cost_micros,
+                ..
             } => {
                 models += 1;
                 let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
