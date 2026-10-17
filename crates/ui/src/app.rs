@@ -516,29 +516,27 @@ pub fn App() -> impl IntoView {
                     }}
                 </aside>
             </div>
-            <Show when=move || !rail_views().is_empty()>
-                <ViewRail
-                    views=Signal::derive(rail_views)
-                    current=Signal::derive(rail_current)
-                    open=Signal::derive(right)
-                    choose=Callback::new(move |key: &'static str| {
-                        let shown = right();
-                        if shown && rail_current() == Some(key) {
-                            toggle(Pane::Right);
-                            return;
-                        }
-                        match key {
-                            "network" => chats.pane.set(Some(PaneView::Network)),
-                            "usage" => chats.pane.set(Some(PaneView::Usage)),
-                            _ => {}
-                        }
-                        if !shown {
-                            toggle(Pane::Right);
-                        }
-                    })
-                    toggle=Callback::new(move |_| toggle(Pane::Right))
-                />
-            </Show>
+            <ViewRail
+                views=Signal::derive(rail_views)
+                current=Signal::derive(rail_current)
+                open=Signal::derive(right)
+                choose=Callback::new(move |key: &'static str| {
+                    let shown = right();
+                    if shown && rail_current() == Some(key) {
+                        toggle(Pane::Right);
+                        return;
+                    }
+                    match key {
+                        "network" => chats.pane.set(Some(PaneView::Network)),
+                        "usage" => chats.pane.set(Some(PaneView::Usage)),
+                        _ => {}
+                    }
+                    if !shown {
+                        toggle(Pane::Right);
+                    }
+                })
+                toggle=Callback::new(move |_| toggle(Pane::Right))
+            />
             <SecretDialog
                 state=secrets
                 saved=Callback::new(move |name: String| {

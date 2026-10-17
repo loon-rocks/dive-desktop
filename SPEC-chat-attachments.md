@@ -24,7 +24,7 @@ The fix is one general idea, **attachments**: a thread can carry things it works
 6. **The view rail is the standard for the right pane.** It is a 44px column of icon buttons on the pane's right edge, one per view in order (an attachment's views first, then the base views), each with a tooltip and an accessible name. The pane's show/hide button sits at the foot of the rail, replacing the separate right-pane button. The rail is always present, with the pane open or closed:
    - **Open:** the current view's button is pressed.
    - **Closed:** only the rail shows and no view is pressed; clicking a view opens the pane on it.
-   - **Nothing to show:** a view with nothing in it has no button. A page whose pane has nothing at all, like an empty state, has no rail.
+   - **Nothing to show:** a view with nothing in it has no button. The rail itself stays on every page, even an empty state with no views, keeping the show/hide button in place.
 
    It is a design-system component (`ds::ViewRail`), so any section's right pane can use it, not only chats.
 
