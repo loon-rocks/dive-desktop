@@ -356,7 +356,19 @@ pub fn App() -> impl IntoView {
                     (None, Section::Chats) => if drafts.open.get() {
                         view! { <DraftPage state=drafts on_delete=delete_draft /> }.into_any()
                     } else {
-                        view! { <ChatPage state=chats plans start_draft /> }.into_any()
+                        view! {
+                            <ChatPage
+                                state=chats
+                                plans
+                                start_draft
+                                show_detail=Callback::new(move |_| {
+                                    if !settings.get_untracked().right_pane {
+                                        toggle(Pane::Right);
+                                    }
+                                })
+                            />
+                        }
+                        .into_any()
                     },
                     (None, Section::Plans) => view! { <PlanPage state=plans start_draft tools /> }.into_any(),
                     (None, Section::Tools) => view! {

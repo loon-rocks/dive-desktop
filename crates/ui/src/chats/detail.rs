@@ -1,8 +1,11 @@
-use super::ChatState;
+use super::blocks::{call_kind, dollars, duration, group, stats, Block};
+use super::logs::{logs, SiteRow, ToolRow};
+use super::{CallDetail, ChatState};
 use crate::ds::button::Button;
-use crate::ds::icons::TypeIcon;
+use crate::ds::icons::{ModelIcon, TypeIcon};
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
+use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
@@ -91,19 +94,11 @@ pub fn tokens(count: u64) -> String {
     }
 }
 
-pub fn dollars(cost: f64) -> String {
-    if cost < 0.01 {
-        "<$0.01".to_string()
-    } else {
-        format!("${cost:.2}")
-    }
-}
-
 pub fn totals(rows: &[AgentUsage]) -> (u64, u64, u64, Option<f64>) {
     let cost = rows
         .iter()
-        .map(|row| row.cost_usd)
-        .try_fold(0.0, |sum, cost| cost.map(|cost| sum + cost));
+        .filter_map(|row| row.cost_usd)
+        .reduce(|sum, cost| sum + cost);
     (
         rows.iter().map(|row| row.calls).sum(),
         rows.iter().map(|row| row.input_tokens).sum(),
@@ -112,10 +107,19 @@ pub fn totals(rows: &[AgentUsage]) -> (u64, u64, u64, Option<f64>) {
     )
 }
 
+fn turn_time(blocks: &[Block]) -> u64 {
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Agent { parts, .. } => stats(parts).map(|stats| stats.wall_ms()),
+            _ => None,
+        })
+        .sum()
+}
+
 #[component]
-fn ThreadUsage(rows: Vec<AgentUsage>) -> impl IntoView {
+fn ThreadUsage(rows: Vec<AgentUsage>, wall: u64) -> impl IntoView {
     let (calls, input, output, cost) = totals(&rows);
-    let several = rows.len() > 1;
     view! {
         <section class="detail-panel thread-usage" aria-labelledby="thread-usage-title">
             <h2 id="thread-usage-title">"Usage"</h2>
@@ -126,18 +130,9 @@ fn ThreadUsage(rows: Vec<AgentUsage>) -> impl IntoView {
                     <dl class="usage-facts">
                         <dt>"Model calls"</dt><dd>{calls}</dd>
                         <dt>"Tokens in / out"</dt><dd>{format!("{} / {}", tokens(input), tokens(output))}</dd>
-                        <dt>"Cost"</dt><dd>{cost.map(dollars).unwrap_or_else(|| "not priced".to_string())}</dd>
+                        <dt>"Time"</dt><dd>{duration(wall)}</dd>
+                        <dt>"Cost"</dt><dd>{cost.map(|cost| dollars((cost * 1_000_000.0).round() as u64)).unwrap_or_else(|| "not priced".to_string())}</dd>
                     </dl>
-                    {several.then(|| view! {
-                        <ul class="usage-agents">
-                            {rows.into_iter().map(|row| view! {
-                                <li>
-                                    <span class="usage-agent">{row.agent}</span>
-                                    <span>{format!("{} {} \u{b7} {} / {}", row.calls, if row.calls == 1 { "call" } else { "calls" }, tokens(row.input_tokens), tokens(row.output_tokens))}</span>
-                                </li>
-                            }).collect_view()}
-                        </ul>
-                    })}
                 }
                 .into_any()
             }}
@@ -145,11 +140,135 @@ fn ThreadUsage(rows: Vec<AgentUsage>) -> impl IntoView {
     }
 }
 
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+#[component]
+fn ModelLog(rows: Vec<SiteRow>) -> impl IntoView {
+    let total: u64 = rows.iter().filter_map(|row| row.cost_micros).sum();
+    view! {
+        <section class="detail-panel call-log" aria-labelledby="model-log-title">
+            <div class="call-log-head"><h2 id="model-log-title">"Model calls"</h2><span class="hint">"by cost"</span></div>
+            <ul class="call-log-rows">
+                {rows.into_iter().map(|row| {
+                    let share = match (row.cost_micros, total) {
+                        (Some(cost), total) if total > 0 => cost as f64 * 100.0 / total as f64,
+                        _ => 0.0,
+                    };
+                    let last = row.path.len().saturating_sub(1);
+                    let path = row.path.into_iter().enumerate().map(|(index, segment)| view! {
+                        {(index > 0).then(|| view! { <span class="call-log-sep" aria-hidden="true">"\u{203a}"</span> })}
+                        <span class:call-log-leaf=index == last>{segment}</span>
+                    }).collect_view();
+                    let numbers = format!(
+                        "{} \u{b7} {} \u{2192} {} \u{b7} {}",
+                        plural(row.calls, "call", "calls"),
+                        tokens(row.input),
+                        tokens(row.output),
+                        duration(row.ms)
+                    );
+                    view! {
+                        <li class="call-log-row">
+                            <div class="call-log-line">
+                                <span class="call-log-name"><TypeIcon kind=row.kind size=12 />{path}</span>
+                                <b class="call-log-figure">{row.cost_micros.map(dollars).unwrap_or_else(|| "not priced".to_string())}</b>
+                            </div>
+                            <div class="call-log-role" class:decide=row.decision>
+                                <span class="call-log-mark"><ModelIcon decision=row.decision size=12 /></span>
+                                {row.role}
+                                <span class="call-log-model">{row.model}</span>
+                            </div>
+                            <div class="call-log-numbers">{numbers}</div>
+                            <span class="call-log-share" aria-hidden="true"><span class:decide=row.decision style=format!("width: {share:.1}%")></span></span>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+        </section>
+    }
+}
+
+#[component]
+fn ToolLog(rows: Vec<ToolRow>) -> impl IntoView {
+    view! {
+        <section class="detail-panel call-log" aria-labelledby="tool-log-title">
+            <div class="call-log-head"><h2 id="tool-log-title">"Tools and plans"</h2><span class="hint">"by calls"</span></div>
+            <ul class="call-log-rows">
+                {rows.into_iter().map(|row| {
+                    let mut facts = Vec::new();
+                    facts.push(duration(row.ms));
+                    if let Some(cost) = row.cost_micros {
+                        facts.push(format!("{} in models", dollars(cost)));
+                    }
+                    view! {
+                        <li class="call-log-row">
+                            <div class="call-log-line">
+                                <span class="call-log-name"><TypeIcon kind=row.kind size=12 /><span class="call-log-leaf">{row.name}</span></span>
+                                <b class="call-log-figure">{plural(row.calls, "call", "calls")}</b>
+                            </div>
+                            <div class="call-log-numbers">
+                                {(row.failed > 0).then(|| view! { <span class="call-log-failed">{format!("{} failed", row.failed)}</span>" \u{b7} " })}
+                                {facts.join(" \u{b7} ")}
+                            </div>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+        </section>
+    }
+}
+
+#[component]
+fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
+    let kind = call_kind(&call.name);
+    let (_, name) = crate::chats::turn::labelled(call.name.clone());
+    let status = if call.failed {
+        Status::Failed
+    } else {
+        Status::Done
+    };
+    view! {
+        <section class="detail-panel call-detail" aria-labelledby="call-detail-title">
+            <button type="button" class="call-detail-back" on:click=move |_| back.run(())>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+                "Thread usage"
+            </button>
+            <header class="call-detail-head">
+                <div class="call-detail-title">
+                    <TypeIcon kind size=15 />
+                    <h2 id="call-detail-title">{name}</h2>
+                    <StatusLabel status />
+                </div>
+                <p class="hint">{format!("Called by {}{}", call.author, call.ms.map(|ms| format!(" \u{b7} {}", duration(ms))).unwrap_or_default())}</p>
+            </header>
+            {call.error.map(|error| view! {
+                <div class="call-detail-part">
+                    <h3>"Error"</h3>
+                    <pre class="yaml call-detail-error">{error}</pre>
+                </div>
+            })}
+            {call.input.map(|input| view! {
+                <div class="call-detail-part">
+                    <h3>"Input"</h3>
+                    <Yaml text=input label="Input" />
+                </div>
+            })}
+        </section>
+    }
+}
+
 #[component]
 pub fn ChatDetail(state: ChatState, open_agent: Callback<String>) -> impl IntoView {
     view! {
-        {move || state.view.get().map(|view| {
+        {move || state.call.get().map(|call| view! {
+            <CallPane call back=Callback::new(move |_| state.call.set(None)) />
+        })}
+        {move || state.view.get().filter(|_| state.call.with(Option::is_none)).map(|view| {
             let id = view.summary.id.clone();
+            let blocks = group(view.entries.clone());
+            let wall = turn_time(&blocks);
+            let (sites, tools) = logs(&blocks);
             let reveal = id.clone();
             let rows = roles(&view);
             view! {
@@ -184,7 +303,9 @@ pub fn ChatDetail(state: ChatState, open_agent: Callback<String>) -> impl IntoVi
                         }).collect_view()}
                     </ul>
                 </section>
-                <ThreadUsage rows=view.usage.clone() />
+                <ThreadUsage rows=view.usage.clone() wall />
+                {(!sites.is_empty()).then(|| view! { <ModelLog rows=sites /> })}
+                {(!tools.is_empty()).then(|| view! { <ToolLog rows=tools /> })}
                 <section class="detail-panel thread-storage">
                     <p class="hint">
                         "Stored as entries.jsonl in the data directory, so "
@@ -208,16 +329,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn token_counts_and_costs_read_compactly() {
+    fn token_counts_read_compactly() {
         assert_eq!(tokens(950), "950");
         assert_eq!(tokens(12_400), "12.4k");
         assert_eq!(tokens(3_250_000), "3.25M");
-        assert_eq!(dollars(0.004), "<$0.01");
-        assert_eq!(dollars(1.5), "$1.50");
     }
 
     #[test]
-    fn a_thread_costs_something_only_when_every_agent_is_priced() {
+    fn a_thread_s_cost_adds_up_the_agents_that_are_priced() {
         let row = |agent: &str, cost: Option<f64>| AgentUsage {
             agent: agent.into(),
             calls: 2,
@@ -229,7 +348,8 @@ mod tests {
             totals(&[row("a", Some(1.0)), row("b", Some(0.5))]),
             (4, 200, 20, Some(1.5))
         );
-        assert_eq!(totals(&[row("a", Some(1.0)), row("b", None)]).3, None);
+        assert_eq!(totals(&[row("a", Some(1.0)), row("b", None)]).3, Some(1.0));
+        assert_eq!(totals(&[row("a", None)]).3, None);
     }
     use loon_dive_ipc::{ThreadSummary, ToolCallState};
 
@@ -259,6 +379,8 @@ mod tests {
                     ms: None,
                     card: None,
                     nested: Vec::new(),
+                    input: None,
+                    error: None,
                 },
                 EntryView::Handoff {
                     from: "triage".into(),

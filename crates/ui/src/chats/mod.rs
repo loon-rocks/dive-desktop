@@ -5,6 +5,7 @@ pub mod draft;
 pub mod fixtures;
 pub mod follow;
 pub mod list;
+pub mod logs;
 pub mod markdown;
 pub mod network;
 pub mod page;
@@ -20,6 +21,23 @@ use loon_dive_ipc::{AgentSummary, ThreadSummary, ThreadView};
 
 pub const DEFAULT_AGENT: &str = "chat";
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallDetail {
+    pub id: String,
+    pub author: String,
+    pub name: String,
+    pub failed: bool,
+    pub ms: Option<u64>,
+    pub input: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+pub struct CallOpener {
+    pub open: Callback<CallDetail>,
+    pub current: Signal<Option<String>>,
+}
+
 #[derive(Clone, Copy)]
 pub struct ChatState {
     pub threads: RwSignal<Vec<ThreadSummary>>,
@@ -33,6 +51,7 @@ pub struct ChatState {
     pub sending: RwSignal<bool>,
     pub error: RwSignal<Option<String>>,
     pub picked: RwSignal<u64>,
+    pub call: RwSignal<Option<CallDetail>>,
 }
 
 impl ChatState {
@@ -49,10 +68,12 @@ impl ChatState {
             sending: RwSignal::new(false),
             error: RwSignal::new(None),
             picked: RwSignal::new(0),
+            call: RwSignal::new(None),
         }
     }
 
     pub fn reload(self) {
+        self.call.set(None);
         self.selected.set(None);
         self.view.set(None);
         self.error.set(None);
@@ -92,6 +113,7 @@ impl ChatState {
     }
 
     pub fn open(self, id: String) {
+        self.call.set(None);
         self.picked.update(|n| *n += 1);
         self.selected.set(Some(id.clone()));
         self.error.set(None);
@@ -104,6 +126,7 @@ impl ChatState {
     }
 
     pub fn new_chat(self) {
+        self.call.set(None);
         self.picked.update(|n| *n += 1);
         self.selected.set(None);
         self.view.set(None);

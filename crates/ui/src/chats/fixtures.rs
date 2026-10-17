@@ -198,6 +198,8 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     ms: state.map(|_| 300),
                     card: None,
                     nested: Vec::new(),
+                    input: None,
+                    error: None,
                 });
             }
             Line::Card(name, card) => {
@@ -213,6 +215,8 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     ms: Some(4),
                     card: Some(card),
                     nested: Vec::new(),
+                    input: None,
+                    error: None,
                 });
             }
             Line::Subagent(run) => {
@@ -231,6 +235,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                         nested: vec![
                             NestedCall::Model(NestedModel {
                                 agent: agent.clone(),
+                                site: format!("agent:{DRAFTER}/agent__{agent}"),
                                 role: "drafter".into(),
                                 decision: false,
                                 model: "claude-sonnet-5-5".into(),
@@ -241,6 +246,8 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                             });
                             2
                         ],
+                        input: None,
+                        error: None,
                     });
                 }
                 entries.push(run);

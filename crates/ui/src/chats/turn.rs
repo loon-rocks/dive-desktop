@@ -259,15 +259,53 @@ pub fn calls_label(names: &[String], models: usize) -> String {
     .join(" \u{b7} ")
 }
 
+pub fn open_call_button(detail: super::CallDetail) -> Option<AnyView> {
+    let opener = use_context::<super::CallOpener>()?;
+    if detail.input.is_none() && detail.error.is_none() {
+        return None;
+    }
+    let failed = detail.failed;
+    let label = if failed {
+        "Show error and input"
+    } else {
+        "Show input"
+    };
+    let id = detail.id.clone();
+    let pressed = move || opener.current.get().as_deref() == Some(id.as_str());
+    Some(
+        view! {
+            <button
+                type="button"
+                class="call-open"
+                class:failed=failed
+                aria-label=label
+                title=label
+                aria-pressed=move || pressed().to_string()
+                on:click=move |event| {
+                    event.stop_propagation();
+                    opener.open.run(detail.clone());
+                }
+                on:keydown=|event| event.stop_propagation()
+            >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                    <path d="M15 4v16"></path>
+                    <path d="M15.9 5h4.2v14h-4.2z" fill="currentColor" stroke="none"></path>
+                </svg>
+            </button>
+        }
+        .into_any(),
+    )
+}
+
 pub fn tool_row(
     name: String,
     glyph: Option<Glyph>,
     class: &'static str,
     label: &'static str,
-    summary: String,
+    open: Option<AnyView>,
     took: Option<String>,
 ) -> AnyView {
-    let hover = summary.clone();
     let (kind, name) = labelled(name);
     view! {
         <div class="call-row">
@@ -275,8 +313,8 @@ pub fn tool_row(
             <span class="call-name">
                 <TypeIcon kind size=12 />
                 {name}
-                {(!summary.is_empty()).then(|| view! { <span class="call-meta" title=hover>{summary}</span> })}
             </span>
+            {open}
             {took.map(|took| view! { <span class="call-took">{took}</span> })}
         </div>
     }
@@ -289,6 +327,7 @@ pub fn nested_tool_row(
     failed: bool,
     calls: usize,
     took: Option<String>,
+    open_call: Option<AnyView>,
     children: Vec<AnyView>,
 ) -> AnyView {
     let Disclosure { open, toggle } = disclosure(key);
@@ -300,28 +339,25 @@ pub fn nested_tool_row(
     };
     view! {
         <div class="call-nest">
-            <div
-                class="call-row call-nest-head"
-                role="button"
-                tabindex="0"
-                aria-expanded=move || open.get().to_string()
-                on:click=move |_| toggle.run(())
-                on:keydown=move |event| {
-                    if event.key() == "Enter" || event.key() == " " {
-                        event.prevent_default();
+            <div class="call-row call-nest-head" on:click=move |_| toggle.run(())>
+                <span class=class title=label aria-label=label><GlyphIcon glyph /></span>
+                <button
+                    type="button"
+                    class="call-name call-nest-toggle"
+                    aria-expanded=move || open.get().to_string()
+                    on:click=move |event| {
+                        event.stop_propagation();
                         toggle.run(());
                     }
-                }
-            >
-                <span class=class title=label aria-label=label><GlyphIcon glyph /></span>
-                <span class="call-name">
+                >
                     <svg class="call-group-chev" class:open=open width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M9 6l6 6-6 6" />
                     </svg>
                     <TypeIcon kind size=12 />
                     {name}
                     <span class="call-meta">{format!("{calls} call{}", if calls == 1 { "" } else { "s" })}</span>
-                </span>
+                </button>
+                {open_call}
                 {took.map(|took| view! { <span class="call-took">{took}</span> })}
             </div>
             <div class="call-nest-rows" class:open=open>{children}</div>

@@ -67,6 +67,10 @@ pub enum EntryView {
         card: Option<ToolCard>,
         #[serde(default)]
         nested: Vec<NestedCall>,
+        #[serde(default)]
+        input: Option<String>,
+        #[serde(default)]
+        error: Option<String>,
     },
     Handoff {
         from: String,
@@ -111,6 +115,8 @@ pub enum NestedCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NestedModel {
     pub agent: String,
+    #[serde(default)]
+    pub site: String,
     pub role: String,
     #[serde(default)]
     pub decision: bool,
@@ -201,6 +207,7 @@ mod tests {
                     ms: None,
                     nested: vec![NestedCall::Model(NestedModel {
                         agent: "tool_drafter".to_string(),
+                        site: "agent:chat/agent__tool_drafter".to_string(),
                         role: "drafter".to_string(),
                         decision: false,
                         model: "claude-sonnet-5-5".to_string(),
@@ -216,6 +223,8 @@ mod tests {
                         question: "Auth?".to_string(),
                         guess: "None".to_string(),
                     }),
+                    input: Some("base: v1".to_string()),
+                    error: None,
                 },
             ],
             usage: vec![AgentUsage {

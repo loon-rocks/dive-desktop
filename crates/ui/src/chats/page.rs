@@ -11,7 +11,19 @@ pub fn ChatPage(
     state: ChatState,
     plans: crate::plans::PlansState,
     start_draft: Callback<loon_dive_ipc::DraftStart>,
+    show_detail: Callback<()>,
 ) -> impl IntoView {
+    provide_context(super::CallOpener {
+        open: Callback::new(move |call: super::CallDetail| {
+            state.call.set(Some(call));
+            show_detail.run(());
+        }),
+        current: Signal::derive(move || {
+            state
+                .call
+                .with(|call| call.as_ref().map(|call| call.id.clone()))
+        }),
+    });
     let title = move || {
         state
             .view

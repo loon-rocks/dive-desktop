@@ -151,6 +151,7 @@ pub fn nested_calls(
                 usage,
             } => NestedCall::Model(NestedModel {
                 agent: attributed(site, author),
+                site: site.clone(),
                 role: role.clone(),
                 decision: *decision,
                 model: usage.model.clone(),
@@ -270,6 +271,38 @@ fn clip(text: &str, limit: usize) -> String {
     }
     let cut: String = flat.chars().take(limit.saturating_sub(1)).collect();
     format!("{cut}\u{2026}")
+}
+
+pub fn arguments_yaml(arguments: &serde_json::Value) -> Option<String> {
+    let empty = match arguments {
+        serde_json::Value::Null => true,
+        serde_json::Value::Object(fields) => fields.is_empty(),
+        _ => false,
+    };
+    if empty {
+        return None;
+    }
+    serde_yaml::to_string(arguments)
+        .ok()
+        .map(|text| text.trim_end().to_string())
+}
+
+pub fn error_text(content: &serde_json::Value) -> String {
+    let text = match content {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Object(fields) => match fields.get("error") {
+            Some(serde_json::Value::String(text)) if fields.len() == 1 => text.clone(),
+            _ => return arguments_yaml(content).unwrap_or_default(),
+        },
+        other => return arguments_yaml(other).unwrap_or_else(|| other.to_string()),
+    };
+    let detail = text.match_indices(": {").find_map(|(at, _)| {
+        serde_json::from_str::<serde_json::Value>(&text[at + 2..])
+            .ok()
+            .and_then(|value| arguments_yaml(&value))
+            .map(|yaml| format!("{}:\n{yaml}", &text[..at]))
+    });
+    detail.unwrap_or(text)
 }
 
 pub fn summarize(arguments: &serde_json::Value) -> String {
@@ -489,6 +522,8 @@ fn push_message(
                 ms: None,
                 card: cards.call(&call.name, &call.arguments, &call.id),
                 nested: Vec::new(),
+                input: arguments_yaml(&call.arguments),
+                error: None,
             }));
         }
         ChatMessage::ToolResult {
@@ -505,9 +540,11 @@ fn push_message(
                 state,
                 ms,
                 card,
+                error,
                 ..
             }) = pending
             {
+                *error = is_error.then(|| error_text(content));
                 *state = if *is_error {
                     ToolCallState::Failed
                 } else {
@@ -1076,6 +1113,24 @@ mod tests {
                 is_error: false,
                 seconds: Some(4.2),
             }]
+        );
+    }
+
+    #[test]
+    fn a_tool_call_s_input_is_yaml_and_a_plan_failure_s_json_tail_is_unpacked() {
+        assert_eq!(
+            arguments_yaml(&json!({"url": "https://x.dev", "max_chars": 8000})).as_deref(),
+            Some("max_chars: 8000\nurl: https://x.dev")
+        );
+        assert_eq!(arguments_yaml(&json!({})), None);
+        let failure = json!({"error": "plan 'scored_search' failed: plan failed at step search (user__searxng_search): {\"error\":\"invalid input\",\"problems\":[\"bad time_range\"]}"});
+        assert_eq!(
+            error_text(&failure),
+            "plan 'scored_search' failed: plan failed at step search (user__searxng_search):\nerror: invalid input\nproblems:\n- bad time_range"
+        );
+        assert_eq!(
+            error_text(&json!({"error": "tool transport failed"})),
+            "tool transport failed"
         );
     }
 

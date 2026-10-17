@@ -1,16 +1,21 @@
+use crate::ds::Kind;
 use loon_dive_ipc::{EntryView, NestedCall, ToolCallState, ToolCard};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
     Tool {
+        id: String,
         name: String,
         state: ToolCallState,
         summary: String,
         ms: Option<u64>,
         hidden: bool,
         nested: Vec<NestedCall>,
+        input: Option<String>,
+        error: Option<String>,
     },
     Model {
+        site: String,
         role: Option<String>,
         decision: bool,
         model: String,
@@ -63,6 +68,7 @@ pub enum Block {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     pub model: bool,
+    pub kind: Kind,
     pub failed: bool,
     pub ms: u64,
     pub label: String,
@@ -77,10 +83,19 @@ pub struct RoleTime {
     pub models: Vec<String>,
     pub ms: u64,
     pub calls: usize,
+    pub cost_micros: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KindTime {
+    pub kind: Kind,
+    pub ms: u64,
+    pub calls: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TurnStats {
+    pub kinds: Vec<KindTime>,
     pub segments: Vec<Segment>,
     pub roles: Vec<RoleTime>,
     pub model_calls: usize,
@@ -99,11 +114,41 @@ impl TurnStats {
     }
 }
 
+pub fn call_kind(name: &str) -> Kind {
+    if name.starts_with("plan__") {
+        Kind::Plan
+    } else if name.starts_with("agent__") {
+        Kind::Agent
+    } else {
+        Kind::Tool
+    }
+}
+
+fn kind_time(stats: &mut TurnStats, kind: Kind) -> &mut KindTime {
+    let index = match stats.kinds.iter().position(|seen| seen.kind == kind) {
+        Some(index) => index,
+        None => {
+            stats.kinds.push(KindTime {
+                kind,
+                ms: 0,
+                calls: 0,
+            });
+            stats.kinds.len() - 1
+        }
+    };
+    &mut stats.kinds[index]
+}
+
 fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
     if batch.is_empty() {
         return;
     }
     let ms = batch.iter().map(|(_, _, ms)| *ms).max().unwrap_or(0);
+    let kind = batch
+        .iter()
+        .max_by_key(|(_, _, ms)| *ms)
+        .map_or(Kind::Tool, |(name, _, _)| call_kind(name));
+    kind_time(stats, kind).ms += ms;
     let names: Vec<String> = batch
         .iter()
         .map(|(name, _, ms)| format!("{name} {}", duration(*ms)))
@@ -111,6 +156,7 @@ fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
     stats.tool_ms += ms;
     stats.segments.push(Segment {
         model: false,
+        kind,
         failed: batch.iter().any(|(_, failed, _)| *failed),
         ms,
         label: names.join(" \u{b7} "),
@@ -141,6 +187,7 @@ fn count_model(stats: &mut TurnStats, call: ModelUse) -> (String, usize) {
                 models: Vec::new(),
                 ms: 0,
                 calls: 0,
+                cost_micros: 0,
             });
             stats.roles.len() - 1
         }
@@ -148,6 +195,7 @@ fn count_model(stats: &mut TurnStats, call: ModelUse) -> (String, usize) {
     let entry = &mut stats.roles[shade];
     entry.ms += call.ms;
     entry.calls += 1;
+    entry.cost_micros += call.cost_micros.unwrap_or(0);
     if !entry.models.contains(call.model) {
         entry.models.push(call.model.clone());
     }
@@ -197,6 +245,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 ms,
                 cost_micros,
                 nested,
+                ..
             } => {
                 if !nested {
                     flush_batch(&mut stats, &mut batch);
@@ -222,6 +271,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 stats.model_ms += ms;
                 stats.segments.push(Segment {
                     model: true,
+                    kind: Kind::Agent,
                     failed: false,
                     ms,
                     label: format!("{name} \u{b7} {model} \u{b7} {}", duration(ms)),
@@ -237,6 +287,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                 ..
             } => {
                 stats.tool_calls += 1;
+                kind_time(&mut stats, call_kind(name)).calls += 1;
                 count_nested(&mut stats, nested);
                 batch.push((
                     name.clone(),
@@ -334,6 +385,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                     &mut blocks,
                     &author,
                     Call::Model {
+                        site: format!("agent:{author}"),
                         role,
                         decision,
                         model,
@@ -361,6 +413,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
             }),
             EntryView::Tool { name, .. } if is_handoff_tool(&name) => {}
             EntryView::Tool {
+                id,
                 author,
                 name,
                 state,
@@ -368,19 +421,23 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 ms,
                 card,
                 nested,
-                ..
+                input,
+                error,
             } => {
                 let hidden = is_subagent_tool(&name);
                 add_call(
                     &mut blocks,
                     &author,
                     Call::Tool {
+                        id,
                         name,
                         state,
                         summary,
                         ms,
                         hidden,
                         nested,
+                        input,
+                        error,
                     },
                 );
                 if let Some(card) = card {
@@ -462,6 +519,8 @@ mod tests {
             ms: None,
             card: None,
             nested: Vec::new(),
+            input: None,
+            error: None,
         }
     }
 
@@ -546,6 +605,8 @@ mod tests {
             ms: None,
             card: Some(card),
             nested: Vec::new(),
+            input: None,
+            error: None,
         };
         let interview = ToolCard::Interview {
             intro: "My read.".into(),
@@ -612,6 +673,8 @@ mod tests {
             ms: Some(ms),
             card: None,
             nested: Vec::new(),
+            input: None,
+            error: None,
         }
     }
 
@@ -680,6 +743,7 @@ mod tests {
             *ms = Some(4000);
             *nested = vec![NestedCall::Model(loon_dive_ipc::NestedModel {
                 agent: "tool_drafter".into(),
+                site: "agent:network_drafter/agent__tool_drafter".into(),
                 role: "drafter".into(),
                 decision: false,
                 model: "sonnet".into(),
@@ -718,6 +782,7 @@ mod tests {
         let judge = |cost| {
             NestedCall::Model(loon_dive_ipc::NestedModel {
                 agent: "chat".into(),
+                site: "plan/rated/do.0/verdict".into(),
                 role: "judge".into(),
                 decision: true,
                 model: "haiku".into(),
@@ -762,6 +827,7 @@ mod tests {
     #[test]
     fn each_role_in_a_turn_gets_its_own_shade_and_time() {
         let call = |role: &str, model: &str, ms: u64| Call::Model {
+            site: "chat".into(),
             role: Some(role.into()),
             decision: false,
             model: model.into(),
@@ -787,14 +853,16 @@ mod tests {
                     decision: false,
                     models: vec!["sonnet".into()],
                     ms: 1500,
-                    calls: 2
+                    calls: 2,
+                    cost_micros: 0
                 },
                 RoleTime {
                     role: "drafter".into(),
                     decision: false,
                     models: vec!["haiku".into()],
                     ms: 300,
-                    calls: 1
+                    calls: 1,
+                    cost_micros: 0
                 },
             ]
         );

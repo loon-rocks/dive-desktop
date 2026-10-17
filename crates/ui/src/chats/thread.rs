@@ -4,11 +4,14 @@ use super::blocks::{
 };
 use super::network::{InterviewCard, RestateCard, SubagentBlock, TestAnswerCard};
 use super::turn::{
-    call_group, call_group_with, calls_label, clock, handoff_view, markdown_view, model_row,
-    nested_tool_row, tool_row, GroupRow, GroupSummary, TurnHead,
+    call_group, call_group_with, calls_label, clock, disclosure, handoff_view, markdown_view,
+    model_row, nested_tool_row, open_call_button, tool_row, Disclosure, GroupRow, GroupSummary,
+    TurnHead,
 };
+use super::CallDetail;
 use crate::ds::state::{Glyph, Status};
 use crate::ds::status::StatusLabel;
+use crate::ds::Kind;
 use crate::shell::activity::QuestionForm;
 use crate::shell::transcript::{Line, ToolState, Transcript};
 use leptos::prelude::*;
@@ -56,7 +59,11 @@ pub fn ThreadEntries(
                     {move || live.with(|live| live.as_ref().map(|live| {
                         let calls = live_calls(&live.lines);
                         let stats = stats(&[Part::Calls(calls)]).unwrap_or_default();
-                        waterfall(stats, live.in_flight(now.get()))
+                        waterfall(
+                            format!("live/{}/legend", live.run_id.unwrap_or_default()),
+                            stats,
+                            live.in_flight(now.get()),
+                        )
                     }))}
                     {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines)}
                     {(!current.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
@@ -142,11 +149,11 @@ fn render_block(key: String, block: Block) -> AnyView {
             let summary = stats(&parts);
             view! {
                 <div class="turn">
-                    <TurnHead author />
-                    {summary.map(|stats| waterfall(stats, None))}
+                    <TurnHead author=author.clone() />
+                    {summary.map(|stats| waterfall(format!("{key}/legend"), stats, None))}
                     {parts.into_iter().enumerate().map(|(index, part)| match part {
                         Part::Calls(calls) if !has_calls(&calls) => ().into_any(),
-                        Part::Calls(calls) => call_card(format!("{key}/{index}"), calls),
+                        Part::Calls(calls) => call_card(format!("{key}/{index}"), &author, calls),
                         Part::Text(text) => markdown_view(&text).into_any(),
                         Part::Card(card) => card_view(card),
                         Part::Subagent(run) => subagent_view(run),
@@ -176,7 +183,15 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
+fn kind_class(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Plan => "plan",
+        Kind::Agent => "agent",
+        Kind::Tool => "tool",
+    }
+}
+
+fn waterfall(key: String, stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
     let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
     let last_shade = stats
         .segments
@@ -203,37 +218,77 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
                     if segment.decision { " decide" } else { "" }
                 ),
                 (false, true) => "turn-strip-seg failed".to_string(),
-                (false, false) => "turn-strip-seg tool".to_string(),
+                (false, false) => format!("turn-strip-seg {}", kind_class(segment.kind)),
             };
             view! { <span class=class style=format!("flex-grow: {}", segment.ms.max(1)) title=segment.label.clone()></span> }
         })
         .collect_view();
-    let usage = format!(
-        "{} in \u{b7} {} out \u{b7} {}",
-        tokens(stats.input),
-        tokens(stats.output),
-        dollars(stats.cost_micros)
-    );
+    let roles = stats
+        .roles
+        .iter()
+        .enumerate()
+        .map(|(index, role)| {
+            let hover = format!("{} role \u{b7} {}", role.role, role.models.join(", "));
+            let numbers = format!(
+                "{} \u{b7} {} \u{b7} {}",
+                duration(role.ms),
+                plural(role.calls, "call", "calls"),
+                dollars(role.cost_micros)
+            );
+            view! {
+                <span class="turn-legend-item" title=hover>
+                    <span class=format!("turn-key-icon shade-{}{}", index % 4, if role.decision { " decide" } else { "" })><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
+                    {role.role.clone()}
+                    <span class="turn-legend-numbers">{numbers}</span>
+                </span>
+            }
+        })
+        .collect_view();
+    let kinds = stats
+        .kinds
+        .iter()
+        .filter(|kind| kind.calls > 0)
+        .map(|kind| {
+            let name = match kind.kind {
+                Kind::Plan => "plans",
+                Kind::Agent => "agents",
+                Kind::Tool => "tools",
+            };
+            let numbers = format!(
+                "{} \u{b7} {}",
+                duration(kind.ms),
+                plural(kind.calls, "call", "calls")
+            );
+            view! {
+                <span class="turn-legend-item">
+                    <span class=format!("turn-key {}", kind_class(kind.kind)) aria-hidden="true"></span>
+                    {name}
+                    <span class="turn-legend-numbers">{numbers}</span>
+                </span>
+            }
+        })
+        .collect_view();
+    let Disclosure { open, toggle } = disclosure(key);
+    let legend = view! { <div class="turn-legend">{roles}{kinds}</div> };
+    let priced = stats.model_calls > 0;
     view! {
         <div class="turn-timing">
-            <div class="turn-strip-line">
-                <span class="turn-strip" aria-hidden="true">{segments}{pending}</span>
-                <span class="turn-took">{duration(wall)}</span>
-            </div>
-            <div class="turn-legend">
-                {stats.roles.iter().enumerate().map(|(index, role)| {
-                    let hover = format!("{} role \u{b7} {}", role.role, role.models.join(", "));
-                    view! {
-                        <span title=hover>
-                            <span class=format!("turn-key-icon shade-{}{}", index % 4, if role.decision { " decide" } else { "" })><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
-                            {format!("{} {} \u{b7} {}", role.role, duration(role.ms), plural(role.calls, "call", "calls"))}
-                        </span>
-                    }
-                }).collect_view()}
-                {(stats.tool_calls > 0).then(|| view! {
-                    <span><span class="turn-key tool" aria-hidden="true"></span>{format!("tools {} \u{b7} {}", duration(stats.tool_ms), plural(stats.tool_calls, "call", "calls"))}</span>
+            <button
+                type="button"
+                class="turn-strip"
+                aria-expanded=move || open.get().to_string()
+                aria-label="Show where this turn's time and cost went"
+                on:click=move |_| toggle.run(())
+            >
+                {segments}{pending}
+            </button>
+            <div class="turn-legend-slot" class:open=open>{legend}</div>
+            <div class="turn-totals">
+                <span>"Turn "<b>{duration(wall)}</b></span>
+                {priced.then(|| view! {
+                    <span>"Cost "<b>{dollars(stats.cost_micros)}</b></span>
+                    <span>"Tokens "<b>{format!("{} in \u{b7} {} out", tokens(stats.input), tokens(stats.output))}</b></span>
                 })}
-                {(stats.model_calls > 0).then(|| view! { <span class="mono">{usage}</span> })}
             </div>
         </div>
     }
@@ -266,11 +321,12 @@ fn nest(
     failed: bool,
     ms: Option<u64>,
     calls: Vec<NestedCall>,
+    open: Option<AnyView>,
 ) -> AnyView {
     let took = priced(nested_cost(&calls), ms);
     let count = nested_count(&calls);
     let children = nested_views(&key, calls);
-    nested_tool_row(key, name, failed, count, took, children)
+    nested_tool_row(key, name, failed, count, took, open, children)
 }
 
 fn nested_views(key: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
@@ -294,7 +350,14 @@ fn nested_views(key: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
                 ms,
                 failed,
                 calls,
-            } if !calls.is_empty() => nest(format!("{key}/{index}"), name, failed, Some(ms), calls),
+            } if !calls.is_empty() => nest(
+                format!("{key}/{index}"),
+                name,
+                failed,
+                Some(ms),
+                calls,
+                None,
+            ),
             NestedCall::Tool {
                 name, ms, failed, ..
             } => {
@@ -303,20 +366,13 @@ fn nested_views(key: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
                 } else {
                     (Glyph::Check, "call-status done", "done")
                 };
-                tool_row(
-                    name,
-                    Some(glyph),
-                    class,
-                    label,
-                    String::new(),
-                    Some(duration(ms)),
-                )
+                tool_row(name, Some(glyph), class, label, None, Some(duration(ms)))
             }
         })
         .collect()
 }
 
-fn call_card(key: String, calls: Vec<Call>) -> AnyView {
+fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
     let part_stats = stats(&[Part::Calls(calls.clone())]);
     let tool_names: Vec<String> = calls
         .iter()
@@ -351,25 +407,39 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
         })
         .map(|(index, call)| match call {
             Call::Tool {
+                id,
                 name,
                 state,
                 ms,
                 nested,
+                input,
+                error,
                 ..
             } if !nested.is_empty() => {
                 let failed = state == ToolCallState::Failed;
+                let open = open_call_button(CallDetail {
+                    id,
+                    author: author.to_string(),
+                    name: name.clone(),
+                    failed,
+                    ms,
+                    input,
+                    error,
+                });
                 GroupRow {
-                    view: nest(format!("{key}/{index}"), name, failed, ms, nested),
+                    view: nest(format!("{key}/{index}"), name, failed, ms, nested, open),
                     running: false,
                     failed,
                     ms,
                 }
             }
             Call::Tool {
+                id,
                 name,
                 state,
-                summary,
                 ms,
+                input,
+                error,
                 ..
             } => {
                 let (glyph, class, label) = match state {
@@ -377,8 +447,17 @@ fn call_card(key: String, calls: Vec<Call>) -> AnyView {
                     ToolCallState::Failed => (Some(Glyph::Cross), "call-status failed", "failed"),
                     ToolCallState::Pending => (None, "call-status pending", "no result"),
                 };
+                let open = open_call_button(CallDetail {
+                    id,
+                    author: author.to_string(),
+                    name: name.clone(),
+                    failed: state == ToolCallState::Failed,
+                    ms,
+                    input,
+                    error,
+                });
                 GroupRow {
-                    view: tool_row(name, glyph, class, label, summary, ms.map(duration)),
+                    view: tool_row(name, glyph, class, label, open, ms.map(duration)),
                     running: false,
                     failed: state == ToolCallState::Failed,
                     ms,
@@ -430,6 +509,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 cost_micros,
                 nested,
             } => Some(Call::Model {
+                site: String::new(),
                 role: Some(role.clone()),
                 decision: *decision,
                 model: model.clone(),
@@ -445,6 +525,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 ms,
                 ..
             } => Some(Call::Tool {
+                id: String::new(),
                 name: name.clone(),
                 state: match line {
                     Line::Tool {
@@ -457,6 +538,8 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 ms: *ms,
                 hidden: is_subagent_tool(name),
                 nested: Vec::new(),
+                input: None,
+                error: None,
             }),
             _ => None,
         })
@@ -503,14 +586,7 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                         ToolState::Failed => (Glyph::Cross, "call-status failed", "failed"),
                     };
                     GroupRow {
-                        view: tool_row(
-                            name,
-                            Some(glyph),
-                            class,
-                            label,
-                            String::new(),
-                            ms.map(duration),
-                        ),
+                        view: tool_row(name, Some(glyph), class, label, None, ms.map(duration)),
                         running: state == ToolState::Running,
                         failed: state == ToolState::Failed,
                         ms,
