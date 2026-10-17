@@ -28,9 +28,9 @@ pub struct CallDetail {
     pub name: String,
     pub failed: bool,
     pub ms: Option<u64>,
-    pub input: Option<String>,
+    pub input: Vec<loon_dive_ipc::ValueField>,
     pub error: Option<String>,
-    pub output: Vec<loon_dive_ipc::OutputField>,
+    pub output: Vec<loon_dive_ipc::ValueField>,
 }
 
 #[derive(Clone, Copy)]

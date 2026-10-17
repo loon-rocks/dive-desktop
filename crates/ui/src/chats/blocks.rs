@@ -1,5 +1,5 @@
 use crate::ds::Kind;
-use loon_dive_ipc::{EntryView, NestedCall, OutputField, ToolCallState, ToolCard};
+use loon_dive_ipc::{EntryView, NestedCall, ToolCallState, ToolCard, ValueField};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
@@ -11,9 +11,9 @@ pub enum Call {
         ms: Option<u64>,
         hidden: bool,
         nested: Vec<NestedCall>,
-        input: Option<String>,
+        input: Vec<ValueField>,
         error: Option<String>,
-        output: Vec<OutputField>,
+        output: Vec<ValueField>,
     },
     Model {
         site: String,
@@ -522,7 +522,7 @@ mod tests {
             ms: None,
             card: None,
             nested: Vec::new(),
-            input: None,
+            input: Vec::new(),
             error: None,
             output: Vec::new(),
         }
@@ -609,7 +609,7 @@ mod tests {
             ms: None,
             card: Some(card),
             nested: Vec::new(),
-            input: None,
+            input: Vec::new(),
             error: None,
             output: Vec::new(),
         };
@@ -678,7 +678,7 @@ mod tests {
             ms: Some(ms),
             card: None,
             nested: Vec::new(),
-            input: None,
+            input: Vec::new(),
             error: None,
             output: Vec::new(),
         }

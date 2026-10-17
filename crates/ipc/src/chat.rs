@@ -68,11 +68,11 @@ pub enum EntryView {
         #[serde(default)]
         nested: Vec<NestedCall>,
         #[serde(default)]
-        input: Option<String>,
+        input: Vec<ValueField>,
         #[serde(default)]
         error: Option<String>,
         #[serde(default)]
-        output: Vec<OutputField>,
+        output: Vec<ValueField>,
     },
     Handoff {
         from: String,
@@ -101,7 +101,7 @@ pub enum EntryView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OutputField {
+pub struct ValueField {
     pub key: String,
     pub preview: String,
     pub text: String,
@@ -234,7 +234,12 @@ mod tests {
                         question: "Auth?".to_string(),
                         guess: "None".to_string(),
                     }),
-                    input: Some("base: v1".to_string()),
+                    input: vec![ValueField {
+                        key: "base".to_string(),
+                        preview: "v1".to_string(),
+                        text: "v1".to_string(),
+                        structured: false,
+                    }],
                     error: None,
                     output: Vec::new(),
                 },

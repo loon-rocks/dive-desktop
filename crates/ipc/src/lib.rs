@@ -14,8 +14,8 @@ mod workspace;
 
 pub use agents::{AgentInfo, Origin};
 pub use chat::{
-    AgentSummary, AgentUsage, EntryView, NestedCall, NestedModel, OutputField, SendResult,
-    ThreadSummary, ThreadView, ToolCallState, ToolCard,
+    AgentSummary, AgentUsage, EntryView, NestedCall, NestedModel, SendResult, ThreadSummary,
+    ThreadView, ToolCallState, ToolCard, ValueField,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use draft::{

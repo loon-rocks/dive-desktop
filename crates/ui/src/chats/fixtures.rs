@@ -198,7 +198,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     ms: state.map(|_| 300),
                     card: None,
                     nested: Vec::new(),
-                    input: None,
+                    input: Vec::new(),
                     error: None,
                     output: Vec::new(),
                 });
@@ -216,7 +216,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     ms: Some(4),
                     card: Some(card),
                     nested: Vec::new(),
-                    input: None,
+                    input: Vec::new(),
                     error: None,
                     output: Vec::new(),
                 });
@@ -248,7 +248,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                             });
                             2
                         ],
-                        input: None,
+                        input: Vec::new(),
                         error: None,
                         output: Vec::new(),
                     });

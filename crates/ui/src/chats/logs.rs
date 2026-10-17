@@ -288,7 +288,7 @@ mod tests {
             ms: Some(ms),
             card: None,
             nested,
-            input: None,
+            input: Vec::new(),
             error: None,
             output: Vec::new(),
         }

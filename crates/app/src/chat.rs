@@ -7,7 +7,7 @@ use graph_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use graph_runtime::runtime::Runtime;
 use loon_dive_ipc::{
     AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedCall, NestedModel,
-    OutputField, ThreadSummary, ThreadView, ToolCallState, ToolCard,
+    ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -313,7 +313,7 @@ fn chars(count: usize) -> String {
     }
 }
 
-fn output_field(key: &str, value: &serde_json::Value) -> OutputField {
+fn value_field(key: &str, value: &serde_json::Value) -> ValueField {
     let (preview, text, structured) = match value {
         serde_json::Value::String(text) => {
             let lines = text.lines().count();
@@ -347,7 +347,7 @@ fn output_field(key: &str, value: &serde_json::Value) -> OutputField {
         ),
         other => (other.to_string(), other.to_string(), false),
     };
-    OutputField {
+    ValueField {
         key: key.to_string(),
         preview,
         text,
@@ -355,14 +355,14 @@ fn output_field(key: &str, value: &serde_json::Value) -> OutputField {
     }
 }
 
-pub fn output_fields(content: &serde_json::Value) -> Vec<OutputField> {
+pub fn value_fields(content: &serde_json::Value) -> Vec<ValueField> {
     match content {
         serde_json::Value::Null => Vec::new(),
         serde_json::Value::Object(fields) => fields
             .iter()
-            .map(|(key, value)| output_field(key, value))
+            .map(|(key, value)| value_field(key, value))
             .collect(),
-        other => vec![output_field("result", other)],
+        other => vec![value_field("result", other)],
     }
 }
 
@@ -583,7 +583,7 @@ fn push_message(
                 ms: None,
                 card: cards.call(&call.name, &call.arguments, &call.id),
                 nested: Vec::new(),
-                input: arguments_yaml(&call.arguments),
+                input: value_fields(&call.arguments),
                 error: None,
                 output: Vec::new(),
             }));
@@ -609,7 +609,7 @@ fn push_message(
             {
                 *error = is_error.then(|| error_text(content));
                 if !*is_error {
-                    *output = output_fields(content);
+                    *output = value_fields(content);
                 }
                 *state = if *is_error {
                     ToolCallState::Failed
@@ -1202,7 +1202,7 @@ mod tests {
 
     #[test]
     fn a_tool_s_output_becomes_one_field_per_key_with_a_short_preview() {
-        let fields = output_fields(&json!({
+        let fields = value_fields(&json!({
             "url": "https://ghostty.org",
             "chars": 15000,
             "markdown": "# Options\nnative\ntabs",
@@ -1222,7 +1222,7 @@ mod tests {
             ]
         );
         assert_eq!(fields[1].text, "- a\n- b");
-        assert_eq!(output_fields(&json!("done"))[0].key, "result");
+        assert_eq!(value_fields(&json!("done"))[0].key, "result");
     }
 
     #[test]

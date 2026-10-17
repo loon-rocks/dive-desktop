@@ -542,7 +542,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
                 ms: *ms,
                 hidden: is_subagent_tool(name),
                 nested: Vec::new(),
-                input: None,
+                input: Vec::new(),
                 error: None,
                 output: Vec::new(),
             }),

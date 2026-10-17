@@ -10,7 +10,7 @@ use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{AgentUsage, EntryView, OutputField, ThreadView};
+use loon_dive_ipc::{AgentUsage, EntryView, ThreadView, ValueField};
 
 pub fn participants(view: &ThreadView) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
@@ -220,7 +220,7 @@ fn ToolLog(rows: Vec<ToolRow>) -> impl IntoView {
 }
 
 #[component]
-fn OutputOutline(fields: Vec<OutputField>) -> impl IntoView {
+fn ValueOutline(fields: Vec<ValueField>) -> impl IntoView {
     view! {
         <ul class="output-outline">
             {fields.into_iter().map(|field| {
@@ -251,6 +251,22 @@ fn OutputOutline(fields: Vec<OutputField>) -> impl IntoView {
 }
 
 #[component]
+fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView {
+    let count = fields.len();
+    (count > 0).then(|| {
+        view! {
+            <div class="call-detail-part">
+                <div class="call-log-head">
+                    <h3>{title}</h3>
+                    <span class="hint">{format!("{count} {}", if count == 1 { "key" } else { "keys" })}</span>
+                </div>
+                <ValueOutline fields />
+            </div>
+        }
+    })
+}
+
+#[component]
 fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
     let kind = call_kind(&call.name);
     let (_, name) = crate::chats::turn::labelled(call.name.clone());
@@ -273,24 +289,8 @@ fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
                 </div>
                 <p class="hint">{format!("Called by {}{}", call.author, call.ms.map(|ms| format!(" \u{b7} {}", duration(ms))).unwrap_or_default())}</p>
             </header>
-            {call.input.map(|input| view! {
-                <div class="call-detail-part">
-                    <h3>"Input"</h3>
-                    <Yaml text=input label="Input" numbered=false />
-                </div>
-            })}
-            {(!call.output.is_empty()).then(|| {
-                let count = call.output.len();
-                view! {
-                    <div class="call-detail-part">
-                        <div class="call-log-head">
-                            <h3>"Output"</h3>
-                            <span class="hint">{format!("{count} {}", if count == 1 { "key" } else { "keys" })}</span>
-                        </div>
-                        <OutputOutline fields=call.output.clone() />
-                    </div>
-                }
-            })}
+            <FieldsPart title="Input" fields=call.input.clone() />
+            <FieldsPart title="Output" fields=call.output.clone() />
             {call.error.map(|error| view! {
                 <div class="call-detail-part">
                     <h3>"Error"</h3>
@@ -422,7 +422,7 @@ mod tests {
                     ms: None,
                     card: None,
                     nested: Vec::new(),
-                    input: None,
+                    input: Vec::new(),
                     error: None,
                     output: Vec::new(),
                 },
