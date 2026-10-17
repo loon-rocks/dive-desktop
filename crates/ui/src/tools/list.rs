@@ -103,7 +103,7 @@ pub fn ToolList(
                 title=tool.name.clone()
                 on:click=move |_| state.select(selection.clone())
             >
-                <TypeIcon kind=Kind::Tool size=13 />
+                <TypeIcon kind=Kind::Tool size=12 />
                 <span class="side-name">{tool.name.clone()}</span>
                 {move || needs(&warn_tool).then(|| view! { <span class="side-warn" title="Needs a secret" aria-label="Needs a secret">"!"</span> })}
             </button>

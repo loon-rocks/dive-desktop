@@ -84,11 +84,11 @@
   padding: 0 10px;
 }
 
-.side-row.kind-tool {
-  gap: 6px;
+.side-row.kind-tool .side-name {
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
-.side-row.kind-tool .side-name,
 .side-row.side-pack .side-name,
 .side-row.side-server .side-name {
   font-size: 12px;
