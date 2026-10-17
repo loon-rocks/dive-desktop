@@ -287,22 +287,27 @@ body {
 
 .pane-button {
   position: absolute;
-  bottom: 16px;
+  bottom: 20px;
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--nav-border);
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink-2);
+  background: transparent;
+  color: var(--faint);
   cursor: pointer;
+  opacity: 0.4;
+  transition: opacity 120ms ease-out;
 }
 
-.pane-button:hover {
+.pane-button:hover,
+.pane-button:focus-visible {
   background: var(--raised);
+  color: var(--ink-2);
+  opacity: 1;
 }
 
 .nav .pane-button,
