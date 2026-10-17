@@ -3319,7 +3319,7 @@ button.shape-row:not(:disabled):hover {
 .turn-timing {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .turn-strip {
@@ -3383,7 +3383,7 @@ button.shape-row:not(:disabled):hover {
 .turn-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 6px 20px;
   font-size: 12px;
   color: var(--ink);
 }
