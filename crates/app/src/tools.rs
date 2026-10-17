@@ -44,7 +44,7 @@ pub fn secrets(kind: &ToolKind) -> Vec<ToolSecret> {
     };
     let mut found: Vec<ToolSecret> = Vec::new();
     for (key, value) in env {
-        for reference in graph_core::secrets::env_references(value) {
+        for reference in graph_core::secrets::env_references(value.value()) {
             if !graph_core::secrets::is_secret_name(reference.name)
                 || found.iter().any(|secret| secret.name == reference.name)
             {
@@ -54,6 +54,7 @@ pub fn secrets(kind: &ToolKind) -> Vec<ToolSecret> {
                 name: reference.name.to_string(),
                 field: format!("env.{key}"),
                 default: reference.default.map(str::to_string),
+                description: value.description().map(str::to_string),
             });
         }
     }
@@ -83,7 +84,7 @@ fn runs(kind: &ToolKind) -> ToolRuns {
             timeout_secs: *timeout_secs,
             env: env
                 .iter()
-                .map(|(key, value)| (key.clone(), value.clone()))
+                .map(|(key, value)| (key.clone(), value.value().to_string()))
                 .collect(),
         },
         ToolKind::Prompt { model, .. } => ToolRuns {

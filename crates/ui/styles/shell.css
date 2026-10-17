@@ -3575,3 +3575,95 @@ button.shape-row:not(:disabled):hover {
   align-items: center;
   gap: 4px;
 }
+
+.secrets-strip {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--subagent-line);
+  border-radius: var(--radius);
+  background: var(--subagent-surface);
+  font-size: 13px;
+}
+
+.secrets-strip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-weight: 600;
+}
+
+.secrets-strip-head svg {
+  color: var(--subagent);
+}
+
+.secrets-strip-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.secrets-strip-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--subagent-line);
+}
+
+.secrets-strip-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.secrets-strip-name .mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.secrets-strip-about,
+.secret-about {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.secrets-strip-about .markdown p,
+.secret-about .markdown p {
+  margin: 0;
+}
+
+.secrets-strip-set {
+  flex: none;
+  font-size: 12px;
+  color: var(--ready-fg);
+}
+
+.secrets-strip-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--subagent-line);
+}
+
+.secret-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--subagent-line);
+  border-radius: var(--radius);
+  background: var(--subagent-surface);
+  color: var(--subagent-ink);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}

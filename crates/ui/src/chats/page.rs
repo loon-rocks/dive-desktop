@@ -1,5 +1,6 @@
 use super::conversation::{AgentSelect, ChatHead, Composer, Conversation};
 use super::ChatState;
+use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::dialog::ConfirmDialog;
 use crate::ds::Kind;
@@ -103,6 +104,7 @@ pub fn ChatPage(
             >
                 {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
             </Conversation>
+            <SecretsStrip state />
             <ChatComposer state />
         </section>
         </Show>
@@ -157,5 +159,79 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
                 <AgentSelect agents=state.agents agent=state.agent id="composer-agent" />
             </Show>
         </Composer>
+    }
+}
+
+#[component]
+fn SecretsStrip(state: ChatState) -> impl IntoView {
+    let secrets = use_context::<crate::settings::secrets::SecretsState>();
+    let waiting = move || {
+        state
+            .network()
+            .map(|attached| attached.network)
+            .filter(|network| network.waiting_on_secrets && !network.test_secrets.is_empty())
+            .map(|network| network.test_secrets)
+    };
+    view! {
+        {move || waiting().map(|needed| {
+            let missing = needed.iter().filter(|secret| !secret.set).count();
+            let ready = missing == 0;
+            let busy = state.sending.get();
+            view! {
+                <section class="secrets-strip" aria-label="Secrets the tests need">
+                    <header class="secrets-strip-head">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9M17 6l3 3M15 8l2 2"></path></svg>
+                        {if ready {
+                            "Every secret the tests need is set".to_string()
+                        } else {
+                            format!("Tests are waiting on {missing} of {} secrets", needed.len())
+                        }}
+                    </header>
+                    <ul class="secrets-strip-rows">
+                        {needed.into_iter().map(|secret| {
+                            let name = secret.name.clone();
+                            let tools = secret.tools.join(", ");
+                            let why = format!("{tools} needs it to run its test");
+                            view! {
+                                <li class="secrets-strip-row">
+                                    <span class="secrets-strip-name">
+                                        <span class="mono"><b>{secret.name.clone()}</b>" "<span class="muted">{format!("for {tools}")}</span></span>
+                                        {secret.description.clone().map(|text| view! { <div class="secrets-strip-about">{super::turn::markdown_view(&text)}</div> })}
+                                    </span>
+                                    {if secret.set {
+                                        view! { <span class="secrets-strip-set">"set"</span> }.into_any()
+                                    } else {
+                                        view! {
+                                            <Button on_click=Callback::new(move |_| {
+                                                if let Some(secrets) = secrets {
+                                                    secrets.set(name.clone(), Some(why.clone()), false, loon_dive_ipc::SecretScope::Project);
+                                                }
+                                            })>"Set"</Button>
+                                        }
+                                        .into_any()
+                                    }}
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                    <footer class="secrets-strip-actions">
+                        <Button
+                            variant=Variant::Ghost
+                            disabled=busy
+                            on_click=Callback::new(move |_| state.send_text("Skip testing for now. Offer to save the build untested.".to_string()))
+                        >
+                            "Skip testing"
+                        </Button>
+                        <Button
+                            variant=Variant::Primary
+                            disabled=busy || !ready
+                            on_click=Callback::new(move |_| state.send_text("The secrets are set. Run the test again.".to_string()))
+                        >
+                            "Run tests"
+                        </Button>
+                    </footer>
+                </section>
+            }
+        })}
     }
 }

@@ -410,6 +410,20 @@ pub fn Diagram(network: DraftNetwork) -> impl IntoView {
     }
 }
 
+fn secrets_badge(node: &DraftNode) -> Option<AnyView> {
+    let missing = node.secrets.iter().filter(|secret| !secret.set).count();
+    (missing > 0).then(|| {
+        let label = format!("{missing} {}", if missing == 1 { "secret" } else { "secrets" });
+        view! {
+            <span class="secret-count" title="Secrets this tool needs before it can be tested">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9M17 6l3 3M15 8l2 2"></path></svg>
+                {label}
+            </span>
+        }
+        .into_any()
+    })
+}
+
 #[component]
 fn NodeItem(state: NetworkHooks, node: DraftNode, index: usize, detail: bool) -> impl IntoView {
     let name = node.name.clone();
@@ -429,6 +443,7 @@ fn NodeItem(state: NetworkHooks, node: DraftNode, index: usize, detail: bool) ->
                 <TypeIcon kind=kind_of(node.kind) size=15 />
                 <b class="mono">{node.name.clone()}</b>
                 <span class="ds-spacer"></span>
+                {secrets_badge(&node)}
                 {status_view(node.status)}
             </button>
             {(detail && !node.job.is_empty()).then(|| view! { <p class="sketch-job">{node.job.clone()}</p> })}

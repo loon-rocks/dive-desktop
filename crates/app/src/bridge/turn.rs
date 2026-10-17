@@ -103,7 +103,7 @@ pub async fn send(
         cancel: Some(cancel),
         ..Default::default()
     };
-    let attached = Attached::new(target.root.clone());
+    let attached = Attached::new();
     let sink = Arc::new(ChannelSink::new(emit).attached(attached.clone()));
     let mut chat = start(runtime, store, target)
         .await
@@ -287,7 +287,7 @@ mod tests {
             .await
             .unwrap()
             .expect("the thread has a network attachment");
-        let views = crate::attachment::views(session.attachments(), root.path());
+        let views = crate::attachment::views(session.attachments());
         assert!(matches!(
             views.as_slice(),
             [loon_dive_ipc::AttachmentView::Network(view)] if view.state == loon_dive_ipc::AttachmentState::Open

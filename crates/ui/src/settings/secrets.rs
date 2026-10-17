@@ -468,6 +468,7 @@ pub fn SecretDetail(state: SecretsState) -> impl IntoView {
                     <h2>{name.clone()}</h2>
                     <span class="secret-uses">"Used by "<Uses uses=secret.used_by.clone() files=true /></span>
                 </div>
+                {secret.description.clone().map(|text| view! { <div class="secret-about">{crate::chats::turn::markdown_view(&text)}</div> })}
                 <section class="secret-section">
                     <h3>"Resolves from"</h3>
                     <ol class="secret-ladder">
@@ -789,6 +790,7 @@ mod tests {
             env_value: env.then(|| "••••env".to_string()),
             project_value: project.then(|| "••••proj".to_string()),
             shared_value: shared.then(|| "••••shared".to_string()),
+            description: None,
         }
     }
 

@@ -2,7 +2,7 @@ use graph_runtime::workbench::{ArtifactKind, NetworkView, Start};
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftItem, DraftKind,
     DraftNetwork, DraftNode, DraftRestate, DraftStart, DraftTest, FactState, NodeSecret,
-    NodeStatus,
+    NodeStatus, TestSecret,
 };
 
 pub fn start(spec: &DraftStart) -> Start {
@@ -20,39 +20,6 @@ fn kind(kind: ArtifactKind) -> DraftKind {
         ArtifactKind::Agent => DraftKind::Agent,
         ArtifactKind::Plan => DraftKind::Plan,
         ArtifactKind::Tool => DraftKind::Tool,
-    }
-}
-
-pub fn needed_secrets(yaml: &str) -> Vec<String> {
-    let Ok(doc) = serde_yaml::from_str::<serde_yaml::Value>(yaml) else {
-        return Vec::new();
-    };
-    let Some(env) = doc.get("env").and_then(|env| env.as_mapping()) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = env
-        .values()
-        .filter_map(|value| value.as_str())
-        .flat_map(graph_core::secrets::env_references)
-        .filter(|reference| {
-            reference.default.is_none() && graph_core::secrets::is_secret_name(reference.name)
-        })
-        .map(|reference| reference.name.to_string())
-        .collect();
-    names.sort();
-    names.dedup();
-    names
-}
-
-pub fn mark_secrets(network: &mut DraftNetwork, root: &std::path::Path) {
-    let workspace = graph_runtime::runtime::Workspace::new(root);
-    let system = graph_runtime::secrets::Secrets::system();
-    for secret in network
-        .nodes
-        .iter_mut()
-        .flat_map(|node| node.secrets.iter_mut())
-    {
-        secret.set = graph_runtime::secrets::reveal(&system, &workspace, &secret.name).is_some();
     }
 }
 
@@ -93,13 +60,13 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                 builder: node.builder.clone(),
                 note: node.note.clone(),
                 secrets: node
-                    .yaml
-                    .as_deref()
-                    .filter(|_| node.kind == ArtifactKind::Tool)
-                    .map(needed_secrets)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|name| NodeSecret { name, set: false })
+                    .secrets
+                    .iter()
+                    .map(|secret| NodeSecret {
+                        name: secret.name.clone(),
+                        set: secret.set,
+                        description: secret.description.clone(),
+                    })
                     .collect(),
             })
             .collect(),
@@ -165,6 +132,17 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
             }
         }),
         testing: view.testing.clone(),
+        test_secrets: view
+            .test_secrets
+            .iter()
+            .map(|secret| TestSecret {
+                name: secret.name.clone(),
+                tools: secret.tools.clone(),
+                description: secret.description.clone(),
+                set: secret.set,
+            })
+            .collect(),
+        waiting_on_secrets: view.waiting_on_secrets,
     }
 }
 
@@ -182,16 +160,6 @@ pub fn plan_item(doc: &graph_core::pipeline::doc::PlanDoc, dirty: bool) -> Draft
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_tool_needs_the_secrets_its_env_reads_without_a_default() {
-        let yaml = "name: crawl\nenv:\n  KEY: ${CRAWL4AI_API_KEY}\n  URL: ${CRAWL4AI_URL:-http://x}\n  BOTH: \"${CRAWL4AI_API_KEY}:${OTHER_TOKEN}\"\n";
-        assert_eq!(
-            needed_secrets(yaml),
-            vec!["CRAWL4AI_API_KEY".to_string(), "OTHER_TOKEN".to_string()]
-        );
-        assert!(needed_secrets("name: plain\n").is_empty());
-    }
 
     #[test]
     fn starts_map_to_workbench_modes() {

@@ -87,6 +87,7 @@ fn needing(mut nodes: Vec<DraftNode>, name: &str) -> Vec<DraftNode> {
     nodes[0].secrets.push(loon_dive_ipc::NodeSecret {
         name: name.into(),
         set: false,
+        description: Some("A Slack bot token (`xoxb-…`). Create one under [Your apps › OAuth](https://api.slack.com/apps).".into()),
     });
     nodes
 }

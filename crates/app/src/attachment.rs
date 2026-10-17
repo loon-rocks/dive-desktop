@@ -2,13 +2,11 @@ use crate::draft;
 use graph_runtime::attachment::AttachmentHost;
 use graph_runtime::workbench::attachment::{NetworkAttachment, NetworkState};
 use loon_dive_ipc::{AttachmentState, AttachmentView, NetworkAttachmentView};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-pub fn network_view(network: &NetworkAttachment, root: &Path) -> AttachmentView {
+pub fn network_view(network: &NetworkAttachment) -> AttachmentView {
     let current = network.attachment_view();
-    let mut converted = draft::network(&current.network);
-    draft::mark_secrets(&mut converted, root);
+    let converted = draft::network(&current.network);
     let dirty = current.plan.as_ref().is_some_and(|plan| plan.dirty);
     AttachmentView::Network(NetworkAttachmentView {
         state: match current.state {
@@ -22,27 +20,24 @@ pub fn network_view(network: &NetworkAttachment, root: &Path) -> AttachmentView 
     })
 }
 
-pub fn view(host: &Arc<dyn AttachmentHost>, root: &Path) -> Option<AttachmentView> {
+pub fn view(host: &Arc<dyn AttachmentHost>) -> Option<AttachmentView> {
     host.as_any()
         .downcast_ref::<NetworkAttachment>()
-        .map(|network| network_view(network, root))
+        .map(network_view)
 }
 
-pub fn views(hosts: &[Arc<dyn AttachmentHost>], root: &Path) -> Vec<AttachmentView> {
-    hosts.iter().filter_map(|host| view(host, root)).collect()
+pub fn views(hosts: &[Arc<dyn AttachmentHost>]) -> Vec<AttachmentView> {
+    hosts.iter().filter_map(view).collect()
 }
 
+#[derive(Default)]
 pub struct Attached {
     hosts: OnceLock<Vec<Arc<dyn AttachmentHost>>>,
-    root: PathBuf,
 }
 
 impl Attached {
-    pub fn new(root: PathBuf) -> Arc<Self> {
-        Arc::new(Self {
-            hosts: OnceLock::new(),
-            root,
-        })
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
     }
 
     pub fn hold(&self, hosts: &[Arc<dyn AttachmentHost>]) {
@@ -54,6 +49,6 @@ impl Attached {
             .get()?
             .iter()
             .find(|host| host.kind() == kind)
-            .and_then(|host| view(host, &self.root))
+            .and_then(view)
     }
 }

@@ -18,7 +18,7 @@ pub use chat::{
     ThreadView, ToolCallState, ToolCard, ValueField,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
-pub use draft::{ActResult, AttachmentState, AttachmentView, NetworkAttachmentView};
+pub use draft::{ActResult, AttachmentState, AttachmentView, NetworkAttachmentView, TestSecret};
 pub use draft::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftItem, DraftKind,
     DraftNetwork, DraftNode, DraftRestate, DraftStart, DraftTest, FactState, NodeSecret,

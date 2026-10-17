@@ -141,6 +141,7 @@ mod tests {
             name: name.into(),
             field: format!("env.{name}"),
             default: default.map(str::to_string),
+            description: None,
         }
     }
 
@@ -158,6 +159,7 @@ mod tests {
             env_value: None,
             project_value: None,
             shared_value: in_use.map(|_| "****9f2c".into()),
+            description: None,
         }
     }
 

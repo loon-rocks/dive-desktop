@@ -35,6 +35,8 @@ pub struct ToolSecret {
     pub name: String,
     pub field: String,
     pub default: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

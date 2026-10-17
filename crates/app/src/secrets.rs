@@ -82,6 +82,7 @@ pub fn view(root: &Path) -> SecretsView {
         .iter()
         .map(|entry| SecretItem {
             name: entry.name.clone(),
+            description: entry.description.clone(),
             state: state(&entry.status),
             used_by: entry
                 .references
@@ -150,6 +151,7 @@ mod tests {
             field: field.to_string(),
             pack: pack.map(str::to_string),
             has_default: false,
+            description: None,
         }
     }
 

@@ -291,7 +291,7 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
     );
     let root = shell.root().await;
     if let Some(session) = bridge::turn::open(&runtime, store, id, root.clone()).await? {
-        view.attachments = attachment::views(session.attachments(), &root);
+        view.attachments = attachment::views(session.attachments());
     }
     Ok(view)
 }
@@ -317,7 +317,7 @@ async fn attachment_act(
     shell.open(Some(root.clone())).await;
     Ok(loon_dive_ipc::ActResult {
         message: result.as_str().map(str::to_string),
-        attachments: attachment::views(session.attachments(), &root),
+        attachments: attachment::views(session.attachments()),
     })
 }
 

@@ -134,6 +134,17 @@ pub struct DraftNode {
 pub struct NodeSecret {
     pub name: String,
     pub set: bool,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestSecret {
+    pub name: String,
+    pub tools: Vec<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub set: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +176,10 @@ pub struct DraftNetwork {
     pub designs: Option<DraftDesigns>,
     #[serde(default)]
     pub testing: Option<String>,
+    #[serde(default)]
+    pub test_secrets: Vec<TestSecret>,
+    #[serde(default)]
+    pub waiting_on_secrets: bool,
 }
 
 impl DraftNetwork {

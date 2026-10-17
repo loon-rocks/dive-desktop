@@ -54,6 +54,8 @@ pub struct SecretItem {
     pub env_value: Option<String>,
     pub project_value: Option<String>,
     pub shared_value: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 impl SecretItem {
@@ -99,6 +101,10 @@ mod tests {
                 env_value: Some("••••3f9a".to_string()),
                 project_value: None,
                 shared_value: Some("••••Q2wA".to_string()),
+                description: Some(
+                    "A Linear API key from [Settings › API](https://linear.app/settings/api)."
+                        .to_string(),
+                ),
             }],
             store_available: true,
             store_reason: None,
