@@ -27,6 +27,8 @@ The fix is one general idea, **attachments**: a thread can carry things it works
    - **Nothing to show:** a view with nothing in it has no button. A page whose pane has nothing at all, like an empty state, has no rail.
 
    It is a design-system component (`ds::ViewRail`), so any section's right pane can use it, not only chats.
+
+   The left side gets the same treatment: the nav becomes a 52px icon rail on the window's left edge. From the top: the project picker (an icon button that opens the project menu beside the rail), then Chats, Agents, Plans, Tools and Packs, and at the foot Settings and the left pane's show/hide button. The left pane holds only the current section's content: its heading with the project's name under it, its actions and its list. With the pane closed, the rail stays.
 7. **Starting a draft is starting a chat** with `network_drafter`: from "Build something new", from an item's edit entry point (with its `DraftStart` context, as today) or by picking the agent in a new chat. The backend attaches the network on the first send, because the agent reads networks.
 8. **Lifecycle.**
    - **Save** marks the attachment saved; its view shows what was saved and where. The thread stays in Threads as a chat, and another message reopens the draft.
