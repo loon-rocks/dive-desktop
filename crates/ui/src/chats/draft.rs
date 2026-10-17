@@ -248,9 +248,10 @@ pub fn DraftPage(state: DraftState, on_delete: Callback<()>) -> impl IntoView {
         >
         <section class="chat" aria-label="Draft">
             <header class="chat-head">
-                <h1>"Draft"</h1>
-                {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
-                <span class="ds-spacer"></span>
+                <div class="chat-head-title">
+                    <h1>"Draft"</h1>
+                    {move || (!state.active.get().is_empty()).then(|| view! { <Chip kind=Kind::Agent name=state.active.get() /> })}
+                </div>
                 <Button variant=Variant::Ghost on_click=on_delete>"Delete"</Button>
             </header>
             <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
