@@ -53,17 +53,18 @@ pub fn ChatPage(
         >
         <section class="chat" aria-label="Chat">
             <header class="chat-head">
-                <h1 title=title>{title}</h1>
-                {move || agents().map(|(owner, active)| view! {
-                    <span class="chat-route">
-                        {(!owner.is_empty() && owner != active).then(|| view! {
-                            <Chip kind=Kind::Agent name=owner />
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="handed off to"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
-                        })}
-                        <Chip kind=Kind::Agent name=active />
-                    </span>
-                })}
-                <span class="ds-spacer"></span>
+                <div class="chat-head-title">
+                    <h1 title=title>{title}</h1>
+                    {move || agents().map(|(owner, active)| view! {
+                        <span class="chat-route">
+                            {(!owner.is_empty() && owner != active).then(|| view! {
+                                <Chip kind=Kind::Agent name=owner />
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="handed off to"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+                            })}
+                            <Chip kind=Kind::Agent name=active />
+                        </span>
+                    })}
+                </div>
                 <Show when=move || state.selected.get().is_some()>
                     <Button variant=Variant::Ghost on_click=Callback::new(delete)>"Delete"</Button>
                 </Show>

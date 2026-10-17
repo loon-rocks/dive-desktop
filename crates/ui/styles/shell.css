@@ -702,14 +702,27 @@ body {
 }
 
 .chat-head {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: 1fr minmax(0, 720px) 1fr;
   align-items: center;
-  gap: 12px;
   box-sizing: border-box;
   height: 53px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border);
+}
+
+.chat-head-title {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.chat-head > .ds-button {
+  grid-column: 3;
+  justify-self: end;
 }
 
 .chat-route {
