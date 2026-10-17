@@ -66,6 +66,7 @@ pub struct Segment {
     pub ms: u64,
     pub label: String,
     pub shade: usize,
+    pub decision: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +114,7 @@ fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
         ms,
         label: names.join(" \u{b7} "),
         shade: 0,
+        decision: false,
     });
     batch.clear();
 }
@@ -174,6 +176,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     ms,
                     label: format!("{name} \u{b7} {model} \u{b7} {}", duration(ms)),
                     shade,
+                    decision: *decision,
                 });
             }
             Call::Tool {

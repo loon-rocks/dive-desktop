@@ -37,6 +37,7 @@
   --shadow: rgba(27, 27, 25, 0.12);
 
   --agent: #6b46c1;
+  --decide: #3f7d9e;
   --agent-tint: #f0ebfa;
   --agent-ink: #5a37a8;
   --plan: #0e7c74;
@@ -101,6 +102,7 @@
   --shadow: rgba(0, 0, 0, 0.5);
 
   --agent: #8b6ce0;
+  --decide: #6aa8c9;
   --agent-tint: #403e5c;
   --agent-ink: #c4b2f7;
   --plan: #1b9c91;

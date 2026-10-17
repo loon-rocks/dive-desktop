@@ -3203,6 +3203,14 @@ button.shape-row:not(:disabled):hover {
   color: color-mix(in srgb, var(--agent) 30%, var(--surface));
 }
 
+.turn-strip-seg.model.decide {
+  background: var(--decide);
+}
+
+.turn-key-icon.decide {
+  color: var(--decide);
+}
+
 .pm-pill.model-kind {
   display: inline-flex;
   align-items: center;

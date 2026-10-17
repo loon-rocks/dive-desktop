@@ -197,7 +197,11 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
         .iter()
         .map(|segment| {
             let class = match (segment.model, segment.failed) {
-                (true, _) => format!("turn-strip-seg model shade-{}", segment.shade % 4),
+                (true, _) => format!(
+                    "turn-strip-seg model shade-{}{}",
+                    segment.shade % 4,
+                    if segment.decision { " decide" } else { "" }
+                ),
                 (false, true) => "turn-strip-seg failed".to_string(),
                 (false, false) => "turn-strip-seg tool".to_string(),
             };
@@ -221,7 +225,7 @@ fn waterfall(stats: TurnStats, in_flight: Option<(bool, u64)>) -> AnyView {
                     let hover = format!("{} role \u{b7} {}", role.role, role.models.join(", "));
                     view! {
                         <span title=hover>
-                            <span class=format!("turn-key-icon shade-{}", index % 4)><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
+                            <span class=format!("turn-key-icon shade-{}{}", index % 4, if role.decision { " decide" } else { "" })><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
                             {format!("{} {} \u{b7} {}", role.role, duration(role.ms), plural(role.calls, "call", "calls"))}
                         </span>
                     }
