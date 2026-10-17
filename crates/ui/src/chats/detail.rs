@@ -302,10 +302,11 @@ fn NetworkView(
                 match attached.item {
                     None => view! {
                         <h2>"Network"</h2>
-                        <p class="muted">{match attached.saved {
-                            Some(saved) => saved,
-                            None => "Nothing drafted yet. Describe what you want to build.".to_string(),
-                        }}</p>
+                        {match (attached.saved, state.sending.get()) {
+                            (Some(saved), _) => view! { <p class="muted">{saved}</p> }.into_any(),
+                            (None, true) => view! { <StatusLabel status=Status::Running text="The drafter is working out what to build" /> }.into_any(),
+                            (None, false) => view! { <p class="muted">"Nothing drafted yet. Describe what you want to build."</p> }.into_any(),
+                        }}
                     }
                     .into_any(),
                     Some(item) => item_view(item, save, discard, saving).into_any(),
@@ -423,6 +424,12 @@ pub fn ChatDetail(
             <CallPane call back=Callback::new(move |_| state.call.set(None)) />
         })}
         {move || showing(PaneView::Network).then(|| view! { <NetworkView state set_secret refresh /> })}
+        {move || (showing(PaneView::Usage) && state.view.with(Option::is_none) && state.sending.get()).then(|| view! {
+            <section class="detail-panel">
+                <h2>"Usage"</h2>
+                <StatusLabel status=Status::Running text="Usage appears when this first turn finishes" />
+            </section>
+        })}
         {move || state.view.get().filter(|_| showing(PaneView::Usage)).map(|view| {
             let id = view.summary.id.clone();
             let blocks = group(view.entries.clone());

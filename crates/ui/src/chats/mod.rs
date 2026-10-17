@@ -157,11 +157,28 @@ impl ChatState {
         if !live.is_empty() {
             return live;
         }
-        self.view.with(|view| {
+        let saved = self.view.with(|view| {
             view.as_ref()
                 .map(|view| view.attachments.clone())
                 .unwrap_or_default()
-        })
+        });
+        if saved.is_empty() && self.seed.with(Option::is_some) {
+            return vec![AttachmentView::Network(NetworkAttachmentView {
+                state: loon_dive_ipc::AttachmentState::Open,
+                saved: None,
+                network: loon_dive_ipc::DraftNetwork::default(),
+                item: None,
+            })];
+        }
+        saved
+    }
+
+    pub fn starting_agent(self) -> String {
+        match self.seed.get() {
+            Some(start) if start.kind.is_none() => "front_desk".to_string(),
+            Some(_) => "network_drafter".to_string(),
+            None => self.agent.get(),
+        }
     }
 
     pub fn network(self) -> Option<NetworkAttachmentView> {

@@ -98,7 +98,7 @@ pub fn ChatPage(
                 view=state.view
                 pending=state.pending
                 live=state.live
-                author=Signal::derive(move || state.view.get().map(|view| view.summary.active).unwrap_or_else(|| state.agent.get()))
+                author=Signal::derive(move || state.view.get().map(|view| view.summary.active).unwrap_or_else(|| state.starting_agent()))
                 error=state.error
             >
                 {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
