@@ -24,9 +24,9 @@ pub fn summary(thread: &RuntimeSummary) -> ThreadSummary {
 }
 
 pub fn roles(runtime: &Runtime) -> BTreeMap<String, String> {
-    runtime
-        .agent_set()
-        .iter()
+    graph_runtime::workbench::agents::workbench_only()
+        .into_iter()
+        .chain(runtime.agent_set().iter())
         .map(|doc| (doc.name.clone(), doc.model.clone()))
         .collect()
 }
