@@ -242,16 +242,16 @@ fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
                 </div>
                 <p class="hint">{format!("Called by {}{}", call.author, call.ms.map(|ms| format!(" \u{b7} {}", duration(ms))).unwrap_or_default())}</p>
             </header>
-            {call.error.map(|error| view! {
-                <div class="call-detail-part">
-                    <h3>"Error"</h3>
-                    <pre class="yaml call-detail-error">{error}</pre>
-                </div>
-            })}
             {call.input.map(|input| view! {
                 <div class="call-detail-part">
                     <h3>"Input"</h3>
                     <Yaml text=input label="Input" />
+                </div>
+            })}
+            {call.error.map(|error| view! {
+                <div class="call-detail-part">
+                    <h3>"Error"</h3>
+                    <pre class="yaml call-detail-error">{error}</pre>
                 </div>
             })}
         </section>
