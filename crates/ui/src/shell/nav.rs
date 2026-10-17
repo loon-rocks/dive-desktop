@@ -18,6 +18,7 @@ pub fn NavRail(
     current: RwSignal<Section>,
     workspace: RwSignal<Option<WorkspaceState>>,
     #[prop(into)] open: Signal<bool>,
+    #[prop(into)] enabled: Signal<bool>,
     toggle: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -26,13 +27,14 @@ pub fn NavRail(
             <ProjectPicker workspace />
             {Section::PRIMARY
                 .into_iter()
-                .map(|section| view! { <RailItem section current open toggle /> })
+                .map(|section| view! { <RailItem section current enabled toggle /> })
                 .collect_view()}
             <span class="ds-spacer"></span>
-            <RailItem section=Section::Settings current open toggle />
+            <RailItem section=Section::Settings current enabled toggle />
             <button
                 type="button"
                 class="rail-item"
+                disabled=move || !enabled.get()
                 aria-label=move || if open.get() { "Hide left sidebar" } else { "Show left sidebar" }
                 title=move || if open.get() { "Hide left sidebar (\u{2318}B)" } else { "Show left sidebar (\u{2318}B)" }
                 aria-expanded=move || open.get().to_string()
@@ -54,7 +56,7 @@ pub fn NavRail(
 fn RailItem(
     section: Section,
     current: RwSignal<Section>,
-    open: Signal<bool>,
+    enabled: Signal<bool>,
     toggle: Callback<()>,
 ) -> impl IntoView {
     view! {
@@ -65,10 +67,10 @@ fn RailItem(
             title=section.label()
             aria-current=move || (current.get() == section).then_some("page")
             on:click=move |_| {
-                if current.get_untracked() == section && !open.get_untracked() {
-                    toggle.run(());
-                } else {
+                if current.get_untracked() != section {
                     current.set(section);
+                } else if enabled.get_untracked() {
+                    toggle.run(());
                 }
             }
         >

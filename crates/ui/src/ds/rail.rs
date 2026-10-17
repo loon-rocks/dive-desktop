@@ -48,6 +48,7 @@ pub fn ViewRail(
     #[prop(into)] open: Signal<bool>,
     choose: Callback<&'static str>,
     toggle: Callback<()>,
+    #[prop(into)] enabled: Signal<bool>,
 ) -> impl IntoView {
     view! {
         <nav class="view-rail" aria-label="Detail views">
@@ -71,6 +72,7 @@ pub fn ViewRail(
             <button
                 type="button"
                 class="view-rail-button"
+                disabled=move || !enabled.get()
                 aria-label=move || if open.get() { "Hide detail panel" } else { "Show detail panel" }
                 title=move || if open.get() { "Hide detail panel (\u{2325}\u{2318}B)" } else { "Show detail panel (\u{2325}\u{2318}B)" }
                 aria-expanded=move || open.get().to_string()

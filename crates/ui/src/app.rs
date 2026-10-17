@@ -222,7 +222,68 @@ pub fn App() -> impl IntoView {
             let _ = ipc::update_settings(&next).await;
         });
     };
-    let toggle = move |pane: Pane| save(panes::toggle(&settings.get_untracked(), pane));
+    let left_has = move || {
+        matches!(
+            current.get(),
+            Section::Chats | Section::Agents | Section::Plans | Section::Tools
+        )
+    };
+    let left = move || settings.get().left_pane && left_has();
+    let blank = move || {
+        current.get() == Section::Chats
+            && problems_free(workspace)
+            && crate::chats::start::chat_blank(chats)
+    };
+    let rail_views = move || -> Vec<RailView> {
+        if blank() || !problems_free(workspace) {
+            return Vec::new();
+        }
+        match current.get() {
+            Section::Chats => pane_views(&chats.attachments())
+                .into_iter()
+                .map(|pane| match pane {
+                    PaneView::Network => RailView {
+                        key: "network",
+                        label: "Network",
+                        icon: RailIcon::Network,
+                    },
+                    PaneView::Usage => RailView {
+                        key: "usage",
+                        label: "Usage",
+                        icon: RailIcon::Usage,
+                    },
+                })
+                .collect(),
+            Section::Settings if !matches!(settings_tab.get(), Tab::Secrets | Tab::Models) => {
+                Vec::new()
+            }
+            Section::DesignSystem => Vec::new(),
+            _ => vec![RailView {
+                key: "details",
+                label: "Details",
+                icon: RailIcon::Details,
+            }],
+        }
+    };
+    let rail_current = move || -> Option<&'static str> {
+        match current.get() {
+            Section::Chats => Some(match chats.current_pane() {
+                PaneView::Network => "network",
+                PaneView::Usage => "usage",
+            }),
+            _ => Some("details"),
+        }
+    };
+    let right = move || settings.get().right_pane && !rail_views().is_empty();
+    let toggle = move |pane: Pane| {
+        let has = match pane {
+            Pane::Left => left_has(),
+            Pane::Right => !rail_views().is_empty(),
+        };
+        if has {
+            save(panes::toggle(&settings.get_untracked(), pane));
+        }
+    };
     let resizing = RwSignal::new(false);
     let _resize_move = window_event_listener(leptos::ev::mousemove, move |event| {
         if !resizing.get_untracked() {
@@ -233,11 +294,11 @@ pub fn App() -> impl IntoView {
             .and_then(|width| width.as_f64())
             .unwrap_or_default();
         let left = if settings.with_untracked(|s| s.left_pane) {
-            232.0
+            NAV_RAIL + 232.0
         } else {
-            0.0
+            NAV_RAIL
         };
-        let width = panes::right_width(window, left, f64::from(event.client_x()));
+        let width = panes::right_width(window - VIEW_RAIL, left, f64::from(event.client_x()));
         if settings.with_untracked(|s| s.right_width) != width {
             settings.update(|s| s.right_width = width);
         }
@@ -296,53 +357,6 @@ pub fn App() -> impl IntoView {
         now
     });
 
-    let left = move || settings.get().left_pane;
-    let blank = move || {
-        current.get() == Section::Chats
-            && problems_free(workspace)
-            && crate::chats::start::chat_blank(chats)
-    };
-    let right = move || settings.get().right_pane && !blank();
-    let rail_views = move || -> Vec<RailView> {
-        if blank() || !problems_free(workspace) {
-            return Vec::new();
-        }
-        match current.get() {
-            Section::Chats => pane_views(&chats.attachments())
-                .into_iter()
-                .map(|pane| match pane {
-                    PaneView::Network => RailView {
-                        key: "network",
-                        label: "Network",
-                        icon: RailIcon::Network,
-                    },
-                    PaneView::Usage => RailView {
-                        key: "usage",
-                        label: "Usage",
-                        icon: RailIcon::Usage,
-                    },
-                })
-                .collect(),
-            Section::Settings if !matches!(settings_tab.get(), Tab::Secrets | Tab::Models) => {
-                Vec::new()
-            }
-            Section::DesignSystem => Vec::new(),
-            _ => vec![RailView {
-                key: "details",
-                label: "Details",
-                icon: RailIcon::Details,
-            }],
-        }
-    };
-    let rail_current = move || -> Option<&'static str> {
-        match current.get() {
-            Section::Chats => Some(match chats.current_pane() {
-                PaneView::Network => "network",
-                PaneView::Usage => "usage",
-            }),
-            _ => Some("details"),
-        }
-    };
     let problems = move || match workspace.get().map(|state| state.status) {
         Some(WorkspaceStatus::Failed { problems }) => Some(problems),
         _ => None,
@@ -359,6 +373,7 @@ pub fn App() -> impl IntoView {
                 current
                 workspace
                 open=Signal::derive(left)
+                enabled=Signal::derive(left_has)
                 toggle=Callback::new(move |_| toggle(Pane::Left))
             />
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
@@ -536,6 +551,7 @@ pub fn App() -> impl IntoView {
                     }
                 })
                 toggle=Callback::new(move |_| toggle(Pane::Right))
+                enabled=Signal::derive(move || !rail_views().is_empty())
             />
             <SecretDialog
                 state=secrets
@@ -566,6 +582,10 @@ pub fn App() -> impl IntoView {
         </div>
     }
 }
+
+const NAV_RAIL: f64 = 52.0;
+
+const VIEW_RAIL: f64 = 44.0;
 
 fn problems_free(workspace: RwSignal<Option<WorkspaceState>>) -> bool {
     !matches!(
