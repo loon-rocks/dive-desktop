@@ -28,7 +28,7 @@ body {
   gap: 4px;
   width: 52px;
   padding: 44px 8px 12px;
-  background: var(--nav);
+  background: var(--surface);
   border-right: 1px solid var(--nav-border);
 }
 
@@ -48,7 +48,7 @@ body {
 
 .rail-item:hover,
 .rail-item.open {
-  background: var(--raised);
+  background: var(--pane);
 }
 
 .rail-item:focus-visible {
@@ -57,7 +57,7 @@ body {
 }
 
 .rail-item[aria-current="page"] {
-  background: var(--surface);
+  background: var(--raised);
   color: var(--ink);
 }
 
