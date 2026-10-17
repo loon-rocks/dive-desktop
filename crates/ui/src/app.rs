@@ -250,6 +250,31 @@ pub fn App() -> impl IntoView {
         });
     };
     let toggle = move |pane: Pane| save(panes::toggle(&settings.get_untracked(), pane));
+    let resizing = RwSignal::new(false);
+    let _resize_move = window_event_listener(leptos::ev::mousemove, move |event| {
+        if !resizing.get_untracked() {
+            return;
+        }
+        let window = web_sys::window()
+            .and_then(|window| window.inner_width().ok())
+            .and_then(|width| width.as_f64())
+            .unwrap_or_default();
+        let left = if settings.with_untracked(|s| s.left_pane) {
+            232.0
+        } else {
+            0.0
+        };
+        let width = panes::right_width(window, left, f64::from(event.client_x()));
+        if settings.with_untracked(|s| s.right_width) != width {
+            settings.update(|s| s.right_width = width);
+        }
+    });
+    let _resize_end = window_event_listener(leptos::ev::mouseup, move |_| {
+        if resizing.get_untracked() {
+            resizing.set(false);
+            save(settings.get_untracked());
+        }
+    });
 
     crate::shell::titlebar::install();
     let _shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
@@ -315,7 +340,12 @@ pub fn App() -> impl IntoView {
     };
 
     view! {
-        <div class="shell" class:ready=move || ready.get()>
+        <div
+            class="shell"
+            class:ready=move || ready.get()
+            class:resizing=move || resizing.get()
+            style=move || format!("--right-width: {}px", settings.get().right_width)
+        >
             <div class="pane-slot left" class:collapsed=move || !left() inert=move || !left()>
                 <Nav current workspace activity chats agents plans tools start_draft on_hide=Callback::new(move |_| toggle(Pane::Left)) />
             </div>
@@ -386,6 +416,24 @@ pub fn App() -> impl IntoView {
                 </Show>
             </main>
             <div class="pane-slot right" class:collapsed=move || !right() inert=move || !right()>
+                <div
+                    class="pane-resize"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize the detail panel"
+                    title="Drag to resize, double-click to reset"
+                    on:mousedown=move |event| {
+                        if event.button() == 0 {
+                            event.prevent_default();
+                            resizing.set(true);
+                        }
+                    }
+                    on:dblclick=move |_| {
+                        let mut next = settings.get_untracked();
+                        next.right_width = Settings::default().right_width;
+                        save(next);
+                    }
+                ></div>
                 <aside class="detail" aria-label="Detail panel">
                     {move || match current.get() {
                         Section::Agents => view! {

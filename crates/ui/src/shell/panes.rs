@@ -15,6 +15,18 @@ pub fn toggle(settings: &Settings, pane: Pane) -> Settings {
     next
 }
 
+pub const RIGHT_MIN: u32 = 280;
+pub const RIGHT_MAX: u32 = 640;
+pub const MAIN_MIN: f64 = 480.0;
+
+pub fn right_width(window: f64, left: f64, pointer: f64) -> u32 {
+    let room = (window - left - MAIN_MIN).max(RIGHT_MIN as f64);
+    (window - pointer)
+        .min(room)
+        .clamp(RIGHT_MIN as f64, RIGHT_MAX as f64)
+        .round() as u32
+}
+
 pub type Detail = (crate::section::Section, Option<String>);
 
 pub fn reveals(before: Option<&Detail>, now: &Detail, from_nothing: bool) -> bool {
@@ -65,6 +77,15 @@ mod tests {
             &step(Some("E2")),
             true
         ));
+    }
+
+    #[test]
+    fn the_right_pane_stays_between_its_limits_and_leaves_the_main_column_room() {
+        assert_eq!(right_width(1280.0, 232.0, 880.0), 400);
+        assert_eq!(right_width(1280.0, 232.0, 1200.0), RIGHT_MIN);
+        assert_eq!(right_width(1280.0, 232.0, 100.0), 568);
+        assert_eq!(right_width(1800.0, 0.0, 100.0), RIGHT_MAX);
+        assert_eq!(right_width(900.0, 232.0, 100.0), RIGHT_MIN);
     }
 
     #[test]

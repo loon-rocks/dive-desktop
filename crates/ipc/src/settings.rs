@@ -22,6 +22,7 @@ pub struct Settings {
     pub theme: ThemeChoice,
     pub left_pane: bool,
     pub right_pane: bool,
+    pub right_width: u32,
     pub onboarding: Onboarding,
 }
 
@@ -31,6 +32,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             left_pane: true,
             right_pane: true,
+            right_width: 360,
             onboarding: Onboarding::default(),
         }
     }
@@ -45,6 +47,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
         assert_eq!(settings.theme, ThemeChoice::Dark);
         assert!(settings.left_pane && settings.right_pane);
+        assert_eq!(settings.right_width, 360);
         assert_eq!(settings.onboarding, Onboarding::default());
     }
 
@@ -54,6 +57,7 @@ mod tests {
             theme: ThemeChoice::Light,
             left_pane: false,
             right_pane: true,
+            right_width: 420,
             onboarding: Onboarding {
                 step: 3,
                 finished: false,

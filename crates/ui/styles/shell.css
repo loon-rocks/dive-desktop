@@ -274,7 +274,8 @@ body {
 
 .detail {
   flex: none;
-  width: 360px;
+  width: var(--right-width, 360px);
+  max-width: max(280px, calc(100vw - 712px));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -372,7 +373,44 @@ body {
 .pane-slot.right {
   position: relative;
   justify-content: flex-start;
-  width: 360px;
+  width: var(--right-width, 360px);
+  max-width: max(280px, calc(100vw - 712px));
+}
+
+.pane-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.pane-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 120ms ease-out 80ms;
+}
+
+.pane-resize:hover::after,
+.shell.resizing .pane-resize::after {
+  opacity: 1;
+}
+
+.shell.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.shell.ready.resizing .pane-slot {
+  transition: none;
 }
 
 .pane-slot.collapsed {

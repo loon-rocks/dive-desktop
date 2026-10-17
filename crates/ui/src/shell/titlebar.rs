@@ -8,7 +8,7 @@ pub const HEIGHT: i32 = 40;
 const CONTROLS: &str = "a, button, input, select, textarea, label, summary, \
     [contenteditable]:not([contenteditable='false']), [tabindex]:not([tabindex='-1']), \
     [role='button'], [role='link'], [role='menuitem'], [role='tab'], [role='checkbox'], \
-    [role='radio'], [role='switch'], [role='option'], [data-tauri-drag-region]";
+    [role='radio'], [role='switch'], [role='option'], [role='separator'], [data-tauri-drag-region]";
 
 fn on_control(event: &web_sys::MouseEvent) -> bool {
     event

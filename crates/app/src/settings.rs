@@ -38,6 +38,7 @@ mod tests {
             theme: ThemeChoice::Dark,
             left_pane: false,
             right_pane: false,
+            right_width: 480,
             onboarding: loon_dive_ipc::Onboarding {
                 step: 2,
                 finished: false,
