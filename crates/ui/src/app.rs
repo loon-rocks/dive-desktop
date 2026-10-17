@@ -379,7 +379,14 @@ pub fn App() -> impl IntoView {
                     }
                     .into_any(),
                     (None, Section::Packs) => view! {
-                        <PackPage state=packs />
+                        <PackPage
+                            state=packs
+                            show_detail=Callback::new(move |_| {
+                                if !settings.get_untracked().right_pane {
+                                    toggle(Pane::Right);
+                                }
+                            })
+                        />
                     }
                     .into_any(),
                     (None, Section::Agents) => view! {

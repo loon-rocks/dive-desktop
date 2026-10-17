@@ -96,7 +96,8 @@ fn picked(state: PacksState) -> Option<Pick> {
     state.selected.get().map(Pick::Installed)
 }
 
-fn choose(state: PacksState, pick: Pick) {
+fn choose(state: PacksState, pick: Pick, show_detail: Callback<()>) {
+    show_detail.run(());
     match pick {
         Pick::Preview => state.select_preview(),
         Pick::Installed(name) => state.select_installed(name),
@@ -151,7 +152,7 @@ fn pack_icon(size: u32) -> impl IntoView {
 }
 
 #[component]
-pub fn PackPage(state: PacksState) -> impl IntoView {
+pub fn PackPage(state: PacksState, show_detail: Callback<()>) -> impl IntoView {
     let tab_button = move |tab: PackTab, label: &'static str, count: Option<Signal<usize>>| {
         view! {
             <button
@@ -212,7 +213,7 @@ pub fn PackPage(state: PacksState) -> impl IntoView {
                         let button_pick = entry.pick.clone();
                         let action = if entry.installed { "Manage" } else { "Install" };
                         view! {
-                            <li class="pack-card" class:selected=selected on:click=move |_| choose(state, pick.clone())>
+                            <li class="pack-card" class:selected=selected on:click=move |_| choose(state, pick.clone(), show_detail)>
                                 <div class="pack-card-icon">{pack_icon(22)}</div>
                                 <div class="pack-card-body">
                                     <span class="pack-card-name">
@@ -234,7 +235,7 @@ pub fn PackPage(state: PacksState) -> impl IntoView {
                                     class=if entry.installed { "ds-button secondary" } else { "ds-button pack-card-install" }
                                     on:click=move |event| {
                                         event.stop_propagation();
-                                        choose(state, button_pick.clone());
+                                        choose(state, button_pick.clone(), show_detail);
                                     }
                                 >
                                     {action}
