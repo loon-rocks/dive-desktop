@@ -68,3 +68,9 @@ A draft session is a thread with the same entry kinds as a chat. Drafts should t
 3. Builder runs show as subagent blocks live and after reopening, in drafts and in chats.
 4. Chats look and behave as before, apart from subagent blocks.
 5. Lint and tests pass, and `mise run shots` renders the chat and draft screens.
+
+## Verified
+
+- Unit tests cover the derivation of the interview, restate, confirmed and test cards, the hiding of context notes, subagent detail, event translation, and the live subagent lines.
+- The card derivation ran over a real draft thread (a research-agent network). It produced the interview card, two restates, the confirmed divider, the test answer and four builder runs, and no context notes showed.
+- `mise run shots` rendered the interview, restate, build and save boards and a chat thread in light and dark.
