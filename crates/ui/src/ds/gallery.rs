@@ -1,6 +1,7 @@
 use super::button::{Button, Variant};
 use super::card::Card;
 use super::chip::Chip;
+use super::diff::Diff;
 use super::draft_row::{DraftRow, DraftState};
 use super::edges::{Edge, EdgeLegend};
 use super::header::DetailHeader;
@@ -49,6 +50,13 @@ fn ThemeColumn(theme: &'static str) -> impl IntoView {
                     {Status::ALL.into_iter().map(|status| view! { <StatusLabel status /> }).collect_view()}
                     <StatusLabel status=Status::Failed text="test failed · revising" />
                 </div>
+            </Board>
+            <Board title="Diff">
+                <Diff
+                    before="steps:\n  - id: search\n    input:\n      time_range: \"{{input.time_range}}\"\n"
+                    after="steps:\n  - id: search\n    input:\n      time_range: \"{{input.time_range | default: null}}\"\n"
+                    label="scored_search.yaml"
+                />
             </Board>
             <Board title="Tags and badges">
                 <div class="gallery-row">

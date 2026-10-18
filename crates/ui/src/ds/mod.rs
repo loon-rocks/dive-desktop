@@ -2,6 +2,7 @@ pub mod button;
 pub mod card;
 pub mod chip;
 pub mod dialog;
+pub mod diff;
 pub mod draft_row;
 pub mod edges;
 pub mod fields;

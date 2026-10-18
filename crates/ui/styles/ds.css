@@ -963,3 +963,55 @@
   background: var(--testing-bg);
   color: var(--testing-fg);
 }
+
+.ds-diff {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+}
+
+.ds-diff-label {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--row-divider);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ds-diff-lines {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+.ds-diff-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  padding: 0 10px;
+  color: var(--ink-2);
+}
+
+.ds-diff-line.removed {
+  background: var(--failed-bg);
+  color: var(--failed-fg);
+}
+
+.ds-diff-line.added {
+  background: var(--ready-bg);
+  color: var(--ready-fg);
+}
+
+.ds-diff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ds-diff-gap {
+  padding: 0 10px 0 28px;
+  color: var(--faint);
+}
