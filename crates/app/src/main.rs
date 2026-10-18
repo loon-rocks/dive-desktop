@@ -6,6 +6,7 @@ mod bridge;
 mod chat;
 mod config;
 mod draft;
+mod edit;
 mod log;
 mod models;
 mod packs;
@@ -289,6 +290,7 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
         &chat::roles(&runtime),
         &chat::decision_roles(&runtime),
     );
+    view.editable = edit::Editable::of(&runtime).of_calls(edit::call_names(&detail.entries));
     let root = shell.root().await;
     if let Some(session) = bridge::turn::open(&runtime, store, id, root.clone()).await? {
         view.attachments = attachment::views(session.attachments());
@@ -316,8 +318,9 @@ async fn attachment_act(
         .map_err(|error| format!("{error:#}"))?;
     shell.open(Some(root.clone())).await;
     Ok(loon_dive_ipc::ActResult {
-        message: result.as_str().map(str::to_string),
+        message: edit::act_message(&result),
         attachments: attachment::views(session.attachments()),
+        saved: edit::save_result(&result),
     })
 }
 
@@ -708,6 +711,11 @@ async fn send_message(
 ) -> Result<SendResult, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    let begins = thread.is_none() && draft.as_ref().is_some_and(DraftStart::is_edit);
+    let start = match &draft {
+        Some(spec) if thread.is_none() => Some(edit::start(&runtime, store.as_ref(), spec).await?),
+        _ => None,
+    };
     let runs = runs.inner().clone();
     let run = start_run(&app, &runs, "Chat", channel);
     let result = bridge::turn::send(
@@ -716,10 +724,10 @@ async fn send_message(
         bridge::turn::Target {
             thread,
             agent: agent.as_deref(),
-            draft: draft.as_ref().map(draft::start),
+            draft: start,
             root: shell.root().await,
         },
-        &message,
+        (!begins || !message.trim().is_empty()).then_some(message.as_str()),
         run.emit,
         asks.inner().clone(),
         run.on_wait,

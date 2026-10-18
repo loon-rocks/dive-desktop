@@ -401,7 +401,7 @@ pub fn ToolAddMenu(
                 <div class="add-menu-list" role="menu" aria-label="Add">
                     <button type="button" role="menuitem" on:click=move |_| {
                         close();
-                        start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: None, thread: None });
+                        start_draft.run(DraftStart { kind: Some(DraftKind::Tool), ..Default::default() });
                     }>
                         <span class="add-menu-title"><TypeIcon kind=Kind::Tool size=12 />"New tool"</span>
                         <span class="add-menu-note">"Draft it in chat with tool_drafter"</span>

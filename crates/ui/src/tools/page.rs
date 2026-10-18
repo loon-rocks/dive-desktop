@@ -21,7 +21,7 @@ use crate::shell::ask;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    DraftKind, DraftStart, McpServerInfo, NewMcpServer, ToolGroup, ToolInfo, TryResult,
+    DraftKind, DraftStart, EditItem, McpServerInfo, NewMcpServer, ToolGroup, ToolInfo, TryResult,
 };
 
 const SERVER_PREVIEW: usize = 6;
@@ -103,8 +103,11 @@ fn ToolView(
             )
         })
     });
-    let editable = tool.group == ToolGroup::User;
-    let short = tool.short.clone();
+    let editable = tool.group != ToolGroup::Mcp;
+    let short = match tool.group {
+        ToolGroup::User => tool.short.clone(),
+        _ => tool.name.clone(),
+    };
     let body = tool.clone();
     let description = tool.description.clone();
     let mut tabs = vec![Tab::new(
@@ -129,7 +132,7 @@ fn ToolView(
             tabs
         >
             {editable.then(|| view! {
-                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Tool), name: Some(short.clone()), thread: None }))>
+                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Tool, name: short.clone() }], None)))>
                     "Edit in chat"
                 </Button>
             })}

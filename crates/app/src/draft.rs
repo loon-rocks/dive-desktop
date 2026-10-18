@@ -68,6 +68,14 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                         description: secret.description.clone(),
                     })
                     .collect(),
+                origin: node.origin.to_string(),
+                pack: node.pack.clone(),
+                path: node
+                    .path
+                    .as_deref()
+                    .map(|path| crate::workspace::abbreviate(std::path::Path::new(path))),
+                base: node.base.clone(),
+                changed: node.changed,
             })
             .collect(),
         edges: view
@@ -167,23 +175,25 @@ mod tests {
             start(&DraftStart {
                 kind: None,
                 name: None,
-                thread: None
+                thread: None,
+                ..Default::default()
             }),
             Start::FrontDesk
         ));
         assert!(matches!(
-            start(&DraftStart { kind: None, name: None, thread: Some("t1".into()) }),
+            start(&DraftStart { kind: None, name: None, thread: Some("t1".into()), ..Default::default() }),
             Start::Resume(id) if id == "t1"
         ));
         assert!(matches!(
-            start(&DraftStart { kind: Some(DraftKind::Tool), name: Some("greet".into()), thread: None }),
+            start(&DraftStart { kind: Some(DraftKind::Tool), name: Some("greet".into()), thread: None, ..Default::default() }),
             Start::Tool(Some(name)) if name == "greet"
         ));
         assert!(matches!(
             start(&DraftStart {
                 kind: Some(DraftKind::Plan),
                 name: None,
-                thread: None
+                thread: None,
+                ..Default::default()
             }),
             Start::Plan(None)
         ));

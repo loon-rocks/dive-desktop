@@ -451,6 +451,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     input,
                     error,
                     output,
+                    finished: state != ToolCallState::Pending,
                 });
                 GroupRow {
                     view: nest(format!("{key}/{index}"), name, failed, ms, nested, open),
@@ -483,6 +484,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     input,
                     error,
                     output,
+                    finished: state != ToolCallState::Pending,
                 });
                 GroupRow {
                     view: tool_row(name, glyph, class, label, open, ms.map(duration)),

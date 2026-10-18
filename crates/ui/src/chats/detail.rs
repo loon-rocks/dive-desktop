@@ -360,7 +360,7 @@ fn item_view(
 }
 
 #[component]
-fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView {
+pub fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView {
     let count = fields.len();
     (count > 0).then(|| {
         view! {
@@ -375,8 +375,36 @@ fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView {
     })
 }
 
+fn edit_button(call: &CallDetail, edit: Option<Callback<()>>) -> Option<AnyView> {
+    let edit = edit?;
+    let (label, icon) = if call.failed {
+        (
+            "Fix in a new chat",
+            view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z"></path></svg> }.into_any(),
+        )
+    } else {
+        (
+            "Improve in a new chat",
+            view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"></path></svg> }.into_any(),
+        )
+    };
+    Some(
+        view! {
+            <div class="call-detail-actions">
+                <Button variant=Variant::Primary on_click=edit>{icon}{label}</Button>
+            </div>
+        }
+        .into_any(),
+    )
+}
+
 #[component]
-fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
+fn CallPane(
+    call: CallDetail,
+    back: Callback<()>,
+    #[prop(optional)] edit: Option<Callback<()>>,
+) -> impl IntoView {
+    let action = edit_button(&call, edit);
     let kind = call_kind(&call.name);
     let (_, name) = crate::chats::turn::labelled(call.name.clone());
     let status = if call.failed {
@@ -398,6 +426,7 @@ fn CallPane(call: CallDetail, back: Callback<()>) -> impl IntoView {
                 </div>
                 <p class="hint">{format!("Called by {}{}", call.author, call.ms.map(|ms| format!(" \u{b7} {}", duration(ms))).unwrap_or_default())}</p>
             </header>
+            {action}
             <FieldsPart title="Input" fields=call.input.clone() />
             <FieldsPart title="Output" fields=call.output.clone() />
             {call.error.map(|error| view! {
@@ -420,10 +449,22 @@ pub fn ChatDetail(
     let showing =
         move |pane: PaneView| state.call.with(Option::is_none) && state.current_pane() == pane;
     view! {
-        {move || state.call.get().map(|call| view! {
-            <CallPane call back=Callback::new(move |_| state.call.set(None)) />
+        {move || state.call.get().map(|call| {
+            let item = state.view.with(|view| view.as_ref().and_then(|view| view.editable.get(&call.name).cloned()));
+            let edit = item
+                .filter(|_| call.finished && !state.sending.get())
+                .map(|item| {
+                    let call = call.clone();
+                    Callback::new(move |_: ()| state.edit_call(item.clone(), &call))
+                });
+            match edit {
+                Some(edit) => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) edit /> }.into_any(),
+                None => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) /> }.into_any(),
+            }
         })}
         {move || showing(PaneView::Network).then(|| view! { <NetworkView state set_secret refresh /> })}
+        {move || showing(PaneView::Items).then(|| view! { <super::edit::ItemsView state refresh /> })}
+        {move || showing(PaneView::Evidence).then(|| view! { <super::edit::EvidencePane state /> })}
         {move || (showing(PaneView::Usage) && state.view.with(Option::is_none) && state.sending.get()).then(|| view! {
             <section class="detail-panel">
                 <h2>"Usage"</h2>
@@ -532,6 +573,7 @@ mod tests {
             },
             usage: Vec::new(),
             attachments: Vec::new(),
+            editable: Default::default(),
             entries: vec![
                 EntryView::User {
                     text: "hi".into(),

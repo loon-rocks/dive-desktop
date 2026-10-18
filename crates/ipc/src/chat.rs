@@ -183,6 +183,8 @@ pub struct ThreadView {
     pub usage: Vec<AgentUsage>,
     #[serde(default)]
     pub attachments: Vec<crate::draft::AttachmentView>,
+    #[serde(default)]
+    pub editable: std::collections::BTreeMap<String, crate::draft::EditItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -254,6 +256,13 @@ mod tests {
                 cost_usd: None,
             }],
             attachments: Vec::new(),
+            editable: std::collections::BTreeMap::from([(
+                "plan__release_digest".to_string(),
+                crate::draft::EditItem {
+                    kind: crate::draft::DraftKind::Plan,
+                    name: "release_digest".to_string(),
+                },
+            )]),
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""kind":"tool""#), "{text}");

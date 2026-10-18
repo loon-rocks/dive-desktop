@@ -1,6 +1,7 @@
 pub mod blocks;
 pub mod conversation;
 pub mod detail;
+pub mod edit;
 pub mod fixtures;
 pub mod follow;
 pub mod list;
@@ -18,8 +19,8 @@ use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    AgentSummary, AttachmentView, DraftStart, NetworkAttachmentView, RunEvent, ThreadSummary,
-    ThreadView,
+    AgentSummary, AttachmentView, DraftStart, EditItem, EvidenceView, NetworkAttachmentView,
+    RunEvent, SaveResult, ThreadSummary, ThreadView,
 };
 
 pub const DEFAULT_AGENT: &str = "chat";
@@ -34,6 +35,7 @@ pub struct CallDetail {
     pub input: Vec<loon_dive_ipc::ValueField>,
     pub error: Option<String>,
     pub output: Vec<loon_dive_ipc::ValueField>,
+    pub finished: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -62,22 +64,41 @@ pub struct ChatState {
     pub pane: RwSignal<Option<PaneView>>,
     pub acting: RwSignal<bool>,
     pub approved_tests: RwSignal<Vec<Option<String>>>,
+    pub next_test: RwSignal<Vec<Option<String>>>,
+    pub skipped: RwSignal<Option<String>>,
+    pub saved: RwSignal<Option<SaveResult>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaneView {
     Network,
+    Items,
+    Evidence,
     Usage,
 }
 
-pub fn pane_views(attachments: &[AttachmentView]) -> Vec<PaneView> {
+pub fn pane_views(attachments: &[AttachmentView], editing: bool) -> Vec<PaneView> {
     attachments
         .iter()
         .map(|attachment| match attachment {
+            AttachmentView::Network(network) if editing || network.network.is_edit() => {
+                PaneView::Items
+            }
             AttachmentView::Network(_) => PaneView::Network,
+            AttachmentView::Evidence(_) => PaneView::Evidence,
         })
         .chain([PaneView::Usage])
         .collect()
+}
+
+pub const TEST_EDITS: &str = "Test the edits against the evidence.";
+
+pub fn test_message(evidence: bool) -> &'static str {
+    if evidence {
+        TEST_EDITS
+    } else {
+        "Test the edits. Suggest an input if there isn't one yet."
+    }
 }
 
 impl ChatState {
@@ -101,6 +122,9 @@ impl ChatState {
             pane: RwSignal::new(None),
             acting: RwSignal::new(false),
             approved_tests: RwSignal::new(Vec::new()),
+            next_test: RwSignal::new(Vec::new()),
+            skipped: RwSignal::new(None),
+            saved: RwSignal::new(None),
         }
     }
 
@@ -150,6 +174,8 @@ impl ChatState {
         self.node.set(None);
         self.notes.set(Vec::new());
         self.pane.set(None);
+        self.skipped.set(None);
+        self.saved.set(None);
     }
 
     pub fn attachments(self) -> Vec<AttachmentView> {
@@ -177,8 +203,41 @@ impl ChatState {
         saved
     }
 
+    pub fn editing(self) -> bool {
+        self.seed
+            .with(|seed| seed.as_ref().is_some_and(DraftStart::is_edit))
+            || self
+                .attachments()
+                .iter()
+                .any(|attachment| match attachment {
+                    AttachmentView::Network(network) => network.network.is_edit(),
+                    AttachmentView::Evidence(_) => true,
+                })
+    }
+
+    pub fn evidence(self) -> Option<EvidenceView> {
+        self.attachments()
+            .into_iter()
+            .find_map(|attachment| match attachment {
+                AttachmentView::Evidence(evidence) => Some(evidence),
+                AttachmentView::Network(_) => None,
+            })
+    }
+
+    pub fn source(self) -> Option<(String, String)> {
+        let thread = self.evidence()?.thread;
+        let title = self.threads.with(|threads| {
+            threads
+                .iter()
+                .find(|summary| summary.id == thread)
+                .map(|summary| summary.title.clone())
+        })?;
+        Some((thread, title))
+    }
+
     pub fn starting_agent(self) -> String {
         match self.seed.get() {
+            Some(start) if start.is_edit() => "network_editor".to_string(),
             Some(start) if start.kind.is_none() => "front_desk".to_string(),
             Some(_) => "network_drafter".to_string(),
             None => self.agent.get(),
@@ -188,14 +247,14 @@ impl ChatState {
     pub fn network(self) -> Option<NetworkAttachmentView> {
         self.attachments()
             .into_iter()
-            .map(|attachment| match attachment {
-                AttachmentView::Network(network) => network,
+            .find_map(|attachment| match attachment {
+                AttachmentView::Network(network) => Some(network),
+                AttachmentView::Evidence(_) => None,
             })
-            .next()
     }
 
     pub fn current_pane(self) -> PaneView {
-        let views = pane_views(&self.attachments());
+        let views = pane_views(&self.attachments(), self.editing());
         self.pane
             .get()
             .filter(|chosen| views.contains(chosen))
@@ -203,6 +262,10 @@ impl ChatState {
     }
 
     pub fn start_draft(self, start: DraftStart) {
+        if start.is_edit() {
+            self.begin_edit(start);
+            return;
+        }
         match start.thread.clone() {
             Some(id) => self.open(id),
             None => {
@@ -210,6 +273,62 @@ impl ChatState {
                 self.seed.set(Some(start));
             }
         }
+    }
+
+    pub fn begin_edit(self, start: DraftStart) {
+        if self.sending.get_untracked() {
+            return;
+        }
+        self.new_chat();
+        self.seed.set(Some(start));
+        self.dispatch(String::new());
+    }
+
+    pub fn edit_call(self, item: EditItem, call: &CallDetail) {
+        let Some(thread) = self.selected.get_untracked() else {
+            return;
+        };
+        self.begin_edit(DraftStart::edit(
+            vec![item],
+            Some(loon_dive_ipc::EvidenceSource {
+                thread,
+                call: call.id.clone(),
+            }),
+        ));
+    }
+
+    pub fn test_edits(self) {
+        let thread = self.selected.get_untracked();
+        self.next_test.update(|next| {
+            if !next.contains(&thread) {
+                next.push(thread);
+            }
+        });
+        self.send_text(test_message(self.evidence().is_some()).to_string());
+    }
+
+    fn take_next_test(self, thread: &Option<String>) -> bool {
+        let mut taken = false;
+        self.next_test.update(|next| {
+            if let Some(at) = next.iter().position(|seen| seen == thread) {
+                next.remove(at);
+                taken = true;
+            }
+        });
+        taken
+    }
+
+    pub fn skip_test(self) {
+        self.skipped.set(self.selected.get_untracked());
+        self.pane.set(Some(PaneView::Items));
+    }
+
+    pub fn save_shown(self) -> bool {
+        let skipped = self.skipped.get().is_some() && self.skipped.get() == self.selected.get();
+        self.network().is_some_and(|attached| {
+            let network = &attached.network;
+            network.is_edit() && network.changed() > 0 && (network.tested || skipped)
+        })
     }
 
     pub fn act(
@@ -229,6 +348,8 @@ impl ChatState {
                     if let Some(message) = result.message {
                         self.notes.update(|notes| notes.push(message));
                     }
+                    self.skipped.set(None);
+                    self.saved.set(result.saved);
                     self.view.update(|view| {
                         if let Some(view) = view {
                             view.attachments = result.attachments;
@@ -314,9 +435,17 @@ impl ChatState {
     }
 
     pub fn send_text(self, text: String) {
+        if text.trim().is_empty() {
+            return;
+        }
+        self.dispatch(text);
+    }
+
+    fn dispatch(self, text: String) {
         if self.sending.get_untracked() {
             return;
         }
+        self.skipped.set(None);
         let thread = self.selected.get_untracked();
         let seed = thread
             .is_none()
@@ -325,7 +454,8 @@ impl ChatState {
         let agent = (thread.is_none() && seed.is_none()).then(|| self.agent.get_untracked());
         self.sending.set(true);
         self.error.set(None);
-        self.pending.set(Some(text.clone()));
+        self.pending
+            .set((!text.trim().is_empty()).then(|| text.clone()));
         self.live
             .set(Some(Transcript::started(js_sys::Date::now())));
         let key = thread.clone();
@@ -346,7 +476,10 @@ impl ChatState {
                     } = &event
                     {
                         let fields = ask::fields(schema);
-                        if ask::is_test_approval(step, &fields) && self.tests_approved(&key) {
+                        if ask::is_test_approval(step, &fields)
+                            && (self.tests_approved(&key)
+                                || (step == "test_network" && self.take_next_test(&key)))
+                        {
                             let (id, answer) = (*id, ask::approval(&fields, default.as_ref()));
                             spawn_local(async move {
                                 let _ = ipc::answer(id, Some(answer)).await;
@@ -379,6 +512,8 @@ impl ChatState {
                         }
                     });
                 }
+                self.next_test
+                    .update(|next| next.retain(|key| *key != thread));
                 self.seed.set(None);
                 self.selected.set(Some(id.clone()));
                 if let Ok(view) = ipc::thread(&id).await {
@@ -399,6 +534,20 @@ impl ChatState {
             });
         }
     }
+}
+
+pub fn edit_title(start: &DraftStart, evidence: Option<&EvidenceView>) -> String {
+    let verb = match (evidence, &start.evidence) {
+        (Some(evidence), _) if evidence.error.is_some() => "Fix",
+        (Some(_), _) | (None, Some(_)) => "Improve",
+        (None, None) => "Edit",
+    };
+    let named: Vec<String> = start
+        .items
+        .iter()
+        .map(|item| format!("{} {}", item.kind.label(), item.name))
+        .collect();
+    format!("{verb} {}", named.join(", "))
 }
 
 pub fn route(owner: &str, active: &str) -> String {
@@ -423,6 +572,56 @@ pub fn ago(now_ms: f64, then_ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_is_titled_like_the_thread_graph_opens() {
+        let item = EditItem {
+            kind: loon_dive_ipc::DraftKind::Plan,
+            name: "scored_search".into(),
+        };
+        let plain = DraftStart::edit(vec![item.clone()], None);
+        assert_eq!(edit_title(&plain, None), "Edit plan scored_search");
+        let from_call = DraftStart::edit(
+            vec![item],
+            Some(loon_dive_ipc::EvidenceSource {
+                thread: "t".into(),
+                call: "c".into(),
+            }),
+        );
+        assert_eq!(edit_title(&from_call, None), "Improve plan scored_search");
+    }
+
+    #[test]
+    fn edit_threads_show_items_and_evidence_before_usage() {
+        let network = AttachmentView::Network(NetworkAttachmentView {
+            state: loon_dive_ipc::AttachmentState::Open,
+            saved: None,
+            network: loon_dive_ipc::DraftNetwork::default(),
+            item: None,
+        });
+        assert_eq!(
+            pane_views(std::slice::from_ref(&network), false),
+            [PaneView::Network, PaneView::Usage]
+        );
+        let evidence = AttachmentView::Evidence(EvidenceView {
+            thread: "t".into(),
+            call: None,
+            item: EditItem {
+                kind: loon_dive_ipc::DraftKind::Tool,
+                name: "x".into(),
+            },
+            input: serde_json::Value::Null,
+            output: None,
+            error: None,
+            input_fields: Vec::new(),
+            output_fields: Vec::new(),
+        });
+        assert_eq!(
+            pane_views(&[network, evidence], true),
+            [PaneView::Items, PaneView::Evidence, PaneView::Usage]
+        );
+        assert_eq!(pane_views(&[], false), [PaneView::Usage]);
+    }
 
     #[test]
     fn a_handed_off_thread_shows_its_route() {

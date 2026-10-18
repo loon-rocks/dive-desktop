@@ -34,12 +34,12 @@ pub fn ChatPage(
             .view
             .get()
             .map(|view| view.summary.title)
-            .unwrap_or_else(|| {
-                if state.seed.get().is_some() {
-                    "New draft".to_string()
-                } else {
-                    "New chat".to_string()
+            .unwrap_or_else(|| match state.seed.get() {
+                Some(start) if start.is_edit() => {
+                    super::edit_title(&start, state.evidence().as_ref())
                 }
+                Some(_) => "New draft".to_string(),
+                None => "New chat".to_string(),
             })
     };
     let confirming = RwSignal::new(false);
@@ -85,11 +85,15 @@ pub fn ChatPage(
                 route=Signal::derive(agents)
                 deletable=Signal::derive(move || state.selected.get().is_some())
                 on_delete=Callback::new(move |_| confirming.set(true))
+                source=Signal::derive(move || state.source())
+                open_source=Callback::new(move |id: String| state.open(id))
             />
             <ConfirmDialog
                 open=confirming
                 title=Signal::derive(move || format!("Delete \u{201c}{}\u{201d}?", title()))
-                detail=Signal::derive(move || if state.network().is_some() {
+                detail=Signal::derive(move || if state.editing() {
+                    "This deletes the thread and any edits you haven't saved. Anything you saved stays saved.".to_string()
+                } else if state.network().is_some() {
                     "This deletes the thread and its draft network. Anything you saved stays saved.".to_string()
                 } else {
                     "This deletes the thread and its messages.".to_string()
@@ -108,6 +112,7 @@ pub fn ChatPage(
                 {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
             </Conversation>
             <SecretsStrip state />
+            <div class="gate-slot"><super::edit::GateStrip state /></div>
             <ChatComposer state />
         </section>
         </Show>
@@ -123,7 +128,7 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
             .map(|view| view.summary.active)
             .unwrap_or_else(|| {
                 if state.seed.get().is_some() {
-                    "network_drafter".to_string()
+                    state.starting_agent()
                 } else {
                     state.agent.get()
                 }
@@ -136,6 +141,14 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
             .is_some_and(|network| network.network.testing.is_some())
         {
             "Wait for the test to finish".to_string()
+        } else if state.editing()
+            && state
+                .network()
+                .is_some_and(|attached| attached.network.changed() > 0)
+        {
+            "Feedback on the edits".to_string()
+        } else if state.editing() {
+            "Feedback, or say go".to_string()
         } else if state.selected.get().is_some() {
             format!("Reply to {}", agent())
         } else {

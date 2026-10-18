@@ -16,7 +16,7 @@ use crate::ds::status::StatusLabel;
 use crate::ds::yaml;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{DraftKind, DraftStart, Origin, PlanItem, PlanView, StepItem};
+use loon_dive_ipc::{DraftKind, DraftStart, EditItem, Origin, PlanItem, PlanView, StepItem};
 use wasm_bindgen::JsCast;
 
 pub fn origin_label(item: &PlanItem) -> String {
@@ -106,7 +106,6 @@ fn plan_view(
 ) -> impl IntoView {
     let check_id = view.item.identifier.clone();
     let shown_id = view.item.identifier.clone();
-    let editable = view.item.origin == Origin::User;
     let edit_id = view.item.identifier.clone();
     let description = view.item.description.clone();
     let body = view.clone();
@@ -132,11 +131,9 @@ fn plan_view(
                 }
             })}
             <Button variant=Variant::Primary on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
-            {editable.then(|| view! {
-                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), name: Some(edit_id.clone()), thread: None }))>
-                    "Edit"
-                </Button>
-            })}
+            <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Plan, name: edit_id.clone() }], None)))>
+                "Edit in chat"
+            </Button>
             <Button on_click=Callback::new(move |_| {
                 validated.set(Some(check_id.clone()));
                 state.open(check_id.clone());

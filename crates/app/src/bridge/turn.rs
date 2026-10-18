@@ -48,7 +48,7 @@ pub async fn open(
     )
     .await
     .map_err(|error| format!("{error:#}"))?;
-    if start.attachment().is_none() {
+    if start.attachments().is_empty() {
         return Ok(None);
     }
     let sink: Arc<dyn graph_core::EventSink> = Arc::new(graph_core::NullSink);
@@ -78,7 +78,7 @@ pub async fn chat_turn(
             draft: None,
             root: std::env::temp_dir(),
         },
-        message,
+        Some(message),
         emit,
         asks,
         on_wait,
@@ -92,7 +92,7 @@ pub async fn send(
     runtime: &Runtime,
     store: Arc<dyn Store>,
     target: Target<'_>,
-    message: &str,
+    message: Option<&str>,
     emit: Emit,
     asks: Arc<Asks>,
     on_wait: OnWait,
@@ -104,7 +104,7 @@ pub async fn send(
         ..Default::default()
     };
     let attached = Attached::new();
-    let sink = Arc::new(ChannelSink::new(emit).attached(attached.clone()));
+    let sink = Arc::new(ChannelSink::new(emit.clone()).attached(attached.clone()));
     let mut chat = start(runtime, store, target)
         .await
         .map_err(|error| format!("{error:#}"))?
@@ -112,10 +112,16 @@ pub async fn send(
         .await
         .map_err(|error| format!("{error:#}"))?;
     attached.hold(chat.attachments());
-    let report = chat
-        .send(message)
-        .await
-        .map_err(|error| format!("{error:#}"))?;
+    for attachment in crate::attachment::views(chat.attachments()) {
+        emit(loon_dive_ipc::RunEvent::Attachment {
+            attachment: Box::new(attachment),
+        });
+    }
+    let report = match message {
+        Some(message) => chat.send(message).await,
+        None => chat.begin().await,
+    }
+    .map_err(|error| format!("{error:#}"))?;
     Ok(SendResult {
         thread_id: chat.thread().map(|meta| meta.id.clone()),
         active: report.turn.active,
@@ -274,7 +280,7 @@ mod tests {
                 draft: Some(Start::FrontDesk),
                 root: root.path().to_path_buf(),
             },
-            "build me a release notes network",
+            Some("build me a release notes network"),
             emit,
             Arc::new(Asks::default()),
             Arc::new(|_| {}),
@@ -292,6 +298,110 @@ mod tests {
             views.as_slice(),
             [loon_dive_ipc::AttachmentView::Network(view)] if view.state == loon_dive_ipc::AttachmentState::Open
         ));
+    }
+
+    #[tokio::test]
+    async fn an_edit_opens_its_item_with_the_evidence_and_proposes_without_a_message() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("tools")).unwrap();
+        std::fs::write(
+            dir.path().join("tools/word_count.yaml"),
+            "name: word_count\ndescription: Counts words\nkind: exec\ncommand: wc\nargs: [-l]\n",
+        )
+        .unwrap();
+        let mut config = graph_config::Config::default();
+        config.tools.paths = vec![dir.path().join("tools")];
+        config.plans.paths = Vec::new();
+        let provider: Arc<dyn ChatProvider> = Arc::new(Streaming);
+        let router = ModelRouter::with_providers(
+            HashMap::from([("scripted".to_string(), provider)]),
+            ModelRoles::from([(
+                "default",
+                ModelChoice {
+                    provider: "scripted".to_string(),
+                    model: "scripted".to_string(),
+                    temperature: None,
+                    description: None,
+                    fallbacks: Vec::new(),
+                    context_window: None,
+                },
+            )]),
+        );
+        let options = RuntimeOptions {
+            storage_backend: Some("memory".to_string()),
+            capture_content: false,
+        };
+        let runtime =
+            Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();
+        let store = runtime.store().unwrap();
+        let (emit, events) = collector();
+        let evidence = graph_runtime::evidence::Evidence {
+            thread: "source".to_string(),
+            call: Some("c1".to_string()),
+            item: graph_runtime::evidence::Item {
+                kind: graph_runtime::workbench::ArtifactKind::Tool,
+                name: "word_count".to_string(),
+            },
+            input: serde_json::json!({"text": "one two"}),
+            output: None,
+            error: Some("counted lines".to_string()),
+        };
+        let sent = send(
+            &runtime,
+            store.clone(),
+            Target {
+                thread: None,
+                agent: None,
+                draft: Some(Start::Edit {
+                    items: Vec::new(),
+                    evidence: Some(evidence),
+                }),
+                root: dir.path().to_path_buf(),
+            },
+            None,
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(sent.active, "network_editor");
+        let streamed: Vec<&'static str> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|event| match event {
+                RunEvent::Attachment { attachment } => Some(match attachment.as_ref() {
+                    loon_dive_ipc::AttachmentView::Network(_) => "network",
+                    loon_dive_ipc::AttachmentView::Evidence(_) => "evidence",
+                }),
+                _ => None,
+            })
+            .take(2)
+            .collect();
+        assert_eq!(streamed, ["network", "evidence"]);
+        let thread = sent.thread_id.unwrap();
+        let meta = store.get_thread(&thread).await.unwrap().unwrap();
+        assert_eq!(meta.title, "Fix tool word_count");
+        let session = open(&runtime, store, thread, dir.path().to_path_buf())
+            .await
+            .unwrap()
+            .expect("an edit thread has attachments");
+        let views = crate::attachment::views(session.attachments());
+        match views.as_slice() {
+            [loon_dive_ipc::AttachmentView::Network(network), loon_dive_ipc::AttachmentView::Evidence(evidence)] =>
+            {
+                let node = &network.network.nodes[0];
+                assert_eq!(node.name, "word_count");
+                assert_eq!(node.origin, "file");
+                assert!(node.base.is_some() && !node.changed);
+                assert!(network.network.is_edit());
+                assert_eq!(evidence.error.as_deref(), Some("counted lines"));
+                assert_eq!(evidence.item.name, "word_count");
+            }
+            other => panic!("expected the network and the evidence, got {other:?}"),
+        }
     }
 
     #[tokio::test]

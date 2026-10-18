@@ -8,7 +8,7 @@ use crate::ds::page::{ItemHead, Tab};
 use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentInfo, DraftKind, DraftStart, Origin};
+use loon_dive_ipc::{AgentInfo, DraftKind, DraftStart, EditItem, Origin};
 
 pub fn describe(
     name: &str,
@@ -58,7 +58,6 @@ pub fn AgentPage(
                 Some(agent) => {
                     let name = agent.name.clone();
                     let edit_name = agent.name.clone();
-                    let editable = agent.origin == Origin::User;
                     let description = agent.description.clone();
                     let tab = state.tab;
                     let pick = move |wanted: AgentTab| Tab::new(
@@ -80,11 +79,9 @@ pub fn AgentPage(
                             tabs=vec![pick(AgentTab::Overview), pick(AgentTab::Yaml), pick(AgentTab::Network)]
                         >
                             <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
-                            {editable.then(|| view! {
-                                <Button on_click=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), name: Some(edit_name.clone()), thread: None }))>
-                                    "Edit"
-                                </Button>
-                            })}
+                            <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Agent, name: edit_name.clone() }], None)))>
+                                "Edit in chat"
+                            </Button>
                         </ItemHead>
                         {move || match tab.get() {
                             AgentTab::Overview => view! { <AgentOverview agent=body.clone() state plans tools /> }.into_any(),

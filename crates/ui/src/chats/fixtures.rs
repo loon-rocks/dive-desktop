@@ -80,6 +80,11 @@ fn node(name: &str, kind: DraftKind, status: NodeStatus) -> DraftNode {
         builder: None,
         note: None,
         secrets: Vec::new(),
+        origin: String::new(),
+        pack: None,
+        path: None,
+        base: None,
+        changed: false,
     }
 }
 
@@ -270,6 +275,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
         entries,
         usage: Vec::new(),
         attachments: Vec::new(),
+        editable: Default::default(),
     }
 }
 

@@ -330,10 +330,11 @@ fn edge_class(kind: &str) -> &'static str {
 
 #[component]
 pub fn Diagram(network: DraftNetwork) -> impl IntoView {
+    let edit = network.is_edit();
     let nodes: Vec<DraftNode> = network
         .nodes
         .iter()
-        .filter(|node| node.sketched)
+        .filter(|node| node.sketched || edit)
         .cloned()
         .collect();
     let placed = layout(&nodes, &network.edges);
@@ -399,8 +400,8 @@ pub fn Diagram(network: DraftNetwork) -> impl IntoView {
                         <Node
                             kind=kind_of(node.kind)
                             name=node.name.clone()
-                            sub=if tested { "testing" } else { node.status.label() }
-                            state=node_state(node.status, tested)
+                            sub=if tested { "testing" } else if edit { edit_label(&node, network.tested) } else { node.status.label() }
+                            state=if edit { edit_state(&node, network.tested, tested) } else { node_state(node.status, tested) }
                             trail=false
                         />
                     </div>
@@ -497,8 +498,36 @@ fn Tests(tests: Vec<DraftTest>, testing: Option<String>) -> impl IntoView {
     }
 }
 
+pub fn edit_label(node: &DraftNode, tested: bool) -> &'static str {
+    match node.status {
+        NodeStatus::Drafting => "drafting",
+        NodeStatus::Question => "question",
+        NodeStatus::Failed => "failed",
+        _ if !node.changed => "unchanged",
+        _ if tested => "ready",
+        _ => "edited",
+    }
+}
+
+pub fn edit_state(node: &DraftNode, tested: bool, testing: bool) -> ItemState {
+    if testing {
+        return ItemState::Testing;
+    }
+    match edit_label(node, tested) {
+        "drafting" => ItemState::Running,
+        "failed" => ItemState::Failed,
+        "ready" => ItemState::Ready,
+        "edited" => ItemState::Draft,
+        _ => ItemState::Default,
+    }
+}
+
 pub fn save_path(node: &DraftNode, scope: Option<SaveScope>) -> String {
+    if let Some(path) = &node.path {
+        return path.clone();
+    }
     let dir = match node.kind {
+        DraftKind::Tool if node.origin == "builtin" => "tools/builtin",
         DraftKind::Tool => "tools",
         DraftKind::Plan => "plans",
         DraftKind::Agent => "agents",
@@ -507,32 +536,55 @@ pub fn save_path(node: &DraftNode, scope: Option<SaveScope>) -> String {
         Some(SaveScope::Everywhere) => "~/.config/graph",
         _ => "./.graph",
     };
-    format!("{root}/{dir}/{}.yaml", node.name)
+    let name = node.name.strip_prefix("builtin__").unwrap_or(&node.name);
+    format!("{root}/{dir}/{name}.yaml")
 }
 
-fn save_order(nodes: &[DraftNode]) -> Vec<DraftNode> {
+pub fn write_tag(node: &DraftNode) -> &'static str {
+    match node.origin.as_str() {
+        "file" => "overwrite",
+        "pack" => "pack copy",
+        "builtin" => "override",
+        _ => "new",
+    }
+}
+
+pub fn needs_scope(nodes: &[DraftNode]) -> bool {
+    nodes
+        .iter()
+        .any(|node| node.path.is_none() && matches!(node.origin.as_str(), "builtin" | "new" | ""))
+}
+
+pub fn save_order(nodes: &[DraftNode], edit: bool) -> Vec<DraftNode> {
     let rank = |kind: DraftKind| match kind {
         DraftKind::Tool => 0,
         DraftKind::Plan => 1,
         DraftKind::Agent => 2,
     };
-    let mut drafted: Vec<DraftNode> = nodes.iter().filter(|n| n.yaml.is_some()).cloned().collect();
+    let mut drafted: Vec<DraftNode> = nodes
+        .iter()
+        .filter(|n| if edit { n.changed } else { n.yaml.is_some() })
+        .cloned()
+        .collect();
     drafted.sort_by_key(|node| rank(node.kind));
     drafted
 }
 
 #[component]
-fn SaveView(
+pub fn SaveView(
     network: DraftNetwork,
     save: Callback<SaveChoice>,
     discard: Callback<()>,
     saving: RwSignal<bool>,
+    #[prop(optional)] edit: bool,
 ) -> impl IntoView {
     let scope = RwSignal::new(SaveScope::Project);
     let skip = RwSignal::new(Vec::<String>::new());
-    let nodes = save_order(&network.nodes);
+    let nodes = save_order(&network.nodes, edit);
+    let scoped = !edit || needs_scope(&nodes);
     let total = nodes.len();
     let count = move || total - skip.get().len();
+    let noun = if edit { "edits" } else { "network" };
     view! {
         <h3 class="pane-label">"Writes, in order"</h3>
         <div class="writes">
@@ -540,17 +592,25 @@ fn SaveView(
                 let name = node.name.clone();
                 let toggle = name.clone();
                 let path_node = node.clone();
+                let tag = if edit { write_tag(&node) } else { "new" };
+                let replaced = (edit && node.origin == "pack").then(|| view! {
+                    <span class="write-note">"graph pack update would replace it"</span>
+                });
                 view! {
                     <label class="write">
                         <input type="checkbox" prop:checked=move || !skip.get().contains(&name)
                             on:change=move |_| skip.update(|skip| if let Some(i) = skip.iter().position(|n| *n == toggle) { skip.remove(i); } else { skip.push(toggle.clone()); }) />
                         <TypeIcon kind=kind_of(node.kind) size=12 />
-                        <span class="mono write-path">{move || save_path(&path_node, Some(scope.get()))}</span>
-                        <span class="write-tag">"new"</span>
+                        <span class="write-where">
+                            <span class="mono write-path">{move || save_path(&path_node, Some(scope.get()))}</span>
+                            {replaced}
+                        </span>
+                        <span class="write-tag">{tag}</span>
                     </label>
                 }
             }).collect_view()}
         </div>
+        {scoped.then(|| view! {
         <h3 class="pane-label">"Save to"</h3>
         <div class="save-scope" role="radiogroup" aria-label="Save to">
             <label class="scope" class:chosen=move || scope.get() == SaveScope::Project>
@@ -562,10 +622,11 @@ fn SaveView(
                 "Everywhere"
             </label>
         </div>
+        })}
         <div class="pane-actions">
             <button type="button" class="ds-button primary" disabled=move || count() == 0 || saving.get()
-                on:click=move |_| save.run(SaveChoice { scope: Some(scope.get_untracked()), skip: skip.get_untracked() })>
-                {move || format!("Save network · {} files", count())}
+                on:click=move |_| save.run(SaveChoice { scope: scoped.then(|| scope.get_untracked()), skip: skip.get_untracked() })>
+                {move || format!("Save {noun} · {} files", count())}
             </button>
             <Button variant=Variant::Ghost on_click=discard>"Discard"</Button>
         </div>
@@ -864,6 +925,11 @@ mod tests {
             builder: None,
             note: None,
             secrets: Vec::new(),
+            origin: String::new(),
+            pack: None,
+            path: None,
+            base: None,
+            changed: false,
         }
     }
 
@@ -947,7 +1013,10 @@ mod tests {
         let y = |name: &str| placed.nodes.iter().find(|(n, ..)| n == name).unwrap().3;
         assert!(y("desk") < y("digest") && y("digest") < y("section"));
         assert!(placed.width <= 330.0, "{}", placed.width);
-        let order: Vec<String> = save_order(&nodes).into_iter().map(|n| n.name).collect();
+        let order: Vec<String> = save_order(&nodes, false)
+            .into_iter()
+            .map(|n| n.name)
+            .collect();
         assert_eq!(order, ["section", "digest", "desk"]);
         assert_eq!(
             save_path(&nodes[2], Some(SaveScope::Everywhere)),

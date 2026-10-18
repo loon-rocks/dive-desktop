@@ -36,7 +36,7 @@ pub fn ThreadList(
                                     on:click=move |_| {
                                         if draft {
                                             state.selected.set(Some(id.clone()));
-                                            start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: Some(id.clone()) });
+                                            start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: Some(id.clone()), ..Default::default() });
                                         } else {
                                             state.open(id.clone());
                                         }

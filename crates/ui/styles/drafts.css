@@ -632,3 +632,256 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+.edit-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--k, var(--border));
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.edit-item.agent { --k: var(--agent); }
+.edit-item.plan { --k: var(--plan); }
+.edit-item.tool { --k: var(--tool); }
+
+.edit-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.edit-item-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-item-where {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.edit-saved {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ready-border);
+  border-radius: var(--radius);
+  background: var(--ready-bg);
+  color: var(--ready-fg);
+  font-size: 12px;
+}
+
+.edit-saved ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-saved li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.write-where {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.write-where .write-path {
+  flex: none;
+}
+
+.write-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.edit-call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.edit-source {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+.edit-compare {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.edit-compare-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--row-divider);
+}
+
+.edit-compare-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.edit-compare-row + .edit-compare-row {
+  border-top: 1px solid var(--row-divider);
+}
+
+.edit-compare-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.edit-compare-row.bad .edit-compare-text {
+  color: var(--failed-fg);
+}
+
+.edit-compare-text {
+  margin: 0;
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.edit-compare-text .markdown p {
+  margin: 0;
+}
+
+.gate-slot {
+  padding: 0 24px;
+}
+
+.gate-slot:empty {
+  display: none;
+}
+
+.gate-strip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--testing-border);
+  border-radius: var(--radius);
+  background: var(--testing-bg);
+  font-size: 13px;
+}
+
+.gate-strip > svg {
+  flex: none;
+  color: var(--testing-fg);
+}
+
+.gate-strip-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.gate-strip-text b {
+  font-weight: 600;
+}
+
+.question.attach {
+  border-color: var(--testing-border);
+  border-top-width: 1px;
+  background: var(--testing-bg);
+}
+
+.attach-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.attach-head .question-prompt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.attach-reason {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.attach-reason .markdown p {
+  margin: 0;
+}
+
+.question-actions.end {
+  justify-content: flex-end;
+}
+
+.call-detail-actions {
+  display: flex;
+}
+
+.chat-source {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chat-source-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-source:hover .chat-source-text {
+  text-decoration: underline;
+}

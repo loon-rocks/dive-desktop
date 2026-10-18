@@ -118,8 +118,7 @@ pub fn Nav(
         Callback::new(move |_: ()| {
             start_draft.run(loon_dive_ipc::DraftStart {
                 kind: Some(kind),
-                name: None,
-                thread: None,
+                ..Default::default()
             })
         })
     };

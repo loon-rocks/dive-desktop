@@ -159,7 +159,7 @@ pub fn ChatStart(
                             <button
                                 type="button"
                                 class="start-card"
-                                on:click=move |_| start_draft.run(DraftStart { kind: None, name: None, thread: None })
+                                on:click=move |_| start_draft.run(DraftStart::default())
                             >
                                 <span class="start-card-title"><TypeIcon kind=Kind::Agent size=14 />"Build something new"</span>
                                 <span class="start-card-detail">"Start a draft with the drafter"</span>

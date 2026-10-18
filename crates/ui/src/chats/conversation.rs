@@ -13,7 +13,10 @@ pub fn ChatHead(
     #[prop(into)] route: Signal<Option<(String, String)>>,
     #[prop(into)] deletable: Signal<bool>,
     on_delete: Callback<()>,
+    #[prop(optional, into)] source: Option<Signal<Option<(String, String)>>>,
+    #[prop(optional)] open_source: Option<Callback<String>>,
 ) -> impl IntoView {
+    let source = move || source.and_then(|source| source.get());
     view! {
         <header class="chat-head">
             <div class="chat-head-title">
@@ -26,6 +29,17 @@ pub fn ChatHead(
                         })}
                         <Chip kind=Kind::Agent name=active />
                     </span>
+                })}
+                {move || source().map(|(id, title)| view! {
+                    <button
+                        type="button"
+                        class="chat-source"
+                        title=format!("Open \u{201c}{title}\u{201d}")
+                        on:click=move |_| if let Some(open) = open_source { open.run(id.clone()) }
+                    >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>
+                        <span class="chat-source-text">{format!("From \u{201c}{title}\u{201d}")}</span>
+                    </button>
                 })}
             </div>
             <Show when=move || deletable.get()>

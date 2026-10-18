@@ -69,6 +69,7 @@ pub fn view(
         entries,
         usage: usage(&detail.entries, prices),
         attachments: Vec::new(),
+        editable: Default::default(),
     }
 }
 

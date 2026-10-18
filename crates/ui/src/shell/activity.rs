@@ -43,11 +43,14 @@ pub fn ActivityIndicator(items: RwSignal<Vec<ActivityItem>>) -> impl IntoView {
 pub struct TestApprovals(pub Callback<()>);
 
 #[derive(Clone, Copy)]
-pub struct Answered(pub RwSignal<Vec<(u64, &'static str)>>);
+pub struct Answered(pub RwSignal<Vec<(u64, String)>>);
 
 #[component]
 pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
     let approval = ask::is_approval(&question.fields);
+    let attach = approval
+        .then(|| crate::chats::edit::attach_request(&question.step, &question.prompt))
+        .flatten();
     let approve_all = use_context::<TestApprovals>()
         .filter(|_| ask::is_test_approval(&question.step, &question.fields));
     let id = question.id;
@@ -58,12 +61,13 @@ pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoVi
         shared.0.with(|done| {
             done.iter()
                 .find(|(seen, _)| *seen == id)
-                .map(|(_, note)| *note)
+                .map(|(_, note)| note.clone())
         })
     };
     let fields = question.fields.clone();
     let default = question.default.clone();
-    let send = move |value: Option<serde_json::Value>, note: &'static str| {
+    let send = move |value: Option<serde_json::Value>, note: &str| {
+        let note = note.to_string();
         shared.0.update(|done| done.push((id, note)));
         spawn_local(async move {
             let _ = ipc::answer(id, value).await;
@@ -81,6 +85,51 @@ pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoVi
         }
     };
     let decline = move |_: ()| send(None, "Declined");
+    if let Some(request) = attach {
+        let fields = question.fields.clone();
+        let default = question.default.clone();
+        let kind = crate::chats::network::kind_of(request.item.kind);
+        let pack = crate::chats::edit::pack_of(&request.item.name).map(str::to_string);
+        let attached = format!(
+            "Attached the {} {}",
+            request.item.kind.label(),
+            request.item.name
+        );
+        let declined = format!("Declined attaching {}", request.item.name);
+        return view! {
+            <Show
+                when=move || answered().is_none()
+                fallback=move || view! { <p class="msg-meta">{move || answered().unwrap_or_default()}</p> }
+            >
+                <form class="question attach" on:submit={
+                    let fields = fields.clone();
+                    let default = default.clone();
+                    let attached = attached.clone();
+                    move |event: leptos::ev::SubmitEvent| {
+                        event.prevent_default();
+                        send(Some(ask::approval(&fields, default.as_ref())), &attached);
+                    }
+                }>
+                    <div class="attach-head">
+                        <b class="question-prompt">"Attach another item?"</b>
+                        <span class="ds-spacer"></span>
+                        <crate::ds::icons::TypeIcon kind size=13 />
+                        <span class="mono">{request.item.name.clone()}</span>
+                        {pack.clone().map(|pack| view! { <crate::ds::tag::Tag text=format!("{pack} pack") /> })}
+                    </div>
+                    {(!request.reason.is_empty()).then(|| view! { <div class="attach-reason">{crate::chats::turn::markdown_view(&request.reason)}</div> })}
+                    <div class="question-actions end">
+                        <Button on_click=Callback::new({
+                            let declined = declined.clone();
+                            move |_| send(None, &declined)
+                        })>"Decline"</Button>
+                        <button type="submit" class="ds-button primary">"Attach"</button>
+                    </div>
+                </form>
+            </Show>
+        }
+        .into_any();
+    }
     let all_fields = question.fields.clone();
     let all_default = question.default.clone();
     let approve_every = move |_: ()| {
@@ -145,6 +194,7 @@ pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoVi
             </form>
         </Show>
     }
+    .into_any()
 }
 
 #[cfg(test)]

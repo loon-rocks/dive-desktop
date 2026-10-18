@@ -250,13 +250,23 @@ pub fn App() -> impl IntoView {
             return Vec::new();
         }
         match current.get() {
-            Section::Chats => pane_views(&chats.attachments())
+            Section::Chats => pane_views(&chats.attachments(), chats.editing())
                 .into_iter()
                 .map(|pane| match pane {
                     PaneView::Network => RailView {
                         key: "network",
                         label: "Network",
                         icon: RailIcon::Network,
+                    },
+                    PaneView::Items => RailView {
+                        key: "items",
+                        label: "Items",
+                        icon: RailIcon::Items,
+                    },
+                    PaneView::Evidence => RailView {
+                        key: "evidence",
+                        label: "Evidence",
+                        icon: RailIcon::Evidence,
                     },
                     PaneView::Usage => RailView {
                         key: "usage",
@@ -284,6 +294,8 @@ pub fn App() -> impl IntoView {
         match current.get() {
             Section::Chats => Some(match chats.current_pane() {
                 PaneView::Network => "network",
+                PaneView::Items => "items",
+                PaneView::Evidence => "evidence",
                 PaneView::Usage => "usage",
             }),
             _ => Some("details"),
@@ -380,12 +392,27 @@ pub fn App() -> impl IntoView {
             .is_some_and(|attached| !attached.network.is_empty());
         let arrived = before.is_some_and(|(was_picked, had)| was_picked == picked && !had);
         if arrived && drafted && current.get_untracked() == Section::Chats {
-            chats.pane.set(Some(PaneView::Network));
+            chats.pane.set(Some(if chats.editing() {
+                PaneView::Items
+            } else {
+                PaneView::Network
+            }));
             if !settings.get_untracked().right_pane {
                 toggle(Pane::Right);
             }
         }
         (picked, drafted)
+    });
+
+    Effect::new(move |before: Option<bool>| {
+        let saving = chats.save_shown();
+        if saving && before == Some(false) && current.get_untracked() == Section::Chats {
+            chats.pane.set(Some(PaneView::Items));
+            if !settings.get_untracked().right_pane {
+                toggle(Pane::Right);
+            }
+        }
+        saving
     });
 
     let problems = move || match workspace.get().map(|state| state.status) {
@@ -575,6 +602,8 @@ pub fn App() -> impl IntoView {
                     }
                     match key {
                         "network" => chats.pane.set(Some(PaneView::Network)),
+                        "items" => chats.pane.set(Some(PaneView::Items)),
+                        "evidence" => chats.pane.set(Some(PaneView::Evidence)),
                         "usage" => chats.pane.set(Some(PaneView::Usage)),
                         _ => {}
                     }
@@ -601,9 +630,7 @@ pub fn App() -> impl IntoView {
                 save=Callback::new(save)
                 start_draft=Callback::new(move |prompt: String| {
                     chats.start_draft(loon_dive_ipc::DraftStart {
-                        kind: None,
-                        name: None,
-                        thread: None,
+                        ..Default::default()
                     });
                     chats.draft.set(prompt);
                     current.set(Section::Chats);

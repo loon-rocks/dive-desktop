@@ -3,6 +3,8 @@ use leptos::prelude::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RailIcon {
     Network,
+    Items,
+    Evidence,
     Usage,
     Details,
 }
@@ -22,6 +24,20 @@ fn icon(icon: RailIcon) -> AnyView {
                 <circle cx="18" cy="6" r="3" />
                 <circle cx="12" cy="18" r="3" />
                 <path d="M8 8l3 7M16 8l-3 7" />
+            </svg>
+        }
+        .into_any(),
+        RailIcon::Items => view! {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="6" rx="1.5" />
+                <rect x="3" y="14" width="18" height="6" rx="1.5" />
+            </svg>
+        }
+        .into_any(),
+        RailIcon::Evidence => view! {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l9 16H3z" />
+                <path d="M12 10v4M12 17h.01" />
             </svg>
         }
         .into_any(),

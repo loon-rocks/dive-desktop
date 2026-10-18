@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DraftKind {
     Agent,
@@ -9,12 +9,87 @@ pub enum DraftKind {
     Tool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl DraftKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::Plan => "plan",
+            Self::Tool => "tool",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct DraftStart {
     pub kind: Option<DraftKind>,
     pub name: Option<String>,
     #[serde(default)]
     pub thread: Option<String>,
+    #[serde(default)]
+    pub items: Vec<EditItem>,
+    #[serde(default)]
+    pub evidence: Option<EvidenceSource>,
+}
+
+impl DraftStart {
+    pub fn edit(items: Vec<EditItem>, evidence: Option<EvidenceSource>) -> Self {
+        Self {
+            items,
+            evidence,
+            ..Self::default()
+        }
+    }
+
+    pub fn is_edit(&self) -> bool {
+        !self.items.is_empty() || self.evidence.is_some()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct EditItem {
+    pub kind: DraftKind,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceSource {
+    pub thread: String,
+    pub call: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EvidenceView {
+    pub thread: String,
+    #[serde(default)]
+    pub call: Option<String>,
+    pub item: EditItem,
+    #[serde(default)]
+    pub input: Value,
+    #[serde(default)]
+    pub output: Option<Value>,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub input_fields: Vec<crate::chat::ValueField>,
+    #[serde(default)]
+    pub output_fields: Vec<crate::chat::ValueField>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedFile {
+    pub kind: DraftKind,
+    pub name: String,
+    pub path: String,
+    pub destination: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SaveResult {
+    pub saved: String,
+    #[serde(default)]
+    pub files: Vec<SavedFile>,
+    #[serde(default)]
+    pub untested: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -128,6 +203,16 @@ pub struct DraftNode {
     pub note: Option<String>,
     #[serde(default)]
     pub secrets: Vec<NodeSecret>,
+    #[serde(default)]
+    pub origin: String,
+    #[serde(default)]
+    pub pack: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub base: Option<String>,
+    #[serde(default)]
+    pub changed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +275,14 @@ impl DraftNetwork {
             && self.designs.is_none()
     }
 
+    pub fn is_edit(&self) -> bool {
+        self.restate.is_none() && self.nodes.iter().any(|node| node.base.is_some())
+    }
+
+    pub fn changed(&self) -> usize {
+        self.nodes.iter().filter(|node| node.changed).count()
+    }
+
     pub fn drafted(&self) -> usize {
         self.nodes.iter().filter(|node| node.yaml.is_some()).count()
     }
@@ -250,6 +343,42 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_start_and_its_evidence_round_trip() {
+        let old: DraftStart =
+            serde_json::from_str(r#"{"kind":"tool","name":"greet","thread":null}"#).unwrap();
+        assert!(!old.is_edit());
+        let start = DraftStart::edit(
+            vec![EditItem {
+                kind: DraftKind::Plan,
+                name: "scored_search".into(),
+            }],
+            Some(EvidenceSource {
+                thread: "t1".into(),
+                call: "c1".into(),
+            }),
+        );
+        assert!(start.is_edit());
+        let text = serde_json::to_string(&start).unwrap();
+        assert_eq!(serde_json::from_str::<DraftStart>(&text).unwrap(), start);
+        let view = AttachmentView::Evidence(EvidenceView {
+            thread: "t1".into(),
+            call: Some("c1".into()),
+            item: EditItem {
+                kind: DraftKind::Plan,
+                name: "scored_search".into(),
+            },
+            input: serde_json::json!({"query": "ghostty"}),
+            output: None,
+            error: Some("400".into()),
+            input_fields: Vec::new(),
+            output_fields: Vec::new(),
+        });
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(text.starts_with(r#"{"kind":"evidence""#), "{text}");
+        assert_eq!(serde_json::from_str::<AttachmentView>(&text).unwrap(), view);
+    }
+
+    #[test]
     fn a_network_counts_its_drafts_and_the_nodes_still_missing() {
         let node = |name: &str, yaml: Option<&str>| DraftNode {
             name: name.into(),
@@ -267,6 +396,11 @@ mod tests {
             builder: None,
             note: None,
             secrets: Vec::new(),
+            origin: String::new(),
+            pack: None,
+            path: None,
+            base: None,
+            changed: false,
         };
         let network = DraftNetwork {
             restate: Some(DraftRestate::default()),
@@ -299,12 +433,16 @@ pub struct NetworkAttachmentView {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+#[allow(clippy::large_enum_variant)]
 pub enum AttachmentView {
     Network(NetworkAttachmentView),
+    Evidence(EvidenceView),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActResult {
     pub message: Option<String>,
     pub attachments: Vec<AttachmentView>,
+    #[serde(default)]
+    pub saved: Option<SaveResult>,
 }
