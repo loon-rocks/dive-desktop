@@ -33,3 +33,17 @@ pub fn install() {
         });
     });
 }
+
+pub fn fullscreen() -> RwSignal<bool> {
+    let fullscreen = RwSignal::new(false);
+    let check = move || {
+        spawn_local(async move {
+            if let Ok(now) = ipc::is_fullscreen().await {
+                fullscreen.set(now);
+            }
+        });
+    };
+    check();
+    let _resize = window_event_listener(leptos::ev::resize, move |_| check());
+    fullscreen
+}

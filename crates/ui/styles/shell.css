@@ -32,6 +32,14 @@ body {
   border-right: 1px solid var(--nav-border);
 }
 
+.shell.fullscreen .nav-rail {
+  padding-top: 12px;
+}
+
+.shell.fullscreen .nav {
+  padding-top: 16px;
+}
+
 .rail-item {
   display: flex;
   align-items: center;

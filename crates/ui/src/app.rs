@@ -326,6 +326,7 @@ pub fn App() -> impl IntoView {
     });
 
     crate::shell::titlebar::install();
+    let fullscreen = crate::shell::titlebar::fullscreen();
     let _shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
         if palette::is_shortcut(
             event.meta_key(),
@@ -397,6 +398,7 @@ pub fn App() -> impl IntoView {
             class="shell"
             class:ready=move || ready.get()
             class:resizing=move || resizing.get()
+            class:fullscreen=move || fullscreen.get()
             style=move || format!("--right-width: {}px", settings.get().right_width)
         >
             <NavRail

@@ -525,6 +525,10 @@ pub async fn provider_models(name: &str) -> Result<Vec<String>, String> {
     invoke("provider_models", &NameArgs { name }).await
 }
 
+pub async fn is_fullscreen() -> Result<bool, String> {
+    invoke("plugin:window|is_fullscreen", &NoArgs {}).await
+}
+
 pub async fn window_command(command: &str) -> Result<(), String> {
     invoke(&format!("plugin:window|{command}"), &NoArgs {}).await
 }
