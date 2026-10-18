@@ -61,6 +61,16 @@ This replaces how the edit buttons work today, which open the item in `network_d
 - **Transcript:** the proposal as an agent message; the attach request as an approval card; builder runs as the existing subagent cards.
 - **Composer:** the gate strip, Test and Skip & Save, once the edits are in; after a passing test, Save.
 
+## Validation: do the builders edit cleanly?
+
+The builders' edit mode is one paragraph in prompts written for drafting, on the `drafter` role, and they rewrite the whole file. Before the editing work is called done, a round of evals checks they change only what was asked:
+
+- **Harness:** an `edit_eval` example next to `crates/graph-runtime/examples/network_eval.rs`, with cases in `.graph/evals/edits/`. Each case opens real files with `Start::Edit`, gives the agreed change as the builder's notes, and records the builder's file.
+- **Cases:** 20 to 30 per kind (plan, tool, agent), mostly small targeted changes (one parameter, one step, one prompt line) plus a few reworks, and a few with two items edited together.
+- **Measures:** lines outside the agreed change stay byte-identical (primary); the change does what was asked; the name is kept; problems from `set_artifact` on the first write, and fix rounds.
+- **Models:** the `drafter` role, and one stronger model, to tell prompt drift from model drift.
+- **Decision rule:** unrelated-line drift in under 5% of cases on `drafter` keeps the builders as they are. Above that, move edit mode into its own prompt section and rerun; if drift persists, `item_editor` rejects a diff that touches lines outside the change, or edits run on a stronger role.
+
 ## Success criteria
 
 1. Each of the three entry points opens a new thread with the item, and the first two with the evidence; the first reply is a proposal.
