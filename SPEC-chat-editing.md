@@ -14,7 +14,7 @@ Confirmed with Tyler on 2026-10-18.
 - **Several items:** when the fix belongs elsewhere (a plan did poorly because of a tool it calls), the agent attaches the other item to the same thread after you approve, and Test runs them together.
 - **Built-ins and packs** can be edited. Saving a built-in writes a project override; saving a pack item edits its installed copy. The save gate says which.
 - **Constraint:** lightweight. The lead agent diagnoses, proposes and runs the gate; the builders write the files. No interview, no sketch.
-- **Out of scope:** editing inside the original thread; creating new items (the drafter's job); evals beyond rerunning the one case; plain `chat` attaching items mid-conversation.
+- **Out of scope:** editing inside the original thread; creating new items from scratch (the drafter's job), though an edit may add one when it splits a plan or agent that does two jobs; evals beyond rerunning the one case; plain `chat` attaching items mid-conversation.
 
 This replaces how the edit buttons work today, which open the item in `network_drafter` and run the full build (interview, sketch, builders, network test). It also overrides [SPEC-packs.md](SPEC-packs.md)'s "pack tools are read-only" for edit sessions.
 
