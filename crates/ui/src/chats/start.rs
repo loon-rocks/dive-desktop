@@ -173,6 +173,10 @@ pub fn ChatStart(
 }
 
 pub fn draft_heading(start: &DraftStart) -> String {
+    if start.is_edit() {
+        let names: Vec<&str> = start.items.iter().map(|item| item.name.as_str()).collect();
+        return format!("What should change in {}?", names.join(" and "));
+    }
     match &start.name {
         Some(name) => format!("What should change in {name}?"),
         None => "What should we build?".to_string(),
@@ -181,6 +185,7 @@ pub fn draft_heading(start: &DraftStart) -> String {
 
 #[component]
 pub fn DraftStartPage(state: ChatState) -> impl IntoView {
+    let editing = move || state.seed.get().is_some_and(|start| start.is_edit());
     let heading = move || {
         state
             .seed
@@ -194,11 +199,16 @@ pub fn DraftStartPage(state: ChatState) -> impl IntoView {
                 <h1>{heading}</h1>
                 <StartComposer
                     draft=state.draft
-                    placeholder="Describe the agent you want, in your own words…".to_string()
+                    placeholder=Signal::derive(move || if editing() {
+                        "Describe the change you want…".to_string()
+                    } else {
+                        "Describe the agent you want, in your own words…".to_string()
+                    })
                     send=Callback::new(move |_| state.send())
                 >
-                    {move || state.sending.get().then(|| view! { <span class="start-note">"Starting the drafter…"</span> })}
+                    {move || state.sending.get().then(|| view! { <span class="start-note">{if editing() { "Starting the editor…" } else { "Starting the drafter…" }}</span> })}
                 </StartComposer>
+                <Show when=move || !editing()>
                 <div class="start-starters">
                     {STARTERS.iter().map(|starter| view! {
                         <button
@@ -214,6 +224,7 @@ pub fn DraftStartPage(state: ChatState) -> impl IntoView {
                         </button>
                     }).collect_view()}
                 </div>
+                </Show>
             </div>
         </section>
     }
@@ -222,6 +233,18 @@ pub fn DraftStartPage(state: ChatState) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_without_a_call_asks_what_should_change_in_its_items() {
+        let start = DraftStart::edit(
+            vec![loon_dive_ipc::EditItem {
+                kind: loon_dive_ipc::DraftKind::Tool,
+                name: "git_diff".into(),
+            }],
+            None,
+        );
+        assert_eq!(draft_heading(&start), "What should change in git_diff?");
+    }
 
     fn agent(name: &str) -> AgentSummary {
         AgentSummary {

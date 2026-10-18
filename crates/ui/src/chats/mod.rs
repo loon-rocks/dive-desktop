@@ -280,9 +280,12 @@ impl ChatState {
         if self.sending.get_untracked() {
             return;
         }
+        let waits = start.evidence.is_none();
         self.new_chat();
         self.seed.set(Some(start));
-        self.dispatch(String::new());
+        if !waits {
+            self.dispatch(String::new());
+        }
     }
 
     pub fn edit_call(self, item: EditItem, call: &CallDetail) {
