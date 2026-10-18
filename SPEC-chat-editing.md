@@ -8,10 +8,9 @@ Confirmed with Tyler on 2026-10-18.
 
 - **Outcome:** an edit session is a chat thread with the items at fault attached. A lead editing agent reads the items and the evidence and proposes a fix. You refine it or say go, the items' builders make the edits (several at once when more than one item changes), and then you choose Test or Skip & Save.
 - **Entry points:** each opens a new thread that links back to where it came from:
-  1. an agent or plan that performed poorly, from the run's waterfall or the thread overview;
-  2. an error, from the thread or the pane's call detail;
-  3. an item's detail view (Agents, Plans, Tools).
-- **Evidence:** from entry points 1 and 2, the call in question comes along: its input, its output or error, and its slice of the run. Test reruns that case against the edits. With no evidence, you or the agent supply an input.
+  1. a run's detail pane, opened by the row's existing details button: Improve, or Fix when the run errored;
+  2. an item's detail view (Agents, Plans, Tools): Edit in chat.
+- **Evidence:** from a run's detail pane, the call in question comes along: its input, its output or error, and its slice of the run. Test reruns that case against the edits. With no evidence, you or the agent supply an input.
 - **Several items:** when the fix belongs elsewhere (a plan did poorly because of a tool it calls), the agent attaches the other item to the same thread after you approve, and Test runs them together.
 - **Built-ins and packs** can be edited. Saving a built-in writes a project override; saving a pack item edits its installed copy. The save gate says which.
 - **Constraint:** lightweight. The lead agent diagnoses, proposes and runs the gate; the builders write the files. No interview, no sketch.
@@ -21,7 +20,7 @@ This replaces how the edit buttons work today, which open the item in `network_d
 
 ## Behavior
 
-1. **Starting.** Each entry point offers Edit (from a detail view), Improve (from a run that performed poorly) or Fix (from an error). It opens a new chat with `item_editor` and the item attached, plus the evidence when there is some. The new thread's header links back to the thread the evidence came from.
+1. **Starting.** Edit (from an item's detail view), Improve (from a run's detail pane) or Fix (the same, when the run errored). It opens a new chat with `item_editor` and the item attached, plus the evidence when there is some. The new thread's header links back to the thread the evidence came from.
 2. **Proposing.** `item_editor` starts on its own, without waiting for a message: it reads the item and the evidence and replies with what it thinks went wrong and the change it proposes. You reply with feedback, which revises the proposal, or with go.
 3. **Another item.** When the diagnosis points at a different item, `item_editor` asks to attach it (an approval naming the item and why). Approved, it joins the thread's items; declined, the agent works with what it has.
 4. **Editing.** On go, `item_editor` runs each changed item's builder (`tool_drafter`, `plan_drafter`, `agent_drafter`) in one response, in parallel, with the agreed change as notes. Builders never talk to you. Each edit shows as a diff of the item against its saved file.
@@ -52,11 +51,10 @@ This replaces how the edit buttons work today, which open the item in `network_d
 
 ### ui
 
-- **Entry points:** no detection decides them; the judgment is yours, the button only checks that the row is editable.
-  - Improve shows on hover or focus of an agent or plan row (subagent runs, plan calls) in the waterfall and thread overview, when its item resolves to a file Dive can open (user, project, pack or built-in). Not on MCP tools, control steps or rows still running.
-  - Fix takes Improve's place on a row whose call failed (`is_error`), in the transcript and in call detail; the failed call is the evidence.
-  - Edit in chat is on each detail view, replacing today's drafter path.
-  - Later, not v1: keep Improve visible without hover on outlier rows (most of a turn's time or cost).
+- **Entry points:** nothing new on the transcript's rows.
+  - The run detail pane, opened by a row's existing details button, gets Improve for an agent or plan whose item resolves to a file Dive can open (user, project, pack or built-in); not for MCP tools, control steps or runs still going.
+  - When the run errored (`is_error`), the same button reads Fix, and the failed call is the evidence.
+  - Edit in chat is on each item's detail view, replacing today's drafter path.
 - **Right pane:** an Items view (one card per item: kind, name, state, diff) and an Evidence view (the source link, input, output or error); after a test, Evidence shows before and after.
 - **Transcript:** the proposal as an agent message; the attach request as an approval card; builder runs as the existing subagent cards.
 - **Composer:** the gate strip, Test and Skip & Save, once the edits are in; after a passing test, Save.
