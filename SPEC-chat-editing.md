@@ -65,7 +65,7 @@ The builders were written for drafting from a sketch, so nothing assumes they ar
 
 - **Harness:** an `edit_eval` example next to `crates/graph-runtime/examples/network_eval.rs`, with cases in `.graph/evals/edits/`. Each case opens real files with `Start::Edit` and gives the agreed change.
 - **Cases:** 10 per editor kind (plan, tool, agent), 30 in all, shared by every candidate: mostly small targeted changes (one parameter, one step, one prompt line), two reworks and one two-item edit per kind, drawn from real files of every origin (user, project, built-in, pack). Each case is the source file, the change as you'd ask for it, and a **gold edit** written by hand: the change applied, every other line untouched.
-- **You review the data set first.** The cases live in their own artifact (the "Edit eval cases" page), where you comment on individual cases; no eval runs until you've signed off on it.
+- **You review the data set first.** The cases live in their own artifact ([Edit eval cases](https://claude.ai/artifact/NZqSdqPkRArbh8atcQkfjf)), where you comment on individual cases; no eval runs until you've signed off on it.
 - **Scored against the gold edit, with absolute bars:**
   - lines outside the change byte-identical in at least 95% of cases;
   - the change fully made;
