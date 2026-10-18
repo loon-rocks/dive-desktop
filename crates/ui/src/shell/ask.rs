@@ -49,6 +49,12 @@ pub fn fields(schema: &Value) -> Vec<Field> {
         .unwrap_or_default()
 }
 
+pub const TEST_STEPS: [&str; 2] = ["try_tool", "test_network"];
+
+pub fn is_test_approval(step: &str, fields: &[Field]) -> bool {
+    TEST_STEPS.contains(&step) && is_approval(fields)
+}
+
 pub fn is_approval(fields: &[Field]) -> bool {
     !fields.is_empty() && fields.iter().all(|field| field.kind == FieldKind::Boolean)
 }
@@ -114,6 +120,18 @@ pub fn answer(fields: &[Field], raw: &[(String, String)]) -> Result<Value, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_yes_or_no_test_runs_count_as_test_approvals() {
+        let yes = fields(&serde_json::json!({"properties": {"run": {"type": "boolean"}}}));
+        let with_secret = fields(&serde_json::json!({
+            "properties": {"run": {"type": "boolean"}, "API_KEY": {"type": "string"}}
+        }));
+        assert!(is_test_approval("try_tool", &yes));
+        assert!(is_test_approval("test_network", &yes));
+        assert!(!is_test_approval("save_network", &yes));
+        assert!(!is_test_approval("try_tool", &with_secret));
+    }
 
     #[test]
     fn a_yes_or_no_ask_is_an_approval_that_answers_yes_on_top_of_its_default() {

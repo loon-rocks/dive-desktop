@@ -62,6 +62,7 @@ impl Interlocutor for UiInterlocutor {
         (self.on_wait)(true);
         (self.emit)(RunEvent::Ask {
             id,
+            step: request.path.to_string(),
             prompt: request.prompt,
             schema: request.schema,
             default: request.default,

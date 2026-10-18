@@ -47,6 +47,7 @@ pub enum ToolState {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Question {
     pub id: u64,
+    pub step: String,
     pub prompt: String,
     pub fields: Vec<Field>,
     pub default: Option<serde_json::Value>,
@@ -185,12 +186,14 @@ impl Transcript {
             RunEvent::Usage { summary } => self.lines.push(Line::Note(summary)),
             RunEvent::Ask {
                 id,
+                step,
                 prompt,
                 schema,
                 default,
             } => {
                 self.question = Some(Question {
                     id,
+                    step,
                     prompt,
                     fields: fields(&schema),
                     default,
@@ -443,6 +446,7 @@ mod tests {
         let mut transcript = Transcript::default();
         transcript.apply(RunEvent::Ask {
             id: 3,
+            step: "E1".into(),
             prompt: "Which repo?".into(),
             schema: json!({"properties": {"repo": {"type": "string"}}}),
             default: None,

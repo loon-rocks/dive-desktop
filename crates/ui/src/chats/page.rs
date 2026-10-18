@@ -15,6 +15,9 @@ pub fn ChatPage(
     start_draft: Callback<loon_dive_ipc::DraftStart>,
     show_detail: Callback<()>,
 ) -> impl IntoView {
+    provide_context(crate::shell::activity::TestApprovals(Callback::new(
+        move |_| state.approve_tests(),
+    )));
     provide_context(super::CallOpener {
         open: Callback::new(move |call: super::CallDetail| {
             state.call.set(Some(call));

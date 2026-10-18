@@ -13,11 +13,13 @@ pub mod thread;
 pub mod turn;
 
 use crate::ipc;
+use crate::shell::ask;
 use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    AgentSummary, AttachmentView, DraftStart, NetworkAttachmentView, ThreadSummary, ThreadView,
+    AgentSummary, AttachmentView, DraftStart, NetworkAttachmentView, RunEvent, ThreadSummary,
+    ThreadView,
 };
 
 pub const DEFAULT_AGENT: &str = "chat";
@@ -59,6 +61,7 @@ pub struct ChatState {
     pub notes: RwSignal<Vec<String>>,
     pub pane: RwSignal<Option<PaneView>>,
     pub acting: RwSignal<bool>,
+    pub approved_tests: RwSignal<Vec<Option<String>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +100,7 @@ impl ChatState {
             notes: RwSignal::new(Vec::new()),
             pane: RwSignal::new(None),
             acting: RwSignal::new(false),
+            approved_tests: RwSignal::new(Vec::new()),
         }
     }
 
@@ -276,7 +280,23 @@ impl ChatState {
         });
     }
 
+    pub fn approve_tests(self) {
+        let thread = self.selected.get_untracked();
+        self.approved_tests.update(|approved| {
+            if !approved.contains(&thread) {
+                approved.push(thread);
+            }
+        });
+    }
+
+    fn tests_approved(self, thread: &Option<String>) -> bool {
+        self.approved_tests
+            .with_untracked(|approved| approved.contains(thread))
+    }
+
     pub fn new_chat(self) {
+        self.approved_tests
+            .update(|approved| approved.retain(Option::is_some));
         self.reset();
         self.picked.update(|n| *n += 1);
         self.selected.set(None);
@@ -308,6 +328,7 @@ impl ChatState {
         self.pending.set(Some(text.clone()));
         self.live
             .set(Some(Transcript::started(js_sys::Date::now())));
+        let key = thread.clone();
         spawn_local(async move {
             let live = self.live;
             let result = ipc::send_message(
@@ -316,6 +337,23 @@ impl ChatState {
                 seed.as_ref(),
                 &text,
                 move |event| {
+                    if let RunEvent::Ask {
+                        id,
+                        step,
+                        schema,
+                        default,
+                        ..
+                    } = &event
+                    {
+                        let fields = ask::fields(schema);
+                        if ask::is_test_approval(step, &fields) && self.tests_approved(&key) {
+                            let (id, answer) = (*id, ask::approval(&fields, default.as_ref()));
+                            spawn_local(async move {
+                                let _ = ipc::answer(id, Some(answer)).await;
+                            });
+                            return;
+                        }
+                    }
                     live.update(|live| {
                         if let Some(live) = live {
                             live.apply_at(event, js_sys::Date::now());
@@ -334,6 +372,13 @@ impl ChatState {
                 }
             }
             if let Some(id) = reopen {
+                if thread.is_none() {
+                    self.approved_tests.update(|approved| {
+                        if let Some(new) = approved.iter_mut().find(|key| key.is_none()) {
+                            *new = Some(id.clone());
+                        }
+                    });
+                }
                 self.seed.set(None);
                 self.selected.set(Some(id.clone()));
                 if let Ok(view) = ipc::thread(&id).await {

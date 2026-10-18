@@ -84,6 +84,8 @@ pub enum RunEvent {
     },
     Ask {
         id: u64,
+        #[serde(default)]
+        step: String,
         prompt: String,
         schema: Value,
         default: Option<Value>,
@@ -116,6 +118,7 @@ mod tests {
     fn run_events_are_tagged_by_kind() {
         let event = RunEvent::Ask {
             id: 7,
+            step: "E1".to_string(),
             prompt: "Which repo?".to_string(),
             schema: serde_json::json!({"type": "object"}),
             default: None,

@@ -40,11 +40,16 @@ pub fn ActivityIndicator(items: RwSignal<Vec<ActivityItem>>) -> impl IntoView {
 }
 
 #[derive(Clone, Copy)]
+pub struct TestApprovals(pub Callback<()>);
+
+#[derive(Clone, Copy)]
 pub struct Answered(pub RwSignal<Vec<(u64, &'static str)>>);
 
 #[component]
 pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoView {
     let approval = ask::is_approval(&question.fields);
+    let approve_all = use_context::<TestApprovals>()
+        .filter(|_| ask::is_test_approval(&question.step, &question.fields));
     let id = question.id;
     let shared = use_context::<Answered>().unwrap_or_else(|| Answered(RwSignal::new(Vec::new())));
     let values = RwSignal::new(ask::prefilled(&question.fields, question.default.as_ref()));
@@ -76,6 +81,17 @@ pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoVi
         }
     };
     let decline = move |_: ()| send(None, "Declined");
+    let all_fields = question.fields.clone();
+    let all_default = question.default.clone();
+    let approve_every = move |_: ()| {
+        if let Some(TestApprovals(enable)) = approve_all {
+            enable.run(());
+        }
+        send(
+            Some(ask::approval(&all_fields, all_default.as_ref())),
+            "Approved, with every later test in this chat",
+        );
+    };
     view! {
         <Show
             when=move || answered().is_none()
@@ -121,6 +137,9 @@ pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoVi
                 {move || problem.get().map(|message| view! { <p class="run-error">{message}</p> })}
                 <div class="question-actions">
                     <button type="submit" class="ds-button primary">{if approval { "Approve" } else { "Answer" }}</button>
+                    {approve_all.map(|_| view! {
+                        <Button on_click=Callback::new(approve_every.clone())>"Approve all tests"</Button>
+                    })}
                     <Button on_click=Callback::new(decline)>"Decline"</Button>
                 </div>
             </form>
