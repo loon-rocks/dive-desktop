@@ -61,15 +61,23 @@ This replaces how the edit buttons work today, which open the item in `network_d
 - **Transcript:** the proposal as an agent message; the attach request as an approval card; builder runs as the existing subagent cards.
 - **Composer:** the gate strip, Test and Skip & Save, once the edits are in; after a passing test, Save.
 
-## Validation: do the builders edit cleanly?
+## Validation: which agent edits
 
-The builders' edit mode is one paragraph in prompts written for drafting, on the `drafter` role, and they rewrite the whole file. Before the editing work is called done, a round of evals checks they change only what was asked:
+The builders were written for drafting from a sketch, so nothing assumes they are the right editors. A round of evals picks the editing agent before the editing work is called done; PR #212's builder edit mode is provisional until then.
 
-- **Harness:** an `edit_eval` example next to `crates/graph-runtime/examples/network_eval.rs`, with cases in `.graph/evals/edits/`. Each case opens real files with `Start::Edit`, gives the agreed change as the builder's notes, and records the builder's file.
-- **Cases:** 20 to 30 per kind (plan, tool, agent), mostly small targeted changes (one parameter, one step, one prompt line) plus a few reworks, and a few with two items edited together.
-- **Measures:** lines outside the agreed change stay byte-identical (primary); the change does what was asked; the name is kept; problems from `set_artifact` on the first write, and fix rounds.
-- **Models:** the `drafter` role, and one stronger model, to tell prompt drift from model drift.
-- **Decision rule:** unrelated-line drift in under 5% of cases on `drafter` keeps the builders as they are. Above that, move edit mode into its own prompt section and rerun; if drift persists, `item_editor` rejects a diff that touches lines outside the change, or edits run on a stronger role.
+- **Harness:** an `edit_eval` example next to `crates/graph-runtime/examples/network_eval.rs`, with cases in `.graph/evals/edits/`. Each case opens real files with `Start::Edit` and gives the agreed change.
+- **Cases:** 20 to 30 per kind (plan, tool, agent), mostly small targeted changes (one parameter, one step, one prompt line) plus a few reworks, and a few with two items edited together. Each has a **gold edit** written by hand: the change applied, every other line untouched.
+- **Scored against the gold edit, with absolute bars:**
+  - lines outside the change byte-identical in at least 95% of cases;
+  - the change fully made;
+  - the name kept;
+  - the file valid on the first `set_artifact`, or within two fix rounds.
+- **Candidates, none presumed:**
+  1. the builders as in #212, with the one-paragraph edit mode;
+  2. the builders with a dedicated edit section in their prompts;
+  3. a purpose-built editor (an agent per kind, or one editing agent) sharing the builders' kind rules and validation but with its own prompt;
+  each on the `drafter` role and on one stronger model.
+- **Decision rule:** the cheapest candidate that clears every bar. If no builder variant clears it, edits move to the purpose-built editor.
 
 ## Success criteria
 
