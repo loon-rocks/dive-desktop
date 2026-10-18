@@ -21,6 +21,12 @@ impl Editable {
                 .agent_set()
                 .iter()
                 .map(|doc| doc.name.clone())
+                .chain(
+                    graph_runtime::workbench::agents::builtin_sources()
+                        .into_iter()
+                        .filter_map(|raw| graph_core::agent::doc::parse_agent_source(raw).ok())
+                        .map(|doc| doc.name),
+                )
                 .collect(),
             plans: graph_runtime::ops::plan::list(runtime)
                 .plans
