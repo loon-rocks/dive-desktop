@@ -52,7 +52,11 @@ This replaces how the edit buttons work today, which open the item in `network_d
 
 ### ui
 
-- **Entry points:** Improve on a waterfall row and the thread overview's agent and plan rows; Fix on an error in the transcript and in call detail; Edit in each detail view (replacing today's drafter path).
+- **Entry points:** no detection decides them; the judgment is yours, the button only checks that the row is editable.
+  - Improve shows on hover or focus of an agent or plan row (subagent runs, plan calls) in the waterfall and thread overview, when its item resolves to a file Dive can open (user, project, pack or built-in). Not on MCP tools, control steps or rows still running.
+  - Fix takes Improve's place on a row whose call failed (`is_error`), in the transcript and in call detail; the failed call is the evidence.
+  - Edit in chat is on each detail view, replacing today's drafter path.
+  - Later, not v1: keep Improve visible without hover on outlier rows (most of a turn's time or cost).
 - **Right pane:** an Items view (one card per item: kind, name, state, diff) and an Evidence view (the source link, input, output or error); after a test, Evidence shows before and after.
 - **Transcript:** the proposal as an agent message; the attach request as an approval card; builder runs as the existing subagent cards.
 - **Composer:** the gate strip, Test and Skip & Save, once the edits are in; after a passing test, Save.
