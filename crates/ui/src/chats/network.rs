@@ -752,40 +752,62 @@ pub fn SubagentBlock(
     is_error: bool,
     seconds: Option<f64>,
 ) -> impl IntoView {
+    let failed = is_error || status.as_deref() == Some("failed");
+    let question = status.as_deref() == Some("question");
+    let state = match (seconds.is_some(), failed, question) {
+        (false, _, _) => view! { <StatusLabel status=Status::Running text="running" /> }.into_any(),
+        (true, true, _) => view! { <StatusLabel status=Status::Failed text="failed" /> }.into_any(),
+        (true, false, true) => {
+            view! { <StatusLabel status=Status::Missing text="has a question" /> }.into_any()
+        }
+        (true, false, false) => {
+            view! { <StatusLabel status=Status::Done text="done" /> }.into_any()
+        }
+    };
+    let current = tools
+        .iter()
+        .rev()
+        .find(|(_, done)| done.is_none())
+        .map(|(name, _)| name.clone());
+    let progress = match (seconds, current) {
+        (Some(seconds), _) if seconds > 0.0 => {
+            format!("{} \u{b7} {seconds:.1}s", calls(tools.len()))
+        }
+        (Some(_), _) => calls(tools.len()),
+        (None, Some(current)) => format!("{} \u{b7} now {current}", calls(tools.len())),
+        (None, None) => calls(tools.len()),
+    };
+    let job = node.map(|node| {
+        let kind = node_kind.map(kind_of).unwrap_or(Kind::Tool);
+        let label = match kind {
+            Kind::Agent => "agent",
+            Kind::Plan => "plan",
+            Kind::Tool => "tool",
+        };
+        view! {
+            <p class="subagent-job">
+                "Drafting the "
+                <TypeIcon kind size=12 />
+                <span class="mono">{node}</span>
+                {format!(" {label}")}
+            </p>
+        }
+    });
     let finished = seconds.is_some();
-    let meta = match seconds {
-        Some(seconds) if seconds > 0.0 => format!("{} · {:.1} s", calls(tools.len()), seconds),
-        Some(_) => calls(tools.len()),
-        None => format!("{} · running", calls(tools.len())),
-    };
-    let tone = if is_error || status.as_deref() == Some("failed") {
-        "bad"
-    } else if status.as_deref() == Some("question") {
-        "warn"
-    } else {
-        ""
-    };
     view! {
         <div class="subagent-block">
-            <span class="subagent-head">
-                <span class="subagent-label"><TypeIcon kind=Kind::Agent size=13 />"subagent run"</span>
-                <Chip kind=Kind::Agent name=agent />
-                {node.map(|node| view! { <span class="muted">"→"</span><Chip kind=node_kind.map(kind_of).unwrap_or(Kind::Tool) name=node /> })}
+            <div class="subagent-head">
+                <TypeIcon kind=Kind::Agent size=13 />
+                <b class="mono">{agent}</b>
+                <span class="muted">"subagent"</span>
                 <span class="ds-spacer"></span>
-                <span class="muted">{meta}</span>
-            </span>
-            {match (finished, summary) {
-                (true, Some(summary)) => view! { <p class=format!("subagent-result {tone}")>{summary}</p> }.into_any(),
-                (false, _) => view! {
-                    <ul class="subagent-tools">
-                        {tools.into_iter().map(|(name, done)| {
-                            let mark = match done { None => "…", Some(true) => "✓", Some(false) => "✗" };
-                            view! { <li><span>{mark}</span>" "<span class="mono">{name}</span></li> }
-                        }).collect_view()}
-                    </ul>
-                }.into_any(),
-                _ => ().into_any(),
-            }}
+                {state}
+            </div>
+            {job}
+            <span class="subagent-progress">{progress}</span>
+            {summary.filter(|_| finished).map(|summary| view! {
+                <p class="subagent-result" class:bad=failed>{summary}</p>
+            })}
         </div>
     }
 }

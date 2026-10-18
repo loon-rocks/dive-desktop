@@ -508,42 +508,57 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px dashed var(--subagent);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--agent);
   border-radius: var(--radius);
-  background: var(--subagent-surface);
+  background: var(--surface);
   font-size: 13px;
 }
 
 .subagent-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.subagent-head .mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.subagent-head .ds-type-icon {
+  flex: none;
+}
+
+.subagent-job {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.subagent-job .mono {
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
-.subagent-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  color: var(--subagent-ink);
+.subagent-progress {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .subagent-result {
   margin: 0;
-  color: var(--ink-2, var(--ink));
+  color: var(--ink-2);
+  line-height: 20px;
 }
 
-.subagent-result.warn { color: var(--missing-fg); }
-.subagent-result.bad { color: var(--failed-fg); }
-
-.subagent-tools {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  color: var(--muted);
+.subagent-result.bad {
+  color: var(--failed-fg);
 }
 
 .test-answer-card {
