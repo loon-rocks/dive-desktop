@@ -1,0 +1,520 @@
+use super::{CallDetail, PaneView};
+use crate::shell::transcript::{Question, Transcript};
+use loon_dive_ipc::{
+    AttachmentState, AttachmentView, DraftKind, DraftNetwork, DraftNode, DraftTest, EditItem,
+    EntryView, EvidenceView, NestedCall, NestedModel, NetworkAttachmentView, NodeStatus,
+    ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+};
+
+pub struct Staged {
+    pub view: ThreadView,
+    pub source: Option<ThreadSummary>,
+    pub pane: PaneView,
+    pub question: Option<Question>,
+    pub skipped: bool,
+    pub call: Option<CallDetail>,
+}
+
+const EDITOR: &str = "network_editor";
+const START: i64 = 1_792_339_000_000;
+const SOURCE_ID: &str = "4c1f2e9ab7d3";
+const SOURCE_TITLE: &str = "With the latest macOS release, how do I get native tabs in Ghostty?";
+
+const PLAN_BASE: &str = "version: 2\nidentifier: scored_search\nname: Scored search\ndescription: Searches the web for a query and ranks the results by how well they answer it.\ninput_schema:\n  type: object\n  properties:\n    query: {type: string}\n    time_range: {type: string}\nsteps:\n  - id: search\n    tool_name: web__tool__search\n    input:\n      query: \"{{input.query}}\"\n      time_range: \"{{input.time_range}}\"\n  - id: score\n    tool_name: builtin__infer\n    input:\n      question: How well does each result answer the query?\n  - id: top\n    tool_name: filter\nfinish: output\n";
+
+const TOOL_BASE: &str = "version: 2\nname: search\ndescription: Searches SearXNG and returns the top results.\nkind: http\nurl: ${SEARXNG_URL}/search\nargs:\n  q: ${query}\n  categories: ${categories}\n  time_range: ${time_range}\n  format: json\n";
+
+fn plan_edited() -> String {
+    PLAN_BASE.replace(
+        "      time_range: \"{{input.time_range}}\"\n",
+        "      time_range: \"{{input.time_range | default: null}}\"\n",
+    )
+}
+
+fn tool_edited() -> String {
+    TOOL_BASE.replace(
+        "  time_range: ${time_range}\n  format: json\n",
+        "  time_range: ${time_range:-}\n  format: json\nomit_empty: [time_range]\n",
+    )
+}
+
+fn field(key: &str, text: &str) -> ValueField {
+    ValueField {
+        key: key.into(),
+        preview: text.into(),
+        text: text.into(),
+        structured: false,
+    }
+}
+
+fn evidence() -> EvidenceView {
+    EvidenceView {
+        thread: SOURCE_ID.into(),
+        call: Some("toolu_01HfQ9".into()),
+        item: EditItem {
+            kind: DraftKind::Plan,
+            name: "scored_search".into(),
+        },
+        input: serde_json::json!({"query": "ghostty macos tab style config", "categories": "general"}),
+        output: None,
+        error: Some("400 Bad Request: time_range must be one of day, week, month, year".into()),
+        input_fields: vec![
+            field("query", "ghostty macos tab style config"),
+            field("categories", "general"),
+        ],
+        output_fields: Vec::new(),
+    }
+}
+
+fn node(name: &str, kind: DraftKind, origin: &str, edited: bool, status: NodeStatus) -> DraftNode {
+    let (base, after, path, pack) = match kind {
+        DraftKind::Tool => (
+            TOOL_BASE.to_string(),
+            tool_edited(),
+            "~/.config/graph/packs/web/tools/search.yaml",
+            Some("web".to_string()),
+        ),
+        _ => (
+            PLAN_BASE.to_string(),
+            plan_edited(),
+            "~/.config/graph/plans/scored_search.yaml",
+            None,
+        ),
+    };
+    DraftNode {
+        name: name.into(),
+        kind,
+        job: String::new(),
+        model: None,
+        principles: Vec::new(),
+        takes: String::new(),
+        returns: String::new(),
+        sketched: false,
+        status,
+        yaml: Some(if edited { after } else { base.clone() }),
+        problems: Vec::new(),
+        last_run: None,
+        builder: None,
+        note: None,
+        secrets: Vec::new(),
+        origin: origin.into(),
+        pack,
+        path: Some(path.into()),
+        base: Some(base),
+        changed: edited,
+    }
+}
+
+fn attachments(network: DraftNetwork) -> Vec<AttachmentView> {
+    vec![
+        AttachmentView::Network(NetworkAttachmentView {
+            state: AttachmentState::Open,
+            saved: None,
+            network,
+            item: None,
+        }),
+        AttachmentView::Evidence(evidence()),
+    ]
+}
+
+enum Line {
+    User(&'static str),
+    Agent(&'static str),
+    Tool(&'static str),
+    Builder(&'static str, &'static str, &'static str, f64),
+    Card(ToolCard),
+}
+
+fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
+    let mut entries = Vec::new();
+    let mut at = START;
+    let mut ids = 0;
+    let model = |entries: &mut Vec<EntryView>, at: &mut i64| {
+        *at += 2100;
+        entries.push(EntryView::Model {
+            author: EDITOR.into(),
+            role: Some("chat".into()),
+            decision: false,
+            model: "claude-sonnet-5-5".into(),
+            input_tokens: 7200,
+            output_tokens: 410,
+            ms: Some(2100),
+            cost_micros: Some(27_000),
+            at: Some(*at),
+        });
+    };
+    let mut tool = |entries: &mut Vec<EntryView>,
+                    name: String,
+                    ms: u64,
+                    card: Option<ToolCard>,
+                    nested: Vec<NestedCall>| {
+        ids += 1;
+        entries.push(EntryView::Tool {
+            id: format!("e{ids}"),
+            author: EDITOR.into(),
+            name,
+            state: ToolCallState::Done,
+            summary: String::new(),
+            ms: Some(ms),
+            card,
+            nested,
+            input: Vec::new(),
+            error: None,
+            output: Vec::new(),
+        });
+    };
+    for line in lines {
+        match line {
+            Line::User(text) => {
+                at += 30_000;
+                entries.push(EntryView::User {
+                    text: text.into(),
+                    at: Some(at),
+                });
+            }
+            Line::Agent(text) => {
+                model(&mut entries, &mut at);
+                entries.push(EntryView::Agent {
+                    author: EDITOR.into(),
+                    text: text.into(),
+                });
+            }
+            Line::Tool(name) => {
+                model(&mut entries, &mut at);
+                tool(&mut entries, name.into(), 40, None, Vec::new());
+            }
+            Line::Builder(agent, node, summary, seconds) => {
+                let ms = (seconds * 1000.0) as u64;
+                tool(
+                    &mut entries,
+                    format!("agent__{agent}"),
+                    ms,
+                    None,
+                    vec![NestedCall::Model(NestedModel {
+                        agent: agent.into(),
+                        site: format!("agent:{EDITOR}/agent__{agent}"),
+                        role: "drafter".into(),
+                        decision: false,
+                        model: "claude-haiku-5-5".into(),
+                        input_tokens: 5400,
+                        output_tokens: 380,
+                        ms: ms / 2,
+                        cost_micros: Some(6_000),
+                    })],
+                );
+                entries.push(EntryView::Subagent {
+                    caller: EDITOR.into(),
+                    agent: agent.into(),
+                    finished: true,
+                    steps: 4,
+                    node: Some(node.into()),
+                    tools: vec![
+                        ("workbench__show_artifact".into(), Some(true)),
+                        ("workbench__set_artifact".into(), Some(true)),
+                    ],
+                    status: Some("drafted".into()),
+                    summary: Some(summary.into()),
+                    is_error: false,
+                    seconds: Some(seconds),
+                });
+            }
+            Line::Card(card) => {
+                model(&mut entries, &mut at);
+                tool(
+                    &mut entries,
+                    "workbench__test_network".into(),
+                    2300,
+                    Some(card),
+                    Vec::new(),
+                );
+            }
+        }
+    }
+    ThreadView {
+        summary: ThreadSummary {
+            id: "edit-fixture".into(),
+            title: title.into(),
+            message_count: entries.len() as i64,
+            updated_at: at,
+            owner: EDITOR.into(),
+            active: EDITOR.into(),
+        },
+        entries,
+        usage: Vec::new(),
+        attachments: Vec::new(),
+        editable: Default::default(),
+    }
+}
+
+const PROPOSAL: &str = "**What went wrong.** `scored_search` passes `time_range` straight through to `web__tool__search`. The question didn't ask for a time range, so the plan sent an empty string, and SearXNG only accepts `day`, `week`, `month` or `year`.\n\n**What I'd change.** In the plan, only send `time_range` when the input has one:\n\n```yaml\n    time_range: \"{{input.time_range | default: null}}\"\n```\n\nThe tool should also leave out an empty `time_range`, so other callers are safe too. That's a second item, and I'll ask before I attach it.\n\n**Test.** Rerun the failed call: `ghostty macos tab style config`, no time range.\n\nGo, or tell me what to change?";
+
+fn proposal() -> Vec<Line> {
+    vec![
+        Line::Tool("workbench__show_artifact"),
+        Line::Agent(PROPOSAL),
+    ]
+}
+
+fn source() -> Option<ThreadSummary> {
+    Some(ThreadSummary {
+        id: SOURCE_ID.into(),
+        title: SOURCE_TITLE.into(),
+        message_count: 6,
+        updated_at: START - 600_000,
+        owner: "chat".into(),
+        active: "chat".into(),
+    })
+}
+
+fn attach_question() -> Question {
+    let schema = serde_json::json!({
+        "type": "object",
+        "required": ["attach"],
+        "properties": {"attach": {"type": "boolean", "description": "Go ahead?"}}
+    });
+    Question {
+        id: 9001,
+        step: super::edit::ATTACH_STEP.into(),
+        prompt: "Attach the tool web__tool__search to this edit? The empty `time_range` reaches SearXNG through this tool. Leaving out empty arguments here covers every plan that calls it, not just this one.".into(),
+        fields: crate::shell::ask::fields(&schema),
+        default: Some(serde_json::json!({"attach": true})),
+    }
+}
+
+fn both(status: NodeStatus, edited: bool) -> Vec<DraftNode> {
+    vec![
+        node("search", DraftKind::Tool, "pack", edited, status),
+        node("scored_search", DraftKind::Plan, "file", edited, status),
+    ]
+}
+
+fn passed() -> DraftTest {
+    DraftTest {
+        entry: "scored_search".into(),
+        message: "ghostty macos tab style config".into(),
+        passed: true,
+        ran: vec!["plan__scored_search".into(), "web__tool__search".into()],
+        answer: "8 results · top: \u{201c}Ghostty config: macos-titlebar-style = tabs\u{201d}"
+            .into(),
+    }
+}
+
+fn edited_lines() -> Vec<Line> {
+    let mut lines = proposal();
+    lines.extend([
+        Line::User("Makes sense, but fix it in the tool too so other plans don't hit this."),
+        Line::Agent("Agreed. Go, and I'll ask to attach the tool first."),
+        Line::User("go"),
+        Line::Tool("workbench__load_artifact"),
+        Line::Agent("Editing both now."),
+        Line::Builder("plan_drafter", "scored_search", "Sends time_range only when the input has one.", 6.2),
+        Line::Builder("tool_drafter", "search", "Leaves out time_range when it's empty.", 4.8),
+        Line::Agent("Both edits are in, with no problems found. Test reruns the call that failed, against both edits."),
+    ]);
+    lines
+}
+
+pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
+    let title = "Fix plan scored_search";
+    Some(match name {
+        "edit-proposal" => (
+            Staged {
+                view: thread(title, proposal()),
+                source: source(),
+                pane: PaneView::Evidence,
+                question: None,
+                skipped: false,
+                call: None,
+            },
+            attachments(DraftNetwork {
+                nodes: vec![node(
+                    "scored_search",
+                    DraftKind::Plan,
+                    "file",
+                    false,
+                    NodeStatus::Drafted,
+                )],
+                ..DraftNetwork::default()
+            }),
+        ),
+        "edit-attach" => {
+            let mut lines = proposal();
+            lines.extend([
+                Line::User(
+                    "Makes sense, but fix it in the tool too so other plans don't hit this.",
+                ),
+                Line::Agent("Agreed. The tool needs to be attached first."),
+            ]);
+            (
+                Staged {
+                    view: thread(title, lines),
+                    source: source(),
+                    pane: PaneView::Items,
+                    question: Some(attach_question()),
+                    skipped: false,
+                    call: None,
+                },
+                attachments(DraftNetwork {
+                    nodes: vec![node(
+                        "scored_search",
+                        DraftKind::Plan,
+                        "file",
+                        false,
+                        NodeStatus::Drafted,
+                    )],
+                    ..DraftNetwork::default()
+                }),
+            )
+        }
+        "edit-gate" => (
+            Staged {
+                view: thread(title, edited_lines()),
+                source: source(),
+                pane: PaneView::Items,
+                question: None,
+                skipped: false,
+                call: None,
+            },
+            attachments(DraftNetwork {
+                nodes: both(NodeStatus::Drafted, true),
+                ..DraftNetwork::default()
+            }),
+        ),
+        "edit-tested" | "edit-save" => {
+            let mut lines = edited_lines();
+            lines.extend([
+                Line::User(super::TEST_EDITS),
+                Line::Card(ToolCard::Test {
+                    entry: "scored_search".into(),
+                    passed: true,
+                    answer: passed().answer,
+                }),
+                Line::Agent("It works now: the same query returns 8 results instead of a 400. Save the edits when you're ready."),
+            ]);
+            (
+                Staged {
+                    view: thread(title, lines),
+                    source: source(),
+                    pane: if name == "edit-save" {
+                        PaneView::Items
+                    } else {
+                        PaneView::Evidence
+                    },
+                    question: None,
+                    skipped: false,
+                    call: None,
+                },
+                attachments(DraftNetwork {
+                    nodes: both(NodeStatus::Ready, true),
+                    tests: vec![passed()],
+                    tested: true,
+                    ..DraftNetwork::default()
+                }),
+            )
+        }
+        "edit-entry" => {
+            let mut view = thread(
+                SOURCE_TITLE,
+                vec![
+                    Line::User(SOURCE_TITLE),
+                    Line::Tool("plan__scored_search"),
+                    Line::Agent("The search failed, so I can't check the latest docs. From memory: set `macos-titlebar-style = tabs` in your Ghostty config."),
+                ],
+            );
+            view.summary.id = SOURCE_ID.into();
+            view.summary.owner = "chat".into();
+            view.summary.active = "chat".into();
+            let mut failed = None;
+            for entry in &mut view.entries {
+                match entry {
+                    EntryView::Tool {
+                        id,
+                        name,
+                        state,
+                        author,
+                        error,
+                        input,
+                        ms,
+                        ..
+                    } if name == "plan__scored_search" => {
+                        *state = ToolCallState::Failed;
+                        *author = "chat".into();
+                        *ms = Some(1200);
+                        *error = evidence().error;
+                        *input = evidence().input_fields;
+                        failed = Some(CallDetail {
+                            id: id.clone(),
+                            author: "chat".into(),
+                            name: name.clone(),
+                            failed: true,
+                            ms: Some(1200),
+                            input: input.clone(),
+                            error: error.clone(),
+                            output: Vec::new(),
+                            finished: true,
+                        });
+                    }
+                    EntryView::Agent { author, .. } | EntryView::Model { author, .. } => {
+                        *author = "chat".into();
+                    }
+                    _ => {}
+                }
+            }
+            view.editable.insert(
+                "plan__scored_search".into(),
+                EditItem {
+                    kind: DraftKind::Plan,
+                    name: "scored_search".into(),
+                },
+            );
+            (
+                Staged {
+                    view,
+                    source: None,
+                    pane: PaneView::Usage,
+                    question: None,
+                    skipped: false,
+                    call: failed,
+                },
+                Vec::new(),
+            )
+        }
+        _ => return None,
+    })
+}
+
+pub fn live(question: Question) -> Transcript {
+    Transcript {
+        question: Some(question),
+        ..Transcript::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_edit_board_has_a_fixture() {
+        for name in [
+            "edit-proposal",
+            "edit-attach",
+            "edit-gate",
+            "edit-tested",
+            "edit-save",
+            "edit-entry",
+        ] {
+            let (staged, _) = stage(name).unwrap();
+            assert!(!staged.view.entries.is_empty(), "{name}");
+        }
+        let (_, attached) = stage("edit-gate").unwrap();
+        match &attached[0] {
+            AttachmentView::Network(network) => {
+                assert!(network.network.is_edit());
+                assert_eq!(super::super::edit::gate(&network.network, false), Some(2));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(stage("bogus").is_none());
+    }
+}

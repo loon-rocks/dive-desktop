@@ -82,6 +82,14 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
 
 fn select(targets: Targets, shot: &Shot, section: ShotSection) {
     let select = shot.select.clone();
+    if let Some((staged, attachments)) = shot
+        .draft
+        .as_deref()
+        .and_then(crate::chats::edit_fixtures::stage)
+    {
+        targets.chats.show_staged(staged, attachments);
+        return;
+    }
     if let Some((network, view)) = shot
         .draft
         .as_deref()

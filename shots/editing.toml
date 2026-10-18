@@ -1,0 +1,38 @@
+width = 1440
+height = 900
+
+[[shot]]
+name = "edit-entry"
+section = "chats"
+draft = "edit-entry"
+right_pane = true
+
+[[shot]]
+name = "edit-proposal"
+section = "chats"
+draft = "edit-proposal"
+right_pane = true
+
+[[shot]]
+name = "edit-attach"
+section = "chats"
+draft = "edit-attach"
+right_pane = true
+
+[[shot]]
+name = "edit-gate"
+section = "chats"
+draft = "edit-gate"
+right_pane = true
+
+[[shot]]
+name = "edit-tested"
+section = "chats"
+draft = "edit-tested"
+right_pane = true
+
+[[shot]]
+name = "edit-save"
+section = "chats"
+draft = "edit-save"
+right_pane = true

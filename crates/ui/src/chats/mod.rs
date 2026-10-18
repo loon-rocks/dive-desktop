@@ -2,6 +2,7 @@ pub mod blocks;
 pub mod conversation;
 pub mod detail;
 pub mod edit;
+pub mod edit_fixtures;
 pub mod fixtures;
 pub mod follow;
 pub mod list;
@@ -388,6 +389,25 @@ impl ChatState {
         self.view.set(Some(view));
         self.live
             .set(busy.then(|| Transcript::started(js_sys::Date::now())));
+    }
+
+    pub fn show_staged(self, staged: edit_fixtures::Staged, attachments: Vec<AttachmentView>) {
+        self.reset();
+        let mut view = staged.view;
+        self.selected.set(Some(view.summary.id.clone()));
+        view.attachments = attachments;
+        if let Some(source) = staged.source {
+            self.threads.update(|threads| {
+                threads.retain(|summary| summary.id != source.id);
+                threads.push(source);
+            });
+        }
+        self.skipped
+            .set(staged.skipped.then(|| view.summary.id.clone()));
+        self.view.set(Some(view));
+        self.pane.set(Some(staged.pane));
+        self.call.set(staged.call);
+        self.live.set(staged.question.map(edit_fixtures::live));
     }
 
     pub fn refresh_view(self) {
