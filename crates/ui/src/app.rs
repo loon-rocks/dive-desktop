@@ -600,6 +600,7 @@ pub fn App() -> impl IntoView {
                         toggle(Pane::Right);
                         return;
                     }
+                    chats.call.set(None);
                     match key {
                         "network" => chats.pane.set(Some(PaneView::Network)),
                         "items" => chats.pane.set(Some(PaneView::Items)),

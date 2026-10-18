@@ -375,16 +375,24 @@ pub fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView
     })
 }
 
-fn edit_button(call: &CallDetail, edit: Option<Callback<()>>) -> Option<AnyView> {
+fn edit_button(
+    call: &CallDetail,
+    edit: Option<Callback<()>>,
+    target: Option<String>,
+) -> Option<AnyView> {
     let edit = edit?;
+    let named = |verb: &str| match &target {
+        Some(name) => format!("{verb} {name} in a new chat"),
+        None => format!("{verb} in a new chat"),
+    };
     let (label, icon) = if call.failed {
         (
-            "Fix in a new chat",
+            named("Fix"),
             view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z"></path></svg> }.into_any(),
         )
     } else {
         (
-            "Improve in a new chat",
+            named("Improve"),
             view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"></path></svg> }.into_any(),
         )
     };
@@ -403,8 +411,9 @@ fn CallPane(
     call: CallDetail,
     back: Callback<()>,
     #[prop(optional)] edit: Option<Callback<()>>,
+    #[prop(default = None)] target: Option<String>,
 ) -> impl IntoView {
-    let action = edit_button(&call, edit);
+    let action = edit_button(&call, edit, target);
     let kind = call_kind(&call.name);
     let (_, name) = crate::chats::turn::labelled(call.name.clone());
     let status = if call.failed {
@@ -450,7 +459,17 @@ pub fn ChatDetail(
         move |pane: PaneView| state.call.with(Option::is_none) && state.current_pane() == pane;
     view! {
         {move || state.call.get().map(|call| {
-            let item = state.view.with(|view| view.as_ref().and_then(|view| view.editable.get(&call.name).cloned()));
+            let (item, caller) = state.view.with(|view| {
+                let editable = view.as_ref().map(|view| &view.editable);
+                match editable.and_then(|editable| editable.get(&call.name)) {
+                    Some(item) => (Some(item.clone()), false),
+                    None => (
+                        editable.and_then(|editable| editable.get(&format!("agent__{}", call.author))).cloned(),
+                        true,
+                    ),
+                }
+            });
+            let target = item.as_ref().filter(|_| caller).map(|item| item.name.clone());
             let edit = item
                 .filter(|_| call.finished && !state.sending.get())
                 .map(|item| {
@@ -458,7 +477,7 @@ pub fn ChatDetail(
                     Callback::new(move |_: ()| state.edit_call(item.clone(), &call))
                 });
             match edit {
-                Some(edit) => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) edit /> }.into_any(),
+                Some(edit) => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) edit target /> }.into_any(),
                 None => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) /> }.into_any(),
             }
         })}

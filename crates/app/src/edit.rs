@@ -101,6 +101,21 @@ pub fn call_names(entries: &[ThreadEntry]) -> impl Iterator<Item = &str> {
     })
 }
 
+pub fn callers(entries: &[ThreadEntry]) -> BTreeSet<String> {
+    entries
+        .iter()
+        .filter(|entry| {
+            matches!(
+                &entry.body,
+                EntryBody::Message {
+                    message: ChatMessage::Assistant { tool_calls, .. },
+                } if !tool_calls.is_empty()
+            )
+        })
+        .map(|entry| format!("agent__{}", entry.author))
+        .collect()
+}
+
 pub fn artifact_kind(kind: DraftKind) -> ArtifactKind {
     match kind {
         DraftKind::Agent => ArtifactKind::Agent,
@@ -311,6 +326,21 @@ mod tests {
             &["scored_search", "web__plan__digest"],
             &["user__crawl", "builtin__infer", "web__tool__search"],
         )
+    }
+
+    #[test]
+    fn a_call_to_a_tool_dive_cant_edit_falls_back_to_the_agent_that_made_it() {
+        let mut call = called("c1", "workbench__describe_tool", json!({"name": "nope"}));
+        call.author = "summarizer".to_string();
+        let entries = vec![call, result("c1", json!("no tool named 'nope'"), true)];
+        let map = editable()
+            .of_calls(call_names(&entries).chain(callers(&entries).iter().map(String::as_str)));
+        assert!(!map.contains_key("workbench__describe_tool"));
+        let caller = map.get("agent__summarizer").cloned().unwrap();
+        assert_eq!(caller.kind, DraftKind::Agent);
+        let found = evidence(&entries, "t1", "c1", &editable(), Some(&caller)).unwrap();
+        assert_eq!(found.item.name, "summarizer");
+        assert!(found.error.unwrap().contains("no tool named"));
     }
 
     #[test]

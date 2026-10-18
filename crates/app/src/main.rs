@@ -290,7 +290,9 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
         &chat::roles(&runtime),
         &chat::decision_roles(&runtime),
     );
-    view.editable = edit::Editable::of(&runtime).of_calls(edit::call_names(&detail.entries));
+    let callers = edit::callers(&detail.entries);
+    view.editable = edit::Editable::of(&runtime)
+        .of_calls(edit::call_names(&detail.entries).chain(callers.iter().map(String::as_str)));
     let root = shell.root().await;
     if let Some(session) = bridge::turn::open(&runtime, store, id, root.clone()).await? {
         view.attachments = attachment::views(session.attachments());
