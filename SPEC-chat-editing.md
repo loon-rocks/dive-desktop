@@ -1,0 +1,68 @@
+# Spec: editing agents, plans and tools in a chat
+
+Part of `chats` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Builds on [SPEC-chat-attachments.md](SPEC-chat-attachments.md) and [SPEC-drafting-engine.md](SPEC-drafting-engine.md). Canvas: "Editing in chat".
+
+## Intent
+
+Confirmed with Tyler on 2026-10-18.
+
+- **Outcome:** an edit session is a chat thread with the items at fault attached. A lead editing agent reads the items and the evidence and proposes a fix. You refine it or say go, the items' builders make the edits (several at once when more than one item changes), and then you choose Test or Skip & Save.
+- **Entry points:** each opens a new thread that links back to where it came from:
+  1. an agent or plan that performed poorly, from the run's waterfall or the thread overview;
+  2. an error, from the thread or the pane's call detail;
+  3. an item's detail view (Agents, Plans, Tools).
+- **Evidence:** from entry points 1 and 2, the call in question comes along: its input, its output or error, and its slice of the run. Test reruns that case against the edits. With no evidence, you or the agent supply an input.
+- **Several items:** when the fix belongs elsewhere (a plan did poorly because of a tool it calls), the agent attaches the other item to the same thread after you approve, and Test runs them together.
+- **Built-ins and packs** can be edited. Saving a built-in writes a project override; saving a pack item edits its installed copy. The save gate says which.
+- **Constraint:** lightweight. The lead agent diagnoses, proposes and runs the gate; the builders write the files. No interview, no sketch.
+- **Out of scope:** editing inside the original thread; creating new items (the drafter's job); evals beyond rerunning the one case; plain `chat` attaching items mid-conversation.
+
+This replaces how the edit buttons work today, which open the item in `network_drafter` and run the full build (interview, sketch, builders, network test). It also overrides [SPEC-packs.md](SPEC-packs.md)'s "pack tools are read-only" for edit sessions.
+
+## Behavior
+
+1. **Starting.** Each entry point offers Edit (from a detail view), Improve (from a run that performed poorly) or Fix (from an error). It opens a new chat with `item_editor` and the item attached, plus the evidence when there is some. The new thread's header links back to the thread the evidence came from.
+2. **Proposing.** `item_editor` starts on its own, without waiting for a message: it reads the item and the evidence and replies with what it thinks went wrong and the change it proposes. You reply with feedback, which revises the proposal, or with go.
+3. **Another item.** When the diagnosis points at a different item, `item_editor` asks to attach it (an approval naming the item and why). Approved, it joins the thread's items; declined, the agent works with what it has.
+4. **Editing.** On go, `item_editor` runs each changed item's builder (`tool_drafter`, `plan_drafter`, `agent_drafter`) in one response, in parallel, with the agreed change as notes. Builders never talk to you. Each edit shows as a diff of the item against its saved file.
+5. **The gate.** Once every builder has returned, the composer offers two actions:
+   - **Test** reruns the evidence (or an input you give) against the edited items: an agent's turn for an agent, a plan run for a plan, a tool call for a tool. The result shows next to the original, before and after. A failed test goes back to `item_editor`, which proposes again.
+   - **Skip & Save** saves without testing, marked untested.
+   A test that passes enables Save. Any further change voids the test, as in drafting.
+6. **Saving.** One save writes every edited item. The save confirmation lists, per item, where it goes: its own file, a project override of a built-in, or the installed copy of a pack item (which `graph pack update` would replace).
+7. **After saving** the thread stays a chat. Another message opens a new round of edits on the same items.
+8. **Reopening** an edit thread restores its items, their edits and its evidence.
+
+## Design
+
+### graph (a PR against `dev/desktop`)
+
+- **Several attachments per thread.** Lift the one-attachment cap: `ChatStart` holds a list of kinds, `thread_kinds` keeps every kind a host serves, `attachment::record` accepts several (one per kind), and `AttachmentHost::wire` adds to the conversation's `stop_tools`, `progress_tools` and handoff guards instead of replacing them.
+- **An `evidence` attachment kind.** Read-only: the source thread and call, the item it concerns (kind and name), the input, and the output or error, copied into the thread's attachment record so the evidence survives deleting the source thread. Its context section shows them to agents that read `evidence`.
+- **Items are network nodes.** The edited items live in the network attachment as nodes opened from their existing files, so the overlay, builders, test and save are the ones drafting uses. An edit thread is a network without a sketch.
+- **`item_editor`**, a workbench agent reading `network` and `evidence`: proposes, asks to attach (`workbench__load_artifact` behind an approval), runs builders as subagents, and tests with `workbench__test_network` against the evidence input. It never writes files.
+- **`Start::Edit { items, evidence }`** opens the thread with `item_editor` active, the items opened as nodes and the evidence attached, and runs the first turn without a user message.
+- **Opening is recorded.** Items opened at the start are written to the thread so replay restores them; today a reopened edit thread loses the item it was opened on.
+- **Built-ins and packs open.** `artifact::existing` opens built-in and pack tools (today it refuses them), and saving a built-in writes the override file (`tools/builtin/<name>.yaml`, an agent or plan of the same name), a pack item its installed copy. The save result names the destination per item.
+
+### ipc / app
+
+- `DraftStart` gains `evidence` (source thread, call id) and `items`. The app builds the evidence from the source thread's entries.
+- `AttachmentView` gains `Evidence`.
+
+### ui
+
+- **Entry points:** Improve on a waterfall row and the thread overview's agent and plan rows; Fix on an error in the transcript and in call detail; Edit in each detail view (replacing today's drafter path).
+- **Right pane:** an Items view (one card per item: kind, name, state, diff) and an Evidence view (the source link, input, output or error); after a test, Evidence shows before and after.
+- **Transcript:** the proposal as an agent message; the attach request as an approval card; builder runs as the existing subagent cards.
+- **Composer:** the gate strip, Test and Skip & Save, once the edits are in; after a passing test, Save.
+
+## Success criteria
+
+1. Each of the three entry points opens a new thread with the item, and the first two with the evidence; the first reply is a proposal.
+2. Go makes the edits through the builders, in parallel for several items.
+3. Test reruns the evidence against the edits and shows before and after; Skip & Save saves marked untested.
+4. A plan's edit thread can attach the tool it calls, after approval, and test both together.
+5. A built-in saves as a project override and a pack item as its installed copy, each named in the save confirmation.
+6. Reopening an edit thread restores its items, edits and evidence.
+7. Each repo's tests and lint pass.
