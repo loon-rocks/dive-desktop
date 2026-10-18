@@ -777,6 +777,12 @@ pub fn SubagentBlock(
         (None, Some(current)) => format!("{} \u{b7} now {current}", calls(tools.len())),
         (None, None) => calls(tools.len()),
     };
+    let verb = match (seconds.is_some(), failed, question) {
+        (false, _, _) => "Drafting the ",
+        (true, true, _) => "Couldn't draft the ",
+        (true, false, true) => "Has a question about the ",
+        (true, false, false) => "Drafted the ",
+    };
     let job = node.map(|node| {
         let kind = node_kind.map(kind_of).unwrap_or(Kind::Tool);
         let label = match kind {
@@ -786,7 +792,7 @@ pub fn SubagentBlock(
         };
         view! {
             <p class="subagent-job">
-                "Drafting the "
+                {verb}
                 <TypeIcon kind size=12 />
                 <span class="mono">{node}</span>
                 {format!(" {label}")}
