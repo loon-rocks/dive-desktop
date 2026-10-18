@@ -28,7 +28,7 @@ This replaces how the edit buttons work today, which open the item in `network_d
    - **Test** reruns the evidence (or an input you give) against the edited items: an agent's turn for an agent, a plan run for a plan, a tool call for a tool. The result shows next to the original, before and after. A failed test goes back to `item_editor`, which proposes again.
    - **Skip & Save** saves without testing, marked untested.
    A test that passes enables Save. Any further change voids the test, as in drafting.
-6. **Saving.** One save writes every edited item. The save confirmation lists, per item, where it goes: its own file, a project override of a built-in, or the installed copy of a pack item (which `graph pack update` would replace).
+6. **Saving** uses drafting's pattern, in the right pane, not a modal. Once the test passes (or on Skip & Save), the Items view turns into Save edits: each item marked ready, then Writes, one row per file with its path and what the write does (overwrite, pack copy with "graph pack update would replace it", or a built-in override, which adds drafting's Save to choice of This project or Everywhere), then Save edits · N files and Discard edits. One save writes every edited item.
 7. **After saving** the thread stays a chat. Another message opens a new round of edits on the same items.
 8. **Reopening** an edit thread restores its items, their edits and its evidence.
 
