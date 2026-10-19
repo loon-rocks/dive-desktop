@@ -3441,12 +3441,16 @@ button.shape-row:not(:disabled):hover {
   background: var(--failed-fg);
 }
 
-.turn-legend-slot {
+.turn-fold {
   display: none;
 }
 
-.turn-legend-slot.open {
+.turn-fold.open {
   display: block;
+}
+
+.turn-totals.turn-fold.open {
+  display: flex;
 }
 
 .turn-legend {

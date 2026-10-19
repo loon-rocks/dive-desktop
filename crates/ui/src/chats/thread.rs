@@ -59,13 +59,14 @@ pub fn ThreadEntries(
                     {move || live.with(|live| live.as_ref().map(|live| {
                         let calls = live_calls(&live.lines);
                         let stats = stats(&[Part::Calls(calls)]).unwrap_or_default();
-                        waterfall(
-                            format!("live/{}/legend", live.run_id.unwrap_or_default()),
-                            stats,
-                            live.in_flight(now.get()).map(|(model, ms)| {
-                                ((!model).then(|| live.running_kind()), ms)
-                            }),
-                        )
+                        let in_flight = live.in_flight(now.get()).map(|(model, ms)| {
+                            ((!model).then(|| live.running_kind()), ms)
+                        });
+                        let Disclosure { open, toggle } = disclosure(format!("live/{}/legend", live.run_id.unwrap_or_default()));
+                        view! {
+                            {waterfall(open, toggle, &stats, in_flight)}
+                            {totals(open, &stats, in_flight)}
+                        }
                     }))}
                     {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines)}
                     {(!current.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
@@ -149,17 +150,24 @@ fn render_block(key: String, block: Block) -> AnyView {
             done,
         } => {
             let summary = stats(&parts);
+            let Disclosure { open, toggle } = disclosure(format!("{key}/legend"));
+            let folded = summary.is_some();
             view! {
                 <div class="turn">
                     <TurnHead author=author.clone() />
-                    {summary.map(|stats| waterfall(format!("{key}/legend"), stats, None))}
+                    {summary.as_ref().map(|stats| waterfall(open, toggle, stats, None))}
                     {parts.into_iter().enumerate().map(|(index, part)| match part {
                         Part::Calls(calls) if !has_calls(&calls) => ().into_any(),
+                        Part::Calls(calls) if folded => view! {
+                            <div class="turn-fold" class:open=open>{call_card(format!("{key}/{index}"), &author, calls)}</div>
+                        }
+                        .into_any(),
                         Part::Calls(calls) => call_card(format!("{key}/{index}"), &author, calls),
                         Part::Text(text) => markdown_view(&text).into_any(),
                         Part::Card(card) => card_view(card),
                         Part::Subagent(run) => subagent_view(run),
                     }).collect_view()}
+                    {summary.as_ref().map(|stats| totals(open, stats, None))}
                     {done.map(|at| stamp("Done", at, "msg-time done"))}
                 </div>
             }
@@ -193,8 +201,12 @@ fn kind_class(kind: Kind) -> &'static str {
     }
 }
 
-fn waterfall(key: String, stats: TurnStats, in_flight: Option<(Option<Kind>, u64)>) -> AnyView {
-    let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
+fn waterfall(
+    open: Signal<bool>,
+    toggle: Callback<()>,
+    stats: &TurnStats,
+    in_flight: Option<(Option<Kind>, u64)>,
+) -> AnyView {
     let last_shade = stats
         .segments
         .iter()
@@ -292,28 +304,40 @@ fn waterfall(key: String, stats: TurnStats, in_flight: Option<(Option<Kind>, u64
             </span>
         }
     });
-    let Disclosure { open, toggle } = disclosure(key);
     let legend = view! { <div class="turn-legend">{roles}{kinds}{running}</div> };
-    let priced = stats.model_calls > 0;
     view! {
         <div class="turn-timing">
             <button
                 type="button"
                 class="turn-strip"
                 aria-expanded=move || open.get().to_string()
-                aria-label="Show where this turn's time and cost went"
+                aria-label="Show this turn's calls, and where its time and cost went"
                 on:click=move |_| toggle.run(())
             >
                 {segments}{pending}
             </button>
-            <div class="turn-legend-slot" class:open=open>{legend}</div>
-            <div class="turn-totals">
-                <span>"Turn "<b>{duration(wall)}</b></span>
-                {priced.then(|| view! {
-                    <span>"Cost "<b>{dollars(stats.cost_micros)}</b></span>
-                    <span>"Tokens "<b>{format!("{} in \u{b7} {} out", tokens(stats.input), tokens(stats.output))}</b></span>
-                })}
-            </div>
+            <div class="turn-fold" class:open=open>{legend}</div>
+        </div>
+    }
+    .into_any()
+}
+
+fn totals(
+    open: Signal<bool>,
+    stats: &TurnStats,
+    in_flight: Option<(Option<Kind>, u64)>,
+) -> AnyView {
+    let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
+    let priced = stats.model_calls > 0;
+    let cost = stats.cost_micros;
+    let (input, output) = (stats.input, stats.output);
+    view! {
+        <div class="turn-totals turn-fold" class:open=open>
+            <span>"Turn "<b>{duration(wall)}</b></span>
+            {priced.then(|| view! {
+                <span>"Cost "<b>{dollars(cost)}</b></span>
+                <span>"Tokens "<b>{format!("{} in \u{b7} {} out", tokens(input), tokens(output))}</b></span>
+            })}
         </div>
     }
     .into_any()
