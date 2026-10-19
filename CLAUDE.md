@@ -17,7 +17,8 @@ cargo test -p loon-dive-ui <name>     # one test; packages are loon-dive (app), 
 cargo check --manifest-path crates/ui/Cargo.toml --target wasm32-unknown-unknown   # fast UI compile check
 ```
 
-- `CARGO_TARGET_DIR` is graph's `~/Development/graph/target` (shared), so `target/shots` lives there.
+- `CARGO_TARGET_DIR` is graph's `~/Development/graph/target` (shared), so `target/shots` lives there. CI (`MISE_ENV=ci`, `mise.ci.toml`) uses `~/Library/Caches/dive-ci/target` instead.
+- Releases are automatic: `.forgejo/workflows/ci.yaml` runs lint and test on the Mac runner for every PR and push. A push to `main` with releasable commits (`feat`/`fix`/`perf`/`refactor`/`revert`/breaking) publishes the next `v0.x.y` Forgejo release via `mise run release:ci`. Breaking commits bump the minor version, everything else the patch (`cliff.toml`). Never release 1.0 from CI; Tyler makes that call. Commit types therefore decide whether a merge ships, so type them for the user-visible effect.
 - `dev`, `build` and `shots` can't run at once: they share the UI's `dist/`.
 - `check-colours.sh` fails on any hex colour outside `crates/ui/styles/tokens.css`. Every colour is a token, with light and Dimmed dark values.
 - `graph-runtime` and friends are git dependencies on graph's `dev/desktop` branch; `Cargo.lock` pins the commit. After a graph change merges to `dev/desktop`, `cargo update -p graph-runtime` (and the other graph crates) picks it up. Graph-side changes are made in the graph repo as PRs against `dev/desktop`, never here.

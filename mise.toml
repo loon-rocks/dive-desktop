@@ -6,6 +6,7 @@ rust = { version = "1.94", components = "rustfmt,clippy", targets = "wasm32-unkn
 cargo-binstall = "1.25.3"
 "cargo:tauri-cli" = "2.12.2"
 "ubi:trunk-rs/trunk" = "0.21.14"
+git-cliff = "2.13.1"
 
 [tasks.dev]
 description = "Run Dive with the UI hot-reloading; signs each rebuild with GRAPH_DEV_SIGN_IDENTITY when set, so Keychain \"Always Allow\" survives rebuilds"
@@ -20,6 +21,10 @@ run = ["cargo tauri build --bundles app", "{{config_root}}/scripts/dev-sign.sh"]
 [tasks.release]
 description = "Build, sign with Developer ID, notarize and staple Dive.app and a DMG to share on the Desktop; needs APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID in mise.local.toml; --universal adds Intel"
 run = "{{config_root}}/scripts/release.sh"
+
+[tasks."release:ci"]
+description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign and notarize the next 0.x version and publish it as a Forgejo release"
+run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
 description = "Run all workspace tests (never touching the real Keychain)"

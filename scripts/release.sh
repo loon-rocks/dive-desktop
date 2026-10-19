@@ -21,6 +21,9 @@ if ! security find-identity -v -p codesigning | grep -qF "\"$APPLE_SIGNING_IDENT
 fi
 
 args=(--bundles app dmg)
+if [[ -n "${RELEASE_VERSION:-}" ]]; then
+  args+=(--config "{\"version\":\"$RELEASE_VERSION\"}")
+fi
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
 bundle="$target_dir/release/bundle"
 if [[ "${1:-}" == "--universal" ]]; then
@@ -33,12 +36,15 @@ if [[ ! -t 1 ]]; then
   export CI=true
 fi
 
+rm -f "$bundle"/dmg/*.dmg
 cd "$root/crates/app"
 cargo tauri build "${args[@]}"
 
 app="$bundle/macos/Dive.app"
 built_dmg="$(ls -t "$bundle"/dmg/*.dmg | head -1)"
-dmg="$HOME/Desktop/$(basename "$built_dmg")"
+out_dir="${RELEASE_DIR:-$HOME/Desktop}"
+mkdir -p "$out_dir"
+dmg="$out_dir/$(basename "$built_dmg")"
 codesign --verify --deep --strict "$app"
 spctl --assess --type execute --verbose=2 "$app"
 xcrun stapler validate "$app"
