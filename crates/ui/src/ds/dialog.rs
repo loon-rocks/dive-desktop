@@ -6,11 +6,12 @@ pub fn ConfirmDialog(
     open: RwSignal<bool>,
     #[prop(into)] title: Signal<String>,
     #[prop(into)] detail: Signal<String>,
-    #[prop(into)] confirm: String,
+    #[prop(into)] confirm: Signal<String>,
     on_confirm: Callback<()>,
+    #[prop(optional, into)] list_label: Signal<String>,
+    #[prop(optional, into)] list: Signal<Vec<String>>,
 ) -> impl IntoView {
     let close = move || open.set(false);
-    let confirm = StoredValue::new(confirm);
     view! {
         <Show when=move || open.get()>
             <div class="ds-scrim" on:click=move |_| close()>
@@ -25,6 +26,14 @@ pub fn ConfirmDialog(
                 >
                     <h2 id="ds-dialog-title">{move || title.get()}</h2>
                     <p id="ds-dialog-detail">{move || detail.get()}</p>
+                    <Show when=move || !list.get().is_empty()>
+                        <div class="ds-dialog-list">
+                            <span>{move || list_label.get()}</span>
+                            <ul>
+                                {move || list.get().into_iter().map(|entry| view! { <li>{entry}</li> }).collect_view()}
+                            </ul>
+                        </div>
+                    </Show>
                     <div class="ds-dialog-actions">
                         <Button variant=Variant::Ghost on_click=Callback::new(move |_| close())>"Cancel"</Button>
                         <Button
@@ -34,7 +43,7 @@ pub fn ConfirmDialog(
                                 on_confirm.run(());
                             })
                         >
-                            {confirm.get_value()}
+                            {move || confirm.get()}
                         </Button>
                     </div>
                 </div>

@@ -8,6 +8,13 @@ pub fn official_pack(runtime: &Runtime, name: &str) -> bool {
     })
 }
 
+pub fn builtin_names() -> Vec<String> {
+    graph_core::agent::doc::builtin_agents(&graph_runtime::workbench::agents::builtin_sources())
+        .into_iter()
+        .map(|doc| doc.name)
+        .collect()
+}
+
 pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
     let (origin, source, official, path) = match &doc.source {
         AgentSource::Builtin => (Origin::Builtin, "Built-in".to_string(), false, None),
@@ -39,6 +46,8 @@ pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
         origin,
         source,
         official,
+        overrides: matches!(doc.source, AgentSource::File(_))
+            && builtin_names().contains(&doc.name),
         path: path.map(|path| path.display().to_string()),
         yaml,
         system_prompt: doc.system_prompt.clone(),

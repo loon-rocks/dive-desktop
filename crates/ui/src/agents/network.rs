@@ -363,6 +363,7 @@ mod tests {
             origin: Origin::User,
             source: String::new(),
             official: false,
+            overrides: false,
             path: None,
             yaml: String::new(),
             system_prompt: String::new(),
@@ -378,6 +379,7 @@ mod tests {
             origin: Origin::User,
             source: String::new(),
             official: false,
+            overrides: false,
             mode: mode.to_string(),
             agent_steps: runs
                 .iter()

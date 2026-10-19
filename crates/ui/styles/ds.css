@@ -909,6 +909,27 @@
   color: var(--ink-2);
 }
 
+.ds-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-dialog-list span {
+  color: var(--ink-2);
+}
+
+.ds-dialog-list ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ds-dialog-list li {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .ds-dialog-actions {
   display: flex;
   justify-content: flex-end;

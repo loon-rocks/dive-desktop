@@ -43,6 +43,7 @@ pub fn App() -> impl IntoView {
     let agents = AgentsState::new();
     let plans = PlansState::new();
     let tools = ToolsState::new();
+    let removing = crate::remove::Removing::new();
     let packs = PacksState::new();
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new();
@@ -218,6 +219,7 @@ pub fn App() -> impl IntoView {
         tools,
         packs,
         secrets,
+        removing,
     });
 
     Effect::new(move |_| {
@@ -457,7 +459,7 @@ pub fn App() -> impl IntoView {
                         }
                         .into_any()
                     },
-                    (None, Section::Plans) => view! { <PlanPage state=plans start_draft tools /> }.into_any(),
+                    (None, Section::Plans) => view! { <PlanPage state=plans start_draft tools removing /> }.into_any(),
                     (None, Section::Tools) => view! {
                         <ToolPage
                             state=tools
@@ -465,6 +467,7 @@ pub fn App() -> impl IntoView {
                             agents
                             plans
                             secrets
+                            removing
                             open_pack=Callback::new(move |name: String| {
                                 packs.select_installed(name);
                                 current.set(Section::Packs);
@@ -494,6 +497,7 @@ pub fn App() -> impl IntoView {
                             plans
                             tools
                             start_draft
+                            removing
                             start_thread=Callback::new(move |name: String| {
                                 chats.new_chat();
                                 chats.agent.set(name);
@@ -637,6 +641,7 @@ pub fn App() -> impl IntoView {
                     current.set(Section::Chats);
                 })
             />
+            <crate::remove::RemoveDialog removing on_removed=refresh_items />
             <PaletteOverlay palette />
             <ScreenshotNotice screenshots />
         </div>

@@ -1,8 +1,8 @@
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, McpConnection, ModelsView, NewMcpServer,
-    PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, ProviderEdit, ProviderProbe, Registry,
-    RoleEdit, RunEvent, SecretScope, SecretsView, SendResult, Settings, ShotScript, ShotTheme,
-    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
+    ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, ProviderEdit,
+    ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView, SendResult, Settings,
+    ShotScript, ShotTheme, ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -276,6 +276,20 @@ struct NameArgs<'a> {
 
 pub async fn remove_mcp_server(name: &str) -> Result<ToolCatalog, String> {
     invoke("remove_mcp_server", &NameArgs { name }).await
+}
+
+#[derive(Serialize)]
+struct ItemArgs<'a> {
+    kind: DraftKind,
+    name: &'a str,
+}
+
+pub async fn item_removal(kind: DraftKind, name: &str) -> Result<ItemRemoval, String> {
+    invoke("item_removal", &ItemArgs { kind, name }).await
+}
+
+pub async fn remove_item(kind: DraftKind, name: &str) -> Result<ItemRemoval, String> {
+    invoke("remove_item", &ItemArgs { kind, name }).await
 }
 
 pub async fn installed_packs() -> Result<Vec<PackInfo>, String> {

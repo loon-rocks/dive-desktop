@@ -131,6 +131,7 @@ mod tests {
             origin,
             source: source.into(),
             official: false,
+            overrides: false,
             path: None,
             yaml: String::new(),
             system_prompt: String::new(),

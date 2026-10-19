@@ -78,6 +78,7 @@ pub fn PlanPage(
     state: PlansState,
     start_draft: Callback<DraftStart>,
     tools: crate::tools::ToolsState,
+    removing: crate::remove::Removing,
 ) -> impl IntoView {
     let validated = RwSignal::new(None::<String>);
     view! {
@@ -91,7 +92,7 @@ pub fn PlanPage(
                     </div>
                 }
                 .into_any(),
-                Some(view) => plan_view(state, view, validated, start_draft, tools).into_any(),
+                Some(view) => plan_view(state, view, validated, start_draft, tools, removing).into_any(),
             }}
         </section>
     }
@@ -103,8 +104,12 @@ fn plan_view(
     validated: RwSignal<Option<String>>,
     start_draft: Callback<DraftStart>,
     tools: crate::tools::ToolsState,
+    removing: crate::remove::Removing,
 ) -> impl IntoView {
     let check_id = view.item.identifier.clone();
+    let remove_id = view.item.identifier.clone();
+    let origin = view.item.origin;
+    let overrides = view.item.overrides;
     let shown_id = view.item.identifier.clone();
     let edit_id = view.item.identifier.clone();
     let description = view.item.description.clone();
@@ -132,7 +137,7 @@ fn plan_view(
             })}
             <Button variant=Variant::Primary on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
             <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Plan, name: edit_id.clone() }], None)))>
-                "Edit in chat"
+                {if origin == Origin::Builtin { "Override in chat" } else { "Edit in chat" }}
             </Button>
             <Button on_click=Callback::new(move |_| {
                 validated.set(Some(check_id.clone()));
@@ -140,6 +145,9 @@ fn plan_view(
             })>
                 "Validate"
             </Button>
+            {(origin == Origin::User).then(|| view! {
+                <crate::remove::RemoveButton kind=DraftKind::Plan name=remove_id overrides removing />
+            })}
         </ItemHead>
         {(!view.problems.is_empty()).then(|| view! {
             <ul class="problem-list plan-notice">
@@ -632,6 +640,7 @@ mod tests {
             origin: Origin::User,
             source: String::new(),
             official: false,
+            overrides: false,
             path: None,
             yaml: String::new(),
             system_prompt: String::new(),

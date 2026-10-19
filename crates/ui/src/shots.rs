@@ -32,6 +32,7 @@ pub struct Targets {
     pub tools: ToolsState,
     pub packs: PacksState,
     pub secrets: SecretsState,
+    pub removing: crate::remove::Removing,
 }
 
 pub fn section_of(section: ShotSection) -> Section {
@@ -82,6 +83,18 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
 
 fn select(targets: Targets, shot: &Shot, section: ShotSection) {
     let select = shot.select.clone();
+    targets.removing.open.set(false);
+    if let (Some("delete"), Some(name)) = (shot.step.as_deref(), select.clone()) {
+        let kind = match section {
+            ShotSection::Agents => Some(loon_dive_ipc::DraftKind::Agent),
+            ShotSection::Plans => Some(loon_dive_ipc::DraftKind::Plan),
+            ShotSection::Tools => Some(loon_dive_ipc::DraftKind::Tool),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            targets.removing.ask(kind, name);
+        }
+    }
     if let Some((staged, attachments)) = shot
         .draft
         .as_deref()
@@ -131,7 +144,7 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             let plans = targets.plans;
             plans.run.open.set(step.as_deref() == Some("run"));
             match step.as_deref() {
-                None | Some("overview") | Some("run") => {
+                None | Some("overview") | Some("run") | Some("delete") => {
                     plans.tab.set(crate::plans::PlanTab::Overview);
                     plans.step.set(None);
                 }

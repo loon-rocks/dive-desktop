@@ -63,6 +63,7 @@ pub fn ToolPage(
     secrets: SecretsState,
     open_pack: Callback<String>,
     open_secret: Callback<String>,
+    removing: crate::remove::Removing,
 ) -> impl IntoView {
     secrets.reload();
     view! {
@@ -70,7 +71,7 @@ pub fn ToolPage(
             {move || state.error.get().map(|problem| view! { <p class="run-error tool-error">{problem}</p> })}
             {move || match state.selected.get() {
                 Some(Selection::Tool(name)) => match state.find(&name) {
-                    Some(tool) => view! { <ToolView state tool start_draft agents plans open_pack secrets open_secret /> }.into_any(),
+                    Some(tool) => view! { <ToolView state tool start_draft agents plans open_pack secrets open_secret removing /> }.into_any(),
                     None => view! { <div class="placeholder"><span>"That tool is no longer in the catalog."</span></div> }.into_any(),
                 },
                 Some(Selection::Server(name)) => view! { <ServerView state name agents plans secrets open_secret /> }.into_any(),
@@ -91,6 +92,7 @@ fn ToolView(
     open_pack: Callback<String>,
     secrets: SecretsState,
     open_secret: Callback<String>,
+    removing: crate::remove::Removing,
 ) -> impl IntoView {
     let yaml = tool.yaml.clone();
     let head_tool = tool.clone();
@@ -104,6 +106,11 @@ fn ToolView(
         })
     });
     let editable = tool.group != ToolGroup::Mcp;
+    let shipped = tool.group == ToolGroup::Builtin && tool.path.is_none();
+    let removable =
+        tool.group == ToolGroup::User || (tool.group == ToolGroup::Builtin && tool.path.is_some());
+    let overrides = tool.group == ToolGroup::Builtin;
+    let remove_name = tool.name.clone();
     let short = match tool.group {
         ToolGroup::User => tool.short.clone(),
         _ => tool.name.clone(),
@@ -133,8 +140,11 @@ fn ToolView(
         >
             {editable.then(|| view! {
                 <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Tool, name: short.clone() }], None)))>
-                    "Edit in chat"
+                    {if shipped { "Override in chat" } else { "Edit in chat" }}
                 </Button>
+            })}
+            {removable.then(|| view! {
+                <crate::remove::RemoveButton kind=DraftKind::Tool name=remove_name overrides removing />
             })}
         </ItemHead>
         <div class="item-overview">

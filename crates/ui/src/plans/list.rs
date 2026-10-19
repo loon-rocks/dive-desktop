@@ -138,6 +138,7 @@ mod tests {
             origin,
             source: source.into(),
             official: false,
+            overrides: false,
             mode: "output".into(),
             agent_steps: Vec::new(),
             output_schema: None,

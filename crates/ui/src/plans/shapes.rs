@@ -1028,6 +1028,7 @@ mod tests {
             origin: loon_dive_ipc::Origin::User,
             source: String::new(),
             official: false,
+            overrides: false,
             mode: String::new(),
             agent_steps: Vec::new(),
             output_schema: None,

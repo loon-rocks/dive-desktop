@@ -87,6 +87,12 @@ fn shape(runtime: &Runtime, identifier: &str) -> Shape {
     }
 }
 
+fn overrides_builtin(identifier: &str) -> bool {
+    graph_core::pipeline::doc::builtin_plan_docs()
+        .iter()
+        .any(|doc| doc.identifier == identifier)
+}
+
 fn item(runtime: &Runtime, summary: &PlanSummary) -> PlanItem {
     let (origin, official) = match (&summary.pack, &summary.path) {
         (Some(pack), _) => (Origin::Pack, crate::agents::official_pack(runtime, pack)),
@@ -107,6 +113,7 @@ fn item(runtime: &Runtime, summary: &PlanSummary) -> PlanItem {
         origin,
         source,
         official,
+        overrides: origin == Origin::User && overrides_builtin(&summary.identifier),
         mode: shape.mode,
         agent_steps: shape.agent_steps,
         output_schema: shape.output_schema,
@@ -170,6 +177,7 @@ pub fn view(runtime: &Runtime, identifier: &str) -> anyhow::Result<PlanView> {
                 origin: Origin::User,
                 source: detail.source.clone(),
                 official: false,
+                overrides: overrides_builtin(&detail.doc.identifier),
                 mode: shape.mode,
                 agent_steps: shape.agent_steps,
                 output_schema: shape.output_schema,

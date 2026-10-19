@@ -11,6 +11,8 @@ pub struct PlanItem {
     pub source: String,
     pub official: bool,
     #[serde(default)]
+    pub overrides: bool,
+    #[serde(default)]
     pub mode: String,
     #[serde(default)]
     pub agent_steps: Vec<StepItem>,
@@ -91,6 +93,7 @@ mod tests {
                 origin: Origin::Pack,
                 source: "github pack".to_string(),
                 official: true,
+                overrides: false,
                 mode: String::new(),
                 agent_steps: Vec::new(),
                 output_schema: None,

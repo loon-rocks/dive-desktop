@@ -6,6 +6,7 @@ mod ipc;
 mod onboarding;
 mod packs;
 mod plans;
+mod remove;
 mod section;
 mod settings;
 mod shell;

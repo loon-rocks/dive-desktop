@@ -5,6 +5,7 @@ mod draft;
 mod models;
 mod packs;
 mod plans;
+mod remove;
 mod run;
 mod secrets;
 mod settings;
@@ -36,6 +37,7 @@ pub use packs::{AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registr
 pub use plans::{
     BrokenPlan, PlanBrowse, PlanItem, PlanRunResult, PlanView, RecordedShape, StepItem,
 };
+pub use remove::ItemRemoval;
 pub use run::{ActivityItem, RunEvent, RunState};
 pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, SecretsView};
 pub use settings::{Onboarding, Settings, ThemeChoice};

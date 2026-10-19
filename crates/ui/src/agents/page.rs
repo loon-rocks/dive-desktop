@@ -41,6 +41,7 @@ pub fn AgentPage(
     tools: crate::tools::ToolsState,
     start_thread: Callback<String>,
     start_draft: Callback<DraftStart>,
+    removing: crate::remove::Removing,
 ) -> impl IntoView {
     view! {
         <section class="item-page" aria-label="Agents">
@@ -58,6 +59,9 @@ pub fn AgentPage(
                 Some(agent) => {
                     let name = agent.name.clone();
                     let edit_name = agent.name.clone();
+                    let remove_name = agent.name.clone();
+                    let origin = agent.origin;
+                    let overrides = agent.overrides;
                     let description = agent.description.clone();
                     let tab = state.tab;
                     let pick = move |wanted: AgentTab| Tab::new(
@@ -80,8 +84,11 @@ pub fn AgentPage(
                         >
                             <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
                             <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Agent, name: edit_name.clone() }], None)))>
-                                "Edit in chat"
+                                {if origin == Origin::Builtin { "Override in chat" } else { "Edit in chat" }}
                             </Button>
+                            {(origin == Origin::User).then(|| view! {
+                                <crate::remove::RemoveButton kind=DraftKind::Agent name=remove_name overrides removing />
+                            })}
                         </ItemHead>
                         {move || match tab.get() {
                             AgentTab::Overview => view! { <AgentOverview agent=body.clone() state plans tools /> }.into_any(),
@@ -236,6 +243,7 @@ mod tests {
             origin: Origin::User,
             source: String::new(),
             official: false,
+            overrides: false,
             mode: String::new(),
             agent_steps: Vec::new(),
             output_schema: None,

@@ -19,6 +19,8 @@ pub struct AgentInfo {
     pub origin: Origin,
     pub source: String,
     pub official: bool,
+    #[serde(default)]
+    pub overrides: bool,
     pub path: Option<String>,
     pub yaml: String,
     #[serde(default)]
@@ -41,6 +43,7 @@ mod tests {
             origin: Origin::User,
             source: "~/.config/graph/agents/triage.yaml".to_string(),
             official: false,
+            overrides: false,
             path: Some("/Users/me/.config/graph/agents/triage.yaml".to_string()),
             yaml: "name: triage\n".to_string(),
             system_prompt: "You route questions.".to_string(),

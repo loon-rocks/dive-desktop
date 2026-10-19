@@ -11,6 +11,7 @@ mod log;
 mod models;
 mod packs;
 mod plans;
+mod remove;
 mod screenshot;
 mod secrets;
 mod settings;
@@ -23,10 +24,10 @@ mod workspace;
 use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
-    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftStart, McpConnection, ModelsView,
-    NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, ProviderEdit,
-    ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView, SendResult, Settings,
-    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, DraftStart, ItemRemoval,
+    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
+    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
+    SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -476,6 +477,32 @@ async fn remove_mcp_server(shell: State<'_, Shell>, name: String) -> Result<Tool
 }
 
 #[tauri::command]
+async fn item_removal(
+    shell: State<'_, Shell>,
+    kind: DraftKind,
+    name: String,
+) -> Result<ItemRemoval, String> {
+    let runtime = open_runtime(&shell).await?;
+    graph_runtime::ops::remove::removal(&runtime, remove::kind(kind), &name)
+        .map(|removal| remove::view(&removal))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn remove_item(
+    shell: State<'_, Shell>,
+    kind: DraftKind,
+    name: String,
+) -> Result<ItemRemoval, String> {
+    let runtime = open_runtime(&shell).await?;
+    let removed = graph_runtime::ops::remove::remove(&runtime, remove::kind(kind), &name)
+        .map_err(|error| error.to_string())?;
+    let root = shell.root().await;
+    shell.open(Some(root)).await;
+    Ok(remove::view(&removed))
+}
+
+#[tauri::command]
 async fn installed_packs(shell: State<'_, Shell>) -> Result<Vec<PackInfo>, String> {
     Ok(pack_context(&shell).await?.installed)
 }
@@ -818,6 +845,8 @@ fn main() {
             try_tool,
             add_mcp_server,
             remove_mcp_server,
+            item_removal,
+            remove_item,
             plan_browse,
             plan_view,
             tool_shapes,
