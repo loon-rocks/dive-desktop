@@ -3449,9 +3449,6 @@ button.shape-row:not(:disabled):hover {
   display: block;
 }
 
-.turn-totals.turn-fold.open {
-  display: flex;
-}
 
 .turn-legend {
   display: flex;
@@ -3477,14 +3474,6 @@ button.shape-row:not(:disabled):hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.turn-totals b {
-  font-family: var(--font-mono);
-  font-weight: 400;
-  color: var(--ink);
 }
 
 .turn-key {

@@ -65,7 +65,7 @@ pub fn ThreadEntries(
                         let Disclosure { open, toggle } = disclosure(format!("live/{}/legend", live.run_id.unwrap_or_default()));
                         view! {
                             {waterfall(open, toggle, &stats, in_flight)}
-                            {totals(open, &stats, in_flight)}
+                            {totals(Some(&stats), in_flight, None)}
                         }
                     }))}
                     {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines)}
@@ -167,8 +167,7 @@ fn render_block(key: String, block: Block) -> AnyView {
                         Part::Card(card) => card_view(card),
                         Part::Subagent(run) => subagent_view(run),
                     }).collect_view()}
-                    {summary.as_ref().map(|stats| totals(open, stats, None))}
-                    {done.map(|at| stamp("Done", at, "msg-time done"))}
+                    {totals(summary.as_ref(), None, done)}
                 </div>
             }
             .into_any()
@@ -323,24 +322,32 @@ fn waterfall(
 }
 
 fn totals(
-    open: Signal<bool>,
-    stats: &TurnStats,
+    stats: Option<&TurnStats>,
     in_flight: Option<(Option<Kind>, u64)>,
+    done: Option<i64>,
 ) -> AnyView {
-    let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
-    let priced = stats.model_calls > 0;
-    let cost = stats.cost_micros;
-    let (input, output) = (stats.input, stats.output);
-    view! {
-        <div class="turn-totals turn-fold" class:open=open>
-            <span>"Turn "<b>{duration(wall)}</b></span>
-            {priced.then(|| view! {
-                <span>"Cost "<b>{dollars(cost)}</b></span>
-                <span>"Tokens "<b>{format!("{} in \u{b7} {} out", tokens(input), tokens(output))}</b></span>
-            })}
-        </div>
+    let done = done.map(|at| {
+        let (time, full) = clock(at);
+        view! { <span title=full>{format!("Done {time}")}</span> }
+    });
+    let numbers = stats.map(|stats| {
+        let wall = stats.wall_ms() + in_flight.map_or(0, |(_, ms)| ms);
+        let priced = stats.model_calls > 0;
+        let tokens_line = format!(
+            "Tokens {} in \u{b7} {} out",
+            tokens(stats.input),
+            tokens(stats.output)
+        );
+        let cost = format!("Cost {}", dollars(stats.cost_micros));
+        view! {
+            <span>{format!("Turn {}", duration(wall))}</span>
+            {priced.then(|| view! { <span>{tokens_line}</span><span>{cost}</span> })}
+        }
+    });
+    if done.is_none() && numbers.is_none() {
+        return ().into_any();
     }
-    .into_any()
+    view! { <div class="msg-time done turn-totals">{done}{numbers}</div> }.into_any()
 }
 
 fn nested_count(calls: &[NestedCall]) -> usize {
