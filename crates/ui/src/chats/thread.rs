@@ -43,16 +43,19 @@ pub fn ThreadEntries(
         {move || {
             let view = view.get();
             let thread = view.as_ref().map(|view| view.summary.id.clone()).unwrap_or_default();
-            view.map(|view| group(view.entries))
-                .unwrap_or_default()
+            let blocks = view.map(|view| group(view.entries)).unwrap_or_default();
+            let ends = turn_ends(&blocks);
+            blocks
                 .into_iter()
+                .zip(ends)
                 .enumerate()
-                .map(|(index, block)| render_block(format!("{thread}/{index}"), block))
+                .map(|(index, (block, end))| render_block(format!("{thread}/{index}"), block, end))
                 .collect_view()
         }}
         {move || pending.get().map(|text| view! { <div class="msg-user">{text}</div> })}
         {move || live.get().map(|current| {
             let author = author.get();
+            let Disclosure { open, toggle } = disclosure(format!("live/{}/legend", current.run_id.unwrap_or_default()));
             view! {
                 <div class="turn live">
                     <TurnHead author />
@@ -62,13 +65,12 @@ pub fn ThreadEntries(
                         let in_flight = live.in_flight(now.get()).map(|(model, ms)| {
                             ((!model).then(|| live.running_kind()), ms)
                         });
-                        let Disclosure { open, toggle } = disclosure(format!("live/{}/legend", live.run_id.unwrap_or_default()));
                         view! {
                             {waterfall(open, toggle, &stats, in_flight)}
                             {totals(Some(&stats), in_flight, None)}
                         }
                     }))}
-                    {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines)}
+                    {render_live(format!("live/{}", current.run_id.unwrap_or_default()), current.lines, open)}
                     {(!current.finished).then(|| view! { <StatusLabel status=Status::Running text="working" /> })}
                 </div>
                 {current.question.map(|question| view! { <QuestionForm question /> })}
@@ -131,24 +133,57 @@ fn card_view(card: ToolCard) -> AnyView {
     }
 }
 
-fn render_block(key: String, block: Block) -> AnyView {
+pub struct TurnEnd {
+    stats: Option<TurnStats>,
+    done: Option<i64>,
+}
+
+fn turn_ends(blocks: &[Block]) -> Vec<Option<TurnEnd>> {
+    let mut ends: Vec<Option<TurnEnd>> = blocks.iter().map(|_| None).collect();
+    let mut parts: Vec<Part> = Vec::new();
+    let mut done: Option<i64> = None;
+    let mut last: Option<usize> = None;
+    let close = |ends: &mut Vec<Option<TurnEnd>>,
+                 parts: &mut Vec<Part>,
+                 done: &mut Option<i64>,
+                 last: &mut Option<usize>| {
+        if let Some(index) = last.take() {
+            ends[index] = Some(TurnEnd {
+                stats: stats(parts),
+                done: done.take(),
+            });
+        }
+        parts.clear();
+        *done = None;
+    };
+    for (index, block) in blocks.iter().enumerate() {
+        match block {
+            Block::User { .. } => close(&mut ends, &mut parts, &mut done, &mut last),
+            Block::Agent {
+                parts: block_parts,
+                done: block_done,
+                ..
+            } => {
+                parts.extend(block_parts.iter().cloned());
+                done = done.max(*block_done);
+                last = Some(index);
+            }
+            Block::Handoff { .. } => {}
+        }
+    }
+    close(&mut ends, &mut parts, &mut done, &mut last);
+    ends
+}
+
+fn render_block(key: String, block: Block, end: Option<TurnEnd>) -> AnyView {
     match block {
         Block::User { text, sent } => view! {
             <div class="msg-user">{text}</div>
             {sent.map(|at| stamp("Sent", at, "msg-time sent"))}
         }
         .into_any(),
-        Block::Handoff {
-            from,
-            to,
-            message,
-            back,
-        } => handoff_view(Some(from), to, message, back),
-        Block::Agent {
-            author,
-            parts,
-            done,
-        } => {
+        Block::Handoff { from, to, back, .. } => handoff_view(Some(from), to, String::new(), back),
+        Block::Agent { author, parts, .. } => {
             let summary = stats(&parts);
             let Disclosure { open, toggle } = disclosure(format!("{key}/legend"));
             let folded = summary.is_some();
@@ -167,7 +202,7 @@ fn render_block(key: String, block: Block) -> AnyView {
                         Part::Card(card) => card_view(card),
                         Part::Subagent(run) => subagent_view(run),
                     }).collect_view()}
-                    {totals(summary.as_ref(), None, done)}
+                    {end.map(|end| totals(end.stats.as_ref(), None, end.done))}
                 </div>
             }
             .into_any()
@@ -746,7 +781,7 @@ enum LiveRow {
     Model(String, String, bool, String, u64, Option<u64>),
 }
 
-fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
+fn render_live(key: String, lines: Vec<Line>, open: Signal<bool>) -> impl IntoView {
     let mut parts: Vec<AnyView> = Vec::new();
     let mut rows: Vec<LiveRow> = Vec::new();
     let mut models = 0usize;
@@ -795,11 +830,8 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                 },
             })
             .collect();
-        parts.push(call_group_with(
-            format!("{key}/{}", parts.len()),
-            group_rows,
-            custom,
-        ));
+        let group = call_group_with(format!("{key}/{}", parts.len()), group_rows, custom);
+        parts.push(view! { <div class="turn-fold" class:open=open>{group}</div> }.into_any());
         *models = 0;
         *tools = 0;
     };
@@ -875,6 +907,42 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
 mod tests {
     use super::*;
     use loon_dive_ipc::NestedModel;
+
+    fn agent(author: &str, done: i64) -> Block {
+        Block::Agent {
+            author: author.into(),
+            parts: vec![Part::Text("hi".into())],
+            done: Some(done),
+        }
+    }
+
+    #[test]
+    fn a_turn_gets_one_totals_line_on_its_last_agent_block_even_across_a_handoff() {
+        let blocks = vec![
+            Block::User {
+                text: "build it".into(),
+                sent: Some(1),
+            },
+            agent("front_desk", 5),
+            Block::Handoff {
+                from: "front_desk".into(),
+                to: "network_drafter".into(),
+                message: "note".into(),
+                back: false,
+            },
+            agent("network_drafter", 9),
+            Block::User {
+                text: "yes".into(),
+                sent: Some(10),
+            },
+            agent("network_drafter", 12),
+        ];
+        let ends: Vec<Option<i64>> = turn_ends(&blocks)
+            .into_iter()
+            .map(|end| end.and_then(|end| end.done))
+            .collect();
+        assert_eq!(ends, [None, None, None, Some(9), None, Some(12)]);
+    }
 
     fn decide() -> NestedCall {
         NestedCall::Model(NestedModel {
