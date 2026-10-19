@@ -5,6 +5,7 @@ mod attachment;
 mod bridge;
 mod chat;
 mod config;
+mod diagnostics;
 mod draft;
 mod edit;
 mod events;
@@ -776,6 +777,42 @@ async fn send_message(
 }
 
 #[tauri::command]
+async fn capture_snapshot(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    runs: State<'_, Arc<Runs>>,
+    settings: State<'_, AppSettings>,
+    file: String,
+    ui: loon_dive_ipc::UiState,
+) -> Result<String, String> {
+    if !diagnostics::plain_zip_name(&file) {
+        return Err(format!("{file:?} isn't a plain .zip file name"));
+    }
+    let path = diagnostics::folder(&app)?.join(&file);
+    let settings = settings.current.lock().unwrap().clone();
+    let files = diagnostics::collect(diagnostics::Sources {
+        ui,
+        settings,
+        runs: runs.snapshot(),
+        workspace: shell.state().await,
+        root: shell.root().await,
+        runtime: shell.runtime().await,
+        log_dir: app
+            .path()
+            .app_log_dir()
+            .map_err(|error| error.to_string())?,
+    })
+    .await;
+    let written = path.clone();
+    tauri::async_runtime::spawn_blocking(move || diagnostics::write_zip(&written, &files))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| format!("writing {}: {error}", path.display()))?;
+    events::record("snapshot", serde_json::json!({ "file": file }));
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
 fn log_ipc_error(command: String, error: String) {
     events::record(
         "ipc_error",
@@ -878,6 +915,7 @@ fn main() {
             shots::shot_done,
             screenshot::take_screenshot,
             screenshot::reveal_screenshot,
+            capture_snapshot,
             log_ipc_error
         ])
         .build(tauri::generate_context!())

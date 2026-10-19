@@ -462,6 +462,16 @@ pub async fn take_screenshot(file: &str) -> Result<String, String> {
 }
 
 #[derive(Serialize)]
+struct SnapshotArgs<'a> {
+    file: &'a str,
+    ui: &'a loon_dive_ipc::UiState,
+}
+
+pub async fn capture_snapshot(file: &str, ui: &loon_dive_ipc::UiState) -> Result<String, String> {
+    invoke("capture_snapshot", &SnapshotArgs { file, ui }).await
+}
+
+#[derive(Serialize)]
 struct RevealArgs<'a> {
     path: &'a str,
 }

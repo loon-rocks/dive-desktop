@@ -6,10 +6,25 @@ use leptos::task::spawn_local;
 
 const SHOWN_MS: u32 = 6000;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Capture {
+    Screenshot,
+    Snapshot,
+}
+
+impl Capture {
+    pub fn label(self) -> &'static str {
+        match self {
+            Capture::Screenshot => "Screenshot",
+            Capture::Snapshot => "Snapshot",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    Saved(String),
-    Failed(String),
+    Saved(Capture, String),
+    Failed(Capture, String),
 }
 
 #[derive(Clone, Copy)]
@@ -34,8 +49,20 @@ impl Screenshots {
             sleep(50).await;
             let file = file_name(&js_sys::Date::new_0());
             let outcome = match ipc::take_screenshot(&file).await {
-                Ok(path) => Outcome::Saved(path),
-                Err(problem) => Outcome::Failed(problem),
+                Ok(path) => Outcome::Saved(Capture::Screenshot, path),
+                Err(problem) => Outcome::Failed(Capture::Screenshot, problem),
+            };
+            self.show(outcome);
+        });
+    }
+
+    pub fn snapshot(self, ui: loon_dive_ipc::UiState) {
+        self.outcome.set(None);
+        spawn_local(async move {
+            let file = snapshot_name(&js_sys::Date::new_0());
+            let outcome = match ipc::capture_snapshot(&file, &ui).await {
+                Ok(path) => Outcome::Saved(Capture::Snapshot, path),
+                Err(problem) => Outcome::Failed(Capture::Snapshot, problem),
             };
             self.show(outcome);
         });
@@ -65,6 +92,14 @@ pub fn file_name(now: &js_sys::Date) -> String {
     )
 }
 
+pub fn snapshot_name(now: &js_sys::Date) -> String {
+    let png = file_name(now);
+    format!(
+        "Dive snapshot{}.zip",
+        png.trim_start_matches("Dive").trim_end_matches(".png")
+    )
+}
+
 pub fn stamped(year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> String {
     format!("Dive {year:04}-{month:02}-{day:02} at {hour:02}.{minute:02}.{second:02}.png")
 }
@@ -73,11 +108,11 @@ pub fn stamped(year: u32, month: u32, day: u32, hour: u32, minute: u32, second: 
 pub fn ScreenshotNotice(screenshots: Screenshots) -> impl IntoView {
     move || {
         screenshots.outcome.get().map(|outcome| match outcome {
-            Outcome::Saved(path) => {
+            Outcome::Saved(capture, path) => {
                 let reveal = path.clone();
                 view! {
                     <div class="screenshot-notice" role="status">
-                        <span class="screenshot-notice-text">"Screenshot saved"</span>
+                        <span class="screenshot-notice-text">{format!("{} saved", capture.label())}</span>
                         <Button on_click=Callback::new(move |_| {
                             let path = reveal.clone();
                             spawn_local(async move {
@@ -88,9 +123,9 @@ pub fn ScreenshotNotice(screenshots: Screenshots) -> impl IntoView {
                 }
                 .into_any()
             }
-            Outcome::Failed(problem) => view! {
+            Outcome::Failed(capture, problem) => view! {
                 <div class="screenshot-notice failed" role="alert">
-                    <span class="screenshot-notice-text">{format!("Screenshot failed: {problem}")}</span>
+                    <span class="screenshot-notice-text">{format!("{} failed: {problem}", capture.label())}</span>
                 </div>
             }
             .into_any(),

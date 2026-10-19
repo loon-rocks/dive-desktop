@@ -1,6 +1,7 @@
 mod agents;
 mod chat;
 mod config;
+mod diagnostics;
 mod draft;
 mod models;
 mod packs;
@@ -19,6 +20,7 @@ pub use chat::{
     ThreadView, ToolCallState, ToolCard, ValueField,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
+pub use diagnostics::UiState;
 pub use draft::{
     ActResult, AttachmentState, AttachmentView, EditItem, EvidenceSource, EvidenceView,
     NetworkAttachmentView, SaveResult, SavedFile, TestSecret,

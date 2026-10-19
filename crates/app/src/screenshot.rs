@@ -43,8 +43,13 @@ pub async fn take_screenshot(
 #[tauri::command]
 pub fn reveal_screenshot(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
-    if !inside(&folder(&app)?, &path) {
-        return Err(format!("{} isn't a Dive screenshot", path.display()));
+    if !inside(&folder(&app)?, &path)
+        && !crate::diagnostics::inside(&crate::diagnostics::folder(&app)?, &path)
+    {
+        return Err(format!(
+            "{} isn't a Dive screenshot or snapshot",
+            path.display()
+        ));
     }
     std::process::Command::new("open")
         .arg("-R")

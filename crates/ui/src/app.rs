@@ -120,6 +120,38 @@ pub fn App() -> impl IntoView {
             detail: "Saves a PNG of the window".to_string(),
             action: Callback::new(move |_| screenshots.take()),
         });
+        entries.push(PaletteEntry {
+            label: "Capture snapshot".to_string(),
+            detail: "Saves diagnostics to send with a bug report".to_string(),
+            action: Callback::new(move |_| {
+                screenshots.snapshot(loon_dive_ipc::UiState {
+                    section: current.get_untracked().label().to_string(),
+                    thread: chats.selected.get_untracked(),
+                    agent: agents.selected.get_untracked(),
+                    plan: plans.selected.get_untracked(),
+                    plan_step: plans.step.get_untracked(),
+                    tool: tools
+                        .selected
+                        .get_untracked()
+                        .map(|selection| match selection {
+                            crate::tools::Selection::Tool(name) => format!("tool {name}"),
+                            crate::tools::Selection::Server(name) => format!("server {name}"),
+                            crate::tools::Selection::AddServer => "add server".to_string(),
+                        }),
+                    sending: chats.sending.get_untracked(),
+                    errors: [
+                        chats.error.get_untracked(),
+                        plans.error.get_untracked(),
+                        tools.error.get_untracked(),
+                        removing.error.get_untracked(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+                    window: window_size(),
+                })
+            }),
+        });
         if cfg!(debug_assertions) {
             entries.push(PaletteEntry {
                 label: Section::DesignSystem.label().to_string(),
@@ -683,4 +715,17 @@ fn ConfigProblems(problems: Vec<String>) -> impl IntoView {
             </ul>
         </section>
     }
+}
+
+fn window_size() -> (u32, u32) {
+    let Some(window) = web_sys::window() else {
+        return (0, 0);
+    };
+    let size = |value: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| {
+        value
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or_default() as u32
+    };
+    (size(window.inner_width()), size(window.inner_height()))
 }
