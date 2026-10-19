@@ -37,6 +37,18 @@ pub struct CallDetail {
     pub error: Option<String>,
     pub output: Vec<loon_dive_ipc::ValueField>,
     pub finished: bool,
+    pub facts: Vec<(String, String)>,
+    pub model: Option<bool>,
+    pub recorded: bool,
+}
+
+impl CallDetail {
+    pub fn shows_anything(&self) -> bool {
+        !self.input.is_empty()
+            || self.error.is_some()
+            || !self.output.is_empty()
+            || !self.facts.is_empty()
+    }
 }
 
 #[derive(Clone, Copy)]

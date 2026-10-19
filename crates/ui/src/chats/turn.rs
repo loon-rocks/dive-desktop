@@ -206,6 +206,7 @@ pub fn model_row(
     model: String,
     decision: bool,
     detail: String,
+    open: Option<AnyView>,
     took: Option<String>,
 ) -> AnyView {
     let hover = format!("{role} role \u{b7} {model}");
@@ -217,6 +218,7 @@ pub fn model_row(
                 {role}
                 <span class="call-meta">{detail}</span>
             </span>
+            {open}
             {took.map(|took| view! { <span class="call-took">{took}</span> })}
         </div>
     }
@@ -261,12 +263,14 @@ pub fn calls_label(names: &[String], models: usize) -> String {
 
 pub fn open_call_button(detail: super::CallDetail) -> Option<AnyView> {
     let opener = use_context::<super::CallOpener>()?;
-    if detail.input.is_empty() && detail.error.is_none() && detail.output.is_empty() {
+    if !detail.shows_anything() {
         return None;
     }
     let failed = detail.failed;
     let label = if failed {
         "Show error and input"
+    } else if detail.input.is_empty() {
+        "Show details"
     } else {
         "Show input"
     };

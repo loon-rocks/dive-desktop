@@ -429,13 +429,24 @@ fn CallPane(
             </button>
             <header class="call-detail-head">
                 <div class="call-detail-title">
-                    <TypeIcon kind size=15 />
+                    {match call.model {
+                        Some(decision) => view! { <ModelIcon decision size=15 /> }.into_any(),
+                        None => view! { <TypeIcon kind size=15 /> }.into_any(),
+                    }}
                     <h2 id="call-detail-title">{name}</h2>
                     <StatusLabel status />
                 </div>
                 <p class="hint">{format!("Called by {}{}", call.author, call.ms.map(|ms| format!(" \u{b7} {}", duration(ms))).unwrap_or_default())}</p>
             </header>
             {action}
+            {(!call.facts.is_empty()).then(|| view! {
+                <dl class="detail-facts">
+                    {call.facts.iter().map(|(key, value)| view! {
+                        <dt>{key.clone()}</dt>
+                        <dd>{value.clone()}</dd>
+                    }).collect_view()}
+                </dl>
+            })}
             <FieldsPart title="Input" fields=call.input.clone() />
             <FieldsPart title="Output" fields=call.output.clone() />
             {call.error.map(|error| view! {
@@ -471,7 +482,7 @@ pub fn ChatDetail(
             });
             let target = item.as_ref().filter(|_| caller).map(|item| item.name.clone());
             let edit = item
-                .filter(|_| call.finished && !state.sending.get())
+                .filter(|_| call.recorded && call.finished && !state.sending.get())
                 .map(|item| {
                     let call = call.clone();
                     Callback::new(move |_: ()| state.edit_call(item.clone(), &call))

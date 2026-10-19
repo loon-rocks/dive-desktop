@@ -452,6 +452,9 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                             error: error.clone(),
                             output: Vec::new(),
                             finished: true,
+                            facts: Vec::new(),
+                            model: None,
+                            recorded: true,
                         });
                     }
                     EntryView::Agent { author, .. } | EntryView::Model { author, .. } => {

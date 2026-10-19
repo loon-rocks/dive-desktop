@@ -340,6 +340,7 @@ fn nested_cost(calls: &[NestedCall]) -> Option<u64> {
 }
 
 fn nest(
+    parent: &str,
     key: String,
     name: String,
     failed: bool,
@@ -349,48 +350,156 @@ fn nest(
 ) -> AnyView {
     let took = priced(nested_cost(&calls), ms);
     let count = nested_count(&calls);
-    let children = nested_views(&key, calls);
+    let children = nested_views(parent, &key, &name, calls);
     nested_tool_row(key, name, failed, count, took, open, children)
 }
 
-fn nested_views(key: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
+pub struct ModelCall {
+    pub role: String,
+    pub model: String,
+    pub decision: bool,
+    pub site: String,
+    pub input: u64,
+    pub output: u64,
+    pub ms: Option<u64>,
+    pub cost_micros: Option<u64>,
+}
+
+pub fn model_detail(id: String, author: String, call: ModelCall) -> CallDetail {
+    let mut facts = vec![
+        ("model".to_string(), call.model),
+        ("role".to_string(), call.role.clone()),
+    ];
+    if !call.site.is_empty() {
+        facts.push(("site".to_string(), call.site));
+    }
+    facts.push((
+        "tokens".to_string(),
+        format!(
+            "{} in \u{b7} {} out",
+            tokens(call.input),
+            tokens(call.output)
+        ),
+    ));
+    if let Some(cost) = call.cost_micros {
+        facts.push(("cost".to_string(), dollars(cost)));
+    }
+    CallDetail {
+        id,
+        author,
+        name: call.role,
+        failed: false,
+        ms: call.ms,
+        input: Vec::new(),
+        error: None,
+        output: Vec::new(),
+        finished: true,
+        facts,
+        model: Some(call.decision),
+        recorded: false,
+    }
+}
+
+pub fn nested_tool_detail(
+    id: String,
+    caller: String,
+    name: String,
+    failed: bool,
+    ms: u64,
+    calls: &[NestedCall],
+) -> CallDetail {
+    let mut facts = vec![
+        ("tool".to_string(), name.clone()),
+        (
+            "status".to_string(),
+            if failed { "failed" } else { "done" }.to_string(),
+        ),
+    ];
+    if !calls.is_empty() {
+        facts.push(("calls made".to_string(), nested_count(calls).to_string()));
+    }
+    if let Some(cost) = nested_cost(calls) {
+        facts.push(("cost".to_string(), dollars(cost)));
+    }
+    CallDetail {
+        id,
+        author: caller,
+        name,
+        failed,
+        ms: Some(ms),
+        input: Vec::new(),
+        error: None,
+        output: Vec::new(),
+        finished: true,
+        facts,
+        model: None,
+        recorded: false,
+    }
+}
+
+fn nested_views(parent: &str, key: &str, caller: &str, calls: Vec<NestedCall>) -> Vec<AnyView> {
     calls
         .into_iter()
         .enumerate()
-        .map(|(index, call)| match call {
-            NestedCall::Model(model) => model_row(
-                model.role,
-                model.model,
-                model.decision,
-                format!(
-                    "{} \u{2192} {}",
-                    tokens(model.input_tokens),
-                    tokens(model.output_tokens)
-                ),
-                priced(model.cost_micros, Some(model.ms)),
-            ),
-            NestedCall::Tool {
-                name,
-                ms,
-                failed,
-                calls,
-            } if !calls.is_empty() => nest(
-                format!("{key}/{index}"),
-                name,
-                failed,
-                Some(ms),
-                calls,
-                None,
-            ),
-            NestedCall::Tool {
-                name, ms, failed, ..
-            } => {
-                let (glyph, class, label) = if failed {
-                    (Glyph::Cross, "call-status failed", "failed")
-                } else {
-                    (Glyph::Check, "call-status done", "done")
-                };
-                tool_row(name, Some(glyph), class, label, None, Some(duration(ms)))
+        .map(|(index, call)| {
+            let id = format!("{parent}/{index}");
+            match call {
+                NestedCall::Model(model) => {
+                    let detail = format!(
+                        "{} \u{2192} {}",
+                        tokens(model.input_tokens),
+                        tokens(model.output_tokens)
+                    );
+                    let took = priced(model.cost_micros, Some(model.ms));
+                    let open = open_call_button(model_detail(
+                        id,
+                        caller.to_string(),
+                        ModelCall {
+                            role: model.role.clone(),
+                            model: model.model.clone(),
+                            decision: model.decision,
+                            site: model.site,
+                            input: model.input_tokens,
+                            output: model.output_tokens,
+                            ms: Some(model.ms),
+                            cost_micros: model.cost_micros,
+                        },
+                    ));
+                    model_row(model.role, model.model, model.decision, detail, open, took)
+                }
+                NestedCall::Tool {
+                    name,
+                    ms,
+                    failed,
+                    calls,
+                } => {
+                    let open = open_call_button(nested_tool_detail(
+                        id.clone(),
+                        caller.to_string(),
+                        name.clone(),
+                        failed,
+                        ms,
+                        &calls,
+                    ));
+                    if calls.is_empty() {
+                        let (glyph, class, label) = if failed {
+                            (Glyph::Cross, "call-status failed", "failed")
+                        } else {
+                            (Glyph::Check, "call-status done", "done")
+                        };
+                        tool_row(name, Some(glyph), class, label, open, Some(duration(ms)))
+                    } else {
+                        nest(
+                            &id,
+                            format!("{key}/{index}"),
+                            name,
+                            failed,
+                            Some(ms),
+                            calls,
+                            open,
+                        )
+                    }
+                }
             }
         })
         .collect()
@@ -443,7 +552,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
             } if !nested.is_empty() => {
                 let failed = state == ToolCallState::Failed;
                 let open = open_call_button(CallDetail {
-                    id,
+                    id: id.clone(),
                     author: author.to_string(),
                     name: name.clone(),
                     failed,
@@ -452,9 +561,20 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     error,
                     output,
                     finished: state != ToolCallState::Pending,
+                    facts: Vec::new(),
+                    model: None,
+                    recorded: true,
                 });
                 GroupRow {
-                    view: nest(format!("{key}/{index}"), name, failed, ms, nested, open),
+                    view: nest(
+                        &id,
+                        format!("{key}/{index}"),
+                        name,
+                        failed,
+                        ms,
+                        nested,
+                        open,
+                    ),
                     running: false,
                     failed,
                     ms,
@@ -485,6 +605,9 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     error,
                     output,
                     finished: state != ToolCallState::Pending,
+                    facts: Vec::new(),
+                    model: None,
+                    recorded: true,
                 });
                 GroupRow {
                     view: tool_row(name, glyph, class, label, open, ms.map(duration)),
@@ -494,6 +617,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                 }
             }
             Call::Model {
+                site,
                 role,
                 decision,
                 model,
@@ -504,14 +628,23 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                 ..
             } => {
                 let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
-                GroupRow {
-                    view: model_row(
-                        role.unwrap_or_else(|| model.clone()),
-                        model,
+                let role = role.unwrap_or_else(|| model.clone());
+                let open = open_call_button(model_detail(
+                    format!("{key}/{index}"),
+                    author.to_string(),
+                    ModelCall {
+                        role: role.clone(),
+                        model: model.clone(),
                         decision,
-                        detail,
-                        priced(cost_micros, ms),
-                    ),
+                        site,
+                        input,
+                        output,
+                        ms,
+                        cost_micros,
+                    },
+                ));
+                GroupRow {
+                    view: model_row(role, model, decision, detail, open, priced(cost_micros, ms)),
                     running: false,
                     failed: false,
                     ms,
@@ -624,7 +757,7 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
                     }
                 }
                 LiveRow::Model(role, model, decision, detail, ms, cost) => GroupRow {
-                    view: model_row(role, model, decision, detail, priced(cost, Some(ms))),
+                    view: model_row(role, model, decision, detail, None, priced(cost, Some(ms))),
                     running: false,
                     failed: false,
                     ms: Some(ms),
@@ -705,4 +838,76 @@ fn render_live(key: String, lines: Vec<Line>) -> impl IntoView {
     }
     flush(&mut rows, &mut parts, &mut models, &mut tools);
     parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loon_dive_ipc::NestedModel;
+
+    fn decide() -> NestedCall {
+        NestedCall::Model(NestedModel {
+            agent: "researcher".into(),
+            site: "gate".into(),
+            role: "decider".into(),
+            decision: true,
+            model: "system-one".into(),
+            input_tokens: 400,
+            output_tokens: 1,
+            ms: 90,
+            cost_micros: Some(20),
+        })
+    }
+
+    #[test]
+    fn model_and_decision_calls_have_details_but_no_edit_evidence() {
+        let detail = model_detail(
+            "t/0/1".into(),
+            "researcher".into(),
+            ModelCall {
+                role: "decider".into(),
+                model: "system-one".into(),
+                decision: true,
+                site: "gate".into(),
+                input: 400,
+                output: 1,
+                ms: Some(90),
+                cost_micros: Some(20),
+            },
+        );
+        assert!(detail.shows_anything());
+        assert_eq!(detail.model, Some(true));
+        assert!(!detail.recorded);
+        assert!(detail
+            .facts
+            .iter()
+            .any(|(key, value)| key == "site" && value == "gate"));
+    }
+
+    #[test]
+    fn nested_tools_have_details_with_or_without_calls_of_their_own() {
+        let leaf = nested_tool_detail(
+            "call_1/0".into(),
+            "plan__research".into(),
+            "user__searxng_search".into(),
+            false,
+            300,
+            &[],
+        );
+        assert!(leaf.shows_anything());
+        assert!(!leaf.recorded);
+        let parent = nested_tool_detail(
+            "call_1/1".into(),
+            "plan__research".into(),
+            "plan__rank".into(),
+            true,
+            900,
+            &[decide(), decide()],
+        );
+        assert!(parent.shows_anything());
+        assert!(parent
+            .facts
+            .iter()
+            .any(|(key, value)| key == "calls made" && value == "2"));
+    }
 }
