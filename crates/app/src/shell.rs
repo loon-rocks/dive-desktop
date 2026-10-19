@@ -57,6 +57,7 @@ impl Shell {
             Loaded::Ready(runtime) => (Some(Arc::from(runtime)), WorkspaceStatus::Ready),
             Loaded::Failed(problems) => (None, WorkspaceStatus::Failed { problems }),
         };
+        crate::events::record("workspace", workspace_fields(&root, &status));
         inner.root = root;
         inner.runtime = runtime;
         inner.status = status;
@@ -90,5 +91,17 @@ impl Shell {
             inner.status.clone(),
             &inner.remembered,
         )
+    }
+}
+
+fn workspace_fields(root: &std::path::Path, status: &WorkspaceStatus) -> serde_json::Value {
+    let root = crate::scrub::home(&root.display().to_string());
+    match status {
+        WorkspaceStatus::Ready => serde_json::json!({ "root": root, "status": "ready" }),
+        WorkspaceStatus::Failed { problems } => serde_json::json!({
+            "root": root,
+            "status": "failed",
+            "problems": problems.iter().map(|problem| crate::scrub::error(problem)).collect::<Vec<_>>(),
+        }),
     }
 }

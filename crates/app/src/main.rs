@@ -7,12 +7,14 @@ mod chat;
 mod config;
 mod draft;
 mod edit;
+mod events;
 mod log;
 mod models;
 mod packs;
 mod plans;
 mod remove;
 mod screenshot;
+mod scrub;
 mod secrets;
 mod settings;
 mod shell;
@@ -237,7 +239,12 @@ fn start_run(
     let id = runs.start(label, cancel.clone());
     publish_activity(app, runs);
     let _ = channel.send(RunEvent::Accepted { run_id: id });
+    events::record(
+        "run_started",
+        serde_json::json!({ "run": id, "label": label }),
+    );
     let emit: bridge::Emit = Arc::new(move |event| {
+        events::run(id, &event);
         let _ = channel.send(event);
     });
     let on_wait: bridge::interlocutor::OnWait = {
@@ -257,6 +264,7 @@ fn start_run(
 }
 
 fn finish_run(app: &tauri::AppHandle, runs: &Arc<Runs>, id: u64) {
+    events::record("run_finished", serde_json::json!({ "run": id }));
     runs.finish(id);
     publish_activity(app, runs);
 }
@@ -767,11 +775,20 @@ async fn send_message(
     result
 }
 
+#[tauri::command]
+fn log_ipc_error(command: String, error: String) {
+    events::record(
+        "ipc_error",
+        serde_json::json!({ "command": command, "error": scrub::error(&error) }),
+    );
+}
+
 fn main() {
     log::start();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            events::start(&app.path().app_log_dir()?);
             let data_dir = app.path().app_data_dir()?;
             let current = settings::load(&data_dir);
             let offer_web_pack = !current.installed_web_pack;
@@ -860,7 +877,8 @@ fn main() {
             shots::shot_capture,
             shots::shot_done,
             screenshot::take_screenshot,
-            screenshot::reveal_screenshot
+            screenshot::reveal_screenshot,
+            log_ipc_error
         ])
         .build(tauri::generate_context!())
         .expect("Dive failed to start")

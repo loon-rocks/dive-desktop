@@ -31,9 +31,27 @@ fn describe(error: JsValue) -> String {
 }
 
 async fn invoke<A: Serialize, T: DeserializeOwned>(command: &str, args: &A) -> Result<T, String> {
+    let result = call(command, args).await;
+    if let Err(error) = &result {
+        report(command, error).await;
+    }
+    result
+}
+
+async fn call<A: Serialize, T: DeserializeOwned>(command: &str, args: &A) -> Result<T, String> {
     let args = serde_wasm_bindgen::to_value(args).map_err(|error| error.to_string())?;
     let value = tauri_invoke(command, args).await.map_err(describe)?;
     serde_wasm_bindgen::from_value(value).map_err(|error| error.to_string())
+}
+
+#[derive(Serialize)]
+struct IpcErrorArgs<'a> {
+    command: &'a str,
+    error: &'a str,
+}
+
+async fn report(command: &str, error: &str) {
+    let _ = call::<_, ()>("log_ipc_error", &IpcErrorArgs { command, error }).await;
 }
 
 #[derive(Serialize)]
@@ -114,7 +132,12 @@ async fn invoke_streaming<T: DeserializeOwned>(
     let _ = js_sys::Reflect::set(&args, &JsValue::from_str("channel"), &channel);
     let result = tauri_invoke(command, args.into()).await.map_err(describe);
     handler.forget();
-    serde_wasm_bindgen::from_value(result?).map_err(|error| error.to_string())
+    let result = result
+        .and_then(|value| serde_wasm_bindgen::from_value(value).map_err(|error| error.to_string()));
+    if let Err(error) = &result {
+        report(command, error).await;
+    }
+    result
 }
 
 fn set(args: &js_sys::Object, key: &str, value: Option<&str>) {
