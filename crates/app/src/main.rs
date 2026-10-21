@@ -29,8 +29,9 @@ use bridge::runs::Runs;
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, DraftStart, ItemRemoval,
     McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
-    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope,
+    SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -568,7 +569,25 @@ async fn save_role(
 ) -> Result<ModelsView, String> {
     let root = shell.root().await;
     models::save_role(&root, original.as_deref(), &edit).map_err(|error| format!("{error:#}"))?;
+    if let Err(error) = models::fill_prices(&root, false).await {
+        eprintln!("couldn't fill prices from models.dev: {error:#}");
+    }
     Ok(models_changed(&shell, root).await)
+}
+
+#[tauri::command]
+async fn fetch_prices(shell: State<'_, Shell>) -> Result<PricesFetched, String> {
+    let root = shell.root().await;
+    let fill = models::fill_prices(&root, true)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(PricesFetched {
+        view: models_changed(&shell, root).await,
+        added: fill.added,
+        updated: fill.updated,
+        kept: fill.kept,
+        not_found: fill.not_found,
+    })
 }
 
 #[tauri::command]
@@ -878,6 +897,7 @@ fn main() {
             save_role,
             remove_role,
             save_price,
+            fetch_prices,
             remove_price,
             probe_provider,
             provider_models,

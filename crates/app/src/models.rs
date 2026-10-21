@@ -4,8 +4,8 @@ use graph_runtime::ops::models::{self as ops, Layers, Origin};
 use graph_runtime::runtime::Workspace;
 use graph_runtime::secrets::{self, Secrets};
 use loon_dive_ipc::{
-    EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView, PriceEdit, PriceItem, ProviderEdit,
-    ProviderItem, ProviderProbe, ProviderType, RoleEdit, RoleItem,
+    EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView, PriceEdit, PriceItem,
+    PriceTierItem, ProviderEdit, ProviderItem, ProviderProbe, ProviderType, RoleEdit, RoleItem,
 };
 use std::path::Path;
 
@@ -111,6 +111,18 @@ pub fn view(root: &Path) -> ModelsView {
                 output: price.output,
                 cache_write: price.cache_write,
                 cache_read: price.cache_read,
+                tiers: price
+                    .tiers
+                    .into_iter()
+                    .map(|tier| PriceTierItem {
+                        above: tier.above,
+                        input: tier.input,
+                        output: tier.output,
+                        cache_write: tier.cache_write,
+                        cache_read: tier.cache_read,
+                    })
+                    .collect(),
+                fetched: price.source.as_deref() == Some(ops::CATALOG_SOURCE),
                 origin: origin(price.origin),
                 used_by: price.used_by,
             })
@@ -260,8 +272,13 @@ pub fn save_price(root: &Path, original: Option<&str>, edit: &PriceEdit) -> Resu
             output: edit.output,
             cache_write: edit.cache_write,
             cache_read: edit.cache_read,
+            tiers: None,
         },
     )
+}
+
+pub async fn fill_prices(root: &Path, refresh: bool) -> Result<ops::PriceFill> {
+    ops::fill_prices(&Workspace::new(root), &Secrets::system(), refresh).await
 }
 
 pub fn remove_price(root: &Path, model: &str) -> Result<()> {

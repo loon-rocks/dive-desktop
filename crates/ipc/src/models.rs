@@ -132,8 +132,30 @@ pub struct PriceItem {
     pub output: f64,
     pub cache_write: Option<f64>,
     pub cache_read: Option<f64>,
+    #[serde(default)]
+    pub tiers: Vec<PriceTierItem>,
+    #[serde(default)]
+    pub fetched: bool,
     pub origin: EntryOrigin,
     pub used_by: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PriceTierItem {
+    pub above: u64,
+    pub input: Option<f64>,
+    pub output: Option<f64>,
+    pub cache_write: Option<f64>,
+    pub cache_read: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PricesFetched {
+    pub view: ModelsView,
+    pub added: Vec<String>,
+    pub updated: Vec<String>,
+    pub kept: Vec<String>,
+    pub not_found: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

@@ -4,8 +4,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
     falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,
-    PriceEdit, PriceItem, ProviderEdit, ProviderItem, ProviderProbe, ProviderType, RoleEdit,
-    RoleItem, SecretScope, WorkspaceState, STANDARD_ROLES,
+    PriceEdit, PriceItem, PricesFetched, ProviderEdit, ProviderItem, ProviderProbe, ProviderType,
+    RoleEdit, RoleItem, SecretScope, WorkspaceState, STANDARD_ROLES,
 };
 use std::collections::HashMap;
 
@@ -350,7 +350,7 @@ fn FallbackTree(fallbacks: Vec<FallbackItem>, kinds: ModelsView) -> impl IntoVie
 }
 
 fn money(value: f64) -> String {
-    let text = format!("{value:.2}");
+    let text = format!("{value:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     format!("${text}")
 }
@@ -358,6 +358,21 @@ fn money(value: f64) -> String {
 #[component]
 fn PriceSection(state: ModelsState) -> impl IntoView {
     let blocked = move || state.view.with(|v| v.blocked.is_some());
+    let fetching = RwSignal::new(false);
+    let fetched = RwSignal::new(None::<String>);
+    let fetch = move |_| {
+        fetching.set(true);
+        spawn_local(async move {
+            match ipc::fetch_prices().await {
+                Ok(result) => {
+                    fetched.set(Some(fetch_summary(&result)));
+                    state.apply(result.view);
+                }
+                Err(message) => fetched.set(Some(message)),
+            }
+            fetching.set(false);
+        });
+    };
     view! {
         <section class="pm-section">
             <SectionHead
@@ -378,6 +393,18 @@ fn PriceSection(state: ModelsState) -> impl IntoView {
                             (None, Some(r)) => format!(" · cache read {}", money(r)),
                             (None, None) => String::new(),
                         };
+                        let tiers: String = price
+                            .tiers
+                            .iter()
+                            .map(|tier| {
+                                let rates = [
+                                    tier.input.map(|rate| format!("{} in", money(rate))),
+                                    tier.output.map(|rate| format!("{} out", money(rate))),
+                                ];
+                                let rates: Vec<String> = rates.into_iter().flatten().collect();
+                                format!(" · over {} {}", token_count(tier.above), rates.join(" · "))
+                            })
+                            .collect();
                         view! {
                             <li>
                                 <button
@@ -388,7 +415,7 @@ fn PriceSection(state: ModelsState) -> impl IntoView {
                                     on:click=move |_| state.selected.set(Selection::Price(model.clone()))
                                 >
                                     <b class="pm-name">{price.model.clone()}</b>
-                                    <span class="pm-detail">{format!("{} in · {} out{cache}", money(price.input), money(price.output))}</span>
+                                    <span class="pm-detail">{format!("{} in · {} out{cache}{tiers}", money(price.input), money(price.output))}</span>
                                     <span class="pm-extra"></span>
                                     <span class="pm-tags"><OriginPill origin=price.origin global_workspace=view.global_workspace /></span>
                                 </button>
@@ -419,9 +446,67 @@ fn PriceSection(state: ModelsState) -> impl IntoView {
                     priced.chain(unpriced).collect_view()
                 }}
             </ul>
-            <p class="pm-note">"USD per million tokens, keyed by model id."</p>
+            <p class="pm-note">
+                "USD per million tokens, keyed by model id. "
+                <button
+                    type="button"
+                    class="link-button"
+                    disabled=move || blocked() || fetching.get()
+                    on:click=fetch
+                >
+                    {move || if fetching.get() { "Fetching prices…" } else { "Fetch latest pricing" }}
+                </button>
+            </p>
+            {move || fetched.get().map(|line| view! { <p class="pm-note">{line}</p> })}
         </section>
     }
+}
+
+fn token_count(count: u64) -> String {
+    if count >= 1_000_000 && count.is_multiple_of(1_000_000) {
+        format!("{}M", count / 1_000_000)
+    } else if count >= 1_000 && count.is_multiple_of(1_000) {
+        format!("{}k", count / 1_000)
+    } else {
+        count.to_string()
+    }
+}
+
+fn fetch_summary(fetched: &PricesFetched) -> String {
+    let models = |count: usize| {
+        if count == 1 {
+            "1 price".to_string()
+        } else {
+            format!("{count} prices")
+        }
+    };
+    let mut parts = Vec::new();
+    if !fetched.added.is_empty() {
+        parts.push(format!("added {}", models(fetched.added.len())));
+    }
+    if !fetched.updated.is_empty() {
+        parts.push(format!("updated {}", models(fetched.updated.len())));
+    }
+    if !fetched.kept.is_empty() {
+        parts.push(format!(
+            "kept {} you set: {}",
+            models(fetched.kept.len()),
+            fetched.kept.join(", ")
+        ));
+    }
+    if !fetched.not_found.is_empty() {
+        parts.push(format!(
+            "not on models.dev: {}",
+            fetched.not_found.join(", ")
+        ));
+    }
+    if parts.is_empty() {
+        return "Prices are up to date with models.dev.".to_string();
+    }
+    let mut line = parts.join(" · ");
+    line[..1].make_ascii_uppercase();
+    line.push('.');
+    line
 }
 
 #[component]
@@ -1520,6 +1605,7 @@ mod tests {
         assert_eq!(money(3.0), "$3");
         assert_eq!(money(0.3), "$0.3");
         assert_eq!(money(3.75), "$3.75");
+        assert_eq!(money(0.125), "$0.125");
     }
 
     #[test]

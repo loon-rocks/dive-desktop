@@ -1,8 +1,9 @@
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
-    ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, ProviderEdit,
-    ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView, SendResult, Settings,
-    ShotScript, ShotTheme, ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, PricesFetched,
+    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
+    SendResult, Settings, ShotScript, ShotTheme, ThreadSummary, ThreadView, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -559,6 +560,10 @@ pub async fn save_price(original: Option<&str>, edit: &PriceEdit) -> Result<Mode
 
 pub async fn remove_price(model: &str) -> Result<ModelsView, String> {
     invoke("remove_price", &ModelArgs { model }).await
+}
+
+pub async fn fetch_prices() -> Result<PricesFetched, String> {
+    invoke("fetch_prices", &NoArgs {}).await
 }
 
 pub async fn probe_provider(

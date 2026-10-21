@@ -73,14 +73,6 @@ pub fn view(
     }
 }
 
-fn cost(price: &ModelPrice, usage: &graph_core::EntryUsage) -> f64 {
-    let per_million = |tokens: u64, rate: f64| (tokens as f64) * rate / 1_000_000.0;
-    per_million(usage.input_tokens, price.input)
-        + per_million(usage.output_tokens, price.output)
-        + per_million(usage.cache_creation_input_tokens, price.cache_write_rate())
-        + per_million(usage.cache_read_input_tokens, price.cache_read_rate())
-}
-
 pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> Vec<AgentUsage> {
     let mut rows: Vec<(AgentUsage, bool)> = Vec::new();
     let mut add = |agent: &str, used: &graph_core::EntryUsage| {
@@ -107,7 +99,7 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
         row.output_tokens += used.output_tokens;
         match prices.get(&used.model) {
             Some(price) if *all_priced => {
-                row.cost_usd = Some(row.cost_usd.unwrap_or(0.0) + cost(price, used));
+                row.cost_usd = Some(row.cost_usd.unwrap_or(0.0) + price.cost(&used.into()));
             }
             _ => {
                 *all_priced = false;
@@ -164,7 +156,7 @@ pub fn nested_calls(
                 ms: *ms,
                 cost_micros: prices
                     .get(&usage.model)
-                    .map(|price| (cost(price, usage) * 1_000_000.0).round() as u64),
+                    .map(|price| (price.cost(&usage.into()) * 1_000_000.0).round() as u64),
             }),
             Call::Tool {
                 name,
@@ -204,7 +196,7 @@ pub fn entries(
                         ms: entry.ms,
                         cost_micros: prices
                             .get(&used.model)
-                            .map(|price| (cost(price, used) * 1_000_000.0).round() as u64),
+                            .map(|price| (price.cost(&used.into()) * 1_000_000.0).round() as u64),
                         at: Some(entry.at),
                     });
                 }
@@ -884,6 +876,8 @@ mod tests {
                 output: 15.0,
                 cache_write: None,
                 cache_read: None,
+                tiers: Vec::new(),
+                source: None,
             },
         )]);
         let rows = super::usage(&entries, &prices);
@@ -956,6 +950,8 @@ mod tests {
                 output: 5.0,
                 cache_write: None,
                 cache_read: Some(0.0),
+                tiers: Vec::new(),
+                source: None,
             },
         )]);
         let views = super::entries(
@@ -1287,6 +1283,8 @@ mod tests {
                 output: 15.0,
                 cache_write: None,
                 cache_read: None,
+                tiers: Vec::new(),
+                source: None,
             },
         )]);
         let thread = vec![reply, result];
