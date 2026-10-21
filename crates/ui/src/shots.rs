@@ -32,6 +32,7 @@ pub struct Targets {
     pub tools: ToolsState,
     pub packs: PacksState,
     pub secrets: SecretsState,
+    pub models: crate::settings::models::ModelsState,
     pub removing: crate::remove::Removing,
 }
 
@@ -201,8 +202,13 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             targets
                 .settings_tab
                 .set(shot.tab.map(tab).unwrap_or(Tab::General));
-            if select.is_some() {
-                targets.secrets.selected.set(select);
+            match select.as_deref().and_then(|name| name.strip_prefix("price:")) {
+                Some(model) => targets
+                    .models
+                    .selected
+                    .set(crate::settings::models::Selection::Price(model.to_string())),
+                None if select.is_some() => targets.secrets.selected.set(select),
+                None => {}
             }
         }
         ShotSection::DesignSystem => {}

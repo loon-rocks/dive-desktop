@@ -4,8 +4,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
     falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,
-    PriceEdit, PriceItem, PricesFetched, ProviderEdit, ProviderItem, ProviderProbe, ProviderType,
-    RoleEdit, RoleItem, SecretScope, WorkspaceState, STANDARD_ROLES,
+    PriceEdit, PriceItem, PriceTierItem, PricesFetched, ProviderEdit, ProviderItem, ProviderProbe,
+    ProviderType, RoleEdit, RoleItem, SecretScope, WorkspaceState, STANDARD_ROLES,
 };
 use std::collections::HashMap;
 
@@ -349,10 +349,77 @@ fn FallbackTree(fallbacks: Vec<FallbackItem>, kinds: ModelsView) -> impl IntoVie
     }
 }
 
-fn money(value: f64) -> String {
+fn plain(value: f64) -> String {
     let text = format!("{value:.4}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    format!("${text}")
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn money(value: f64) -> String {
+    format!("${}", plain(value))
+}
+
+fn parse_tokens(text: &str) -> Option<u64> {
+    let text = text.trim().replace([',', '_'], "");
+    let (digits, scale) = match text.chars().last()? {
+        'k' | 'K' => (&text[..text.len() - 1], 1_000.0),
+        'm' | 'M' => (&text[..text.len() - 1], 1_000_000.0),
+        _ => (text.as_str(), 1.0),
+    };
+    let count = digits.trim().parse::<f64>().ok()? * scale;
+    (count.is_finite() && count >= 1.0 && count.fract() == 0.0).then_some(count as u64)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BaseRates {
+    input: f64,
+    output: f64,
+    cache_write: f64,
+    cache_read: f64,
+}
+
+impl BaseRates {
+    fn new(input: f64, output: f64, cache_write: Option<f64>, cache_read: Option<f64>) -> Self {
+        Self {
+            input,
+            output,
+            cache_write: cache_write.unwrap_or(input * 1.25),
+            cache_read: cache_read.unwrap_or(input / 10.0),
+        }
+    }
+
+    fn tier(self, input: Option<f64>, output: Option<f64>) -> Self {
+        let tier_input = input.unwrap_or(self.input);
+        let scaled = |rate: f64| {
+            if self.input == 0.0 {
+                rate
+            } else {
+                rate * tier_input / self.input
+            }
+        };
+        Self {
+            input: tier_input,
+            output: output.unwrap_or(self.output),
+            cache_write: scaled(self.cache_write),
+            cache_read: scaled(self.cache_read),
+        }
+    }
+}
+
+fn tier_text(tier: &PriceTierItem) -> String {
+    let rates = [
+        tier.input.map(|rate| format!("{} in", money(rate))),
+        tier.output.map(|rate| format!("{} out", money(rate))),
+        tier.cache_write
+            .map(|rate| format!("cache write {}", money(rate))),
+        tier.cache_read
+            .map(|rate| format!("cache read {}", money(rate))),
+    ];
+    let rates: Vec<String> = rates.into_iter().flatten().collect();
+    if rates.is_empty() {
+        "same rates".to_string()
+    } else {
+        rates.join(" · ")
+    }
 }
 
 #[component]
@@ -1305,6 +1372,27 @@ fn RoleForm(
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct TierRow {
+    above: RwSignal<String>,
+    input: RwSignal<String>,
+    output: RwSignal<String>,
+    cache_write: RwSignal<String>,
+    cache_read: RwSignal<String>,
+}
+
+impl TierRow {
+    fn empty() -> Self {
+        Self {
+            above: RwSignal::new(String::new()),
+            input: RwSignal::new(String::new()),
+            output: RwSignal::new(String::new()),
+            cache_write: RwSignal::new(String::new()),
+            cache_read: RwSignal::new(String::new()),
+        }
+    }
+}
+
 #[component]
 fn PriceForm(
     state: ModelsState,
@@ -1321,11 +1409,31 @@ fn PriceForm(
             .or(preset.clone())
             .unwrap_or_default(),
     );
-    let number = |value: Option<f64>| value.map(|v| format!("{v:.2}")).unwrap_or_default();
+    let number = |value: Option<f64>| value.map(plain).unwrap_or_default();
     let input = RwSignal::new(number(existing.as_ref().map(|p| p.input)));
     let output = RwSignal::new(number(existing.as_ref().map(|p| p.output)));
     let cache_write = RwSignal::new(number(existing.as_ref().and_then(|p| p.cache_write)));
     let cache_read = RwSignal::new(number(existing.as_ref().and_then(|p| p.cache_read)));
+    let tiers = RwSignal::new(
+        existing
+            .as_ref()
+            .map(|p| {
+                let mut sorted = p.tiers.clone();
+                sorted.sort_by_key(|tier| tier.above);
+                sorted
+                    .iter()
+                    .map(|tier| TierRow {
+                        above: RwSignal::new(token_count(tier.above)),
+                        input: RwSignal::new(number(tier.input)),
+                        output: RwSignal::new(number(tier.output)),
+                        cache_write: RwSignal::new(number(tier.cache_write)),
+                        cache_read: RwSignal::new(number(tier.cache_read)),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default(),
+    );
+    let fetched = existing.as_ref().is_some_and(|p| p.fetched);
     let saving = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let global_workspace = view_now.global_workspace;
@@ -1357,12 +1465,43 @@ fn PriceForm(
                 ));
                 return;
             };
+            let mut parsed_tiers = Vec::new();
+            for row in tiers.get_untracked() {
+                let Some(above) = parse_tokens(&row.above.get_untracked()) else {
+                    error.set(Some(
+                        "Each tier needs a prompt size in tokens, like 100k or 272000.".to_string(),
+                    ));
+                    return;
+                };
+                let rates = (
+                    parse_number::<f64>(&row.input.get_untracked()),
+                    parse_number::<f64>(&row.output.get_untracked()),
+                    parse_number::<f64>(&row.cache_write.get_untracked()),
+                    parse_number::<f64>(&row.cache_read.get_untracked()),
+                );
+                let (Ok(input), Ok(output), Ok(cache_write), Ok(cache_read)) = rates else {
+                    error.set(Some(format!(
+                        "Every price over {} is a number or left blank.",
+                        token_count(above)
+                    )));
+                    return;
+                };
+                parsed_tiers.push(PriceTierItem {
+                    above,
+                    input,
+                    output,
+                    cache_write,
+                    cache_read,
+                });
+            }
+            parsed_tiers.sort_by_key(|tier| tier.above);
             let edit = PriceEdit {
                 model: model.get_untracked().trim().to_string(),
                 input,
                 output,
                 cache_write,
                 cache_read,
+                tiers: Some(parsed_tiers),
             };
             saving.set(true);
             error.set(None);
@@ -1391,18 +1530,35 @@ fn PriceForm(
             });
         }
     };
-    let money_field = move |label: &'static str,
-                            hint: Option<&'static str>,
-                            signal: RwSignal<String>| {
+    let base = move || {
+        let read = |signal: RwSignal<String>| parse_number::<f64>(&signal.get()).ok().flatten();
+        BaseRates::new(
+            read(input).unwrap_or(0.0),
+            read(output).unwrap_or(0.0),
+            read(cache_write),
+            read(cache_read),
+        )
+    };
+    let cell = move |label: Signal<String>, signal: RwSignal<String>, hint: Signal<String>| {
         view! {
-            <label class="pm-field">
-                <span class="pm-field-label">{label}{hint.map(|hint| view! { <span class="muted">{format!(" · {hint}")}</span> })}</span>
-                <span class="pm-money">
-                    <span>"$"</span>
-                    <input type="text" inputmode="decimal" prop:value=move || signal.get() on:input=move |ev| signal.set(event_target_value(&ev)) />
-                </span>
-            </label>
+            <td>
+                <input
+                    type="text"
+                    inputmode="decimal"
+                    aria-label=move || label.get()
+                    placeholder=move || hint.get()
+                    prop:value=move || signal.get()
+                    on:input=move |ev| signal.set(event_target_value(&ev))
+                />
+            </td>
         }
+    };
+    let first_size = move || {
+        tiers
+            .get()
+            .iter()
+            .filter_map(|row| parse_tokens(&row.above.get()))
+            .min()
     };
 
     view! {
@@ -1421,14 +1577,74 @@ fn PriceForm(
         })}
         <section class="pm-pane-section">
             <h3>"Prices"</h3>
-            <div class="pm-price-grid">
-                {money_field("Input", None, input)}
-                {money_field("Output", None, output)}
-                {money_field("Cache write", Some("optional"), cache_write)}
-                {money_field("Cache read", Some("optional"), cache_read)}
-            </div>
-            <span class="pm-field-note">"Runs and chats report cost from these. A model without a price reports tokens only."</span>
+            <table class="pm-tiers">
+                <colgroup><col class="pm-tiers-size" /><col /><col /><col /><col /><col class="pm-tiers-remove" /></colgroup>
+                <thead>
+                    <tr><th scope="col">"Prompt"</th><th scope="col">"In"</th><th scope="col">"Out"</th><th scope="col">"Cache write"</th><th scope="col">"Cache read"</th><td></td></tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">{move || first_size().map(|size| format!("Up to {}", token_count(size))).unwrap_or_else(|| "Any size".to_string())}</th>
+                        {cell(Signal::derive(|| "Input".to_string()), input, Signal::derive(String::new))}
+                        {cell(Signal::derive(|| "Output".to_string()), output, Signal::derive(String::new))}
+                        {cell(Signal::derive(|| "Cache write".to_string()), cache_write, Signal::derive(move || plain(base().cache_write)))}
+                        {cell(Signal::derive(|| "Cache read".to_string()), cache_read, Signal::derive(move || plain(base().cache_read)))}
+                        <td></td>
+                    </tr>
+                    {move || tiers.get().into_iter().enumerate().map(|(index, row)| {
+                        let rates = Signal::derive(move || {
+                            let read = |signal: RwSignal<String>| parse_number::<f64>(&signal.get()).ok().flatten();
+                            base().tier(read(row.input), read(row.output))
+                        });
+                        let size = move || {
+                            let text = row.above.get();
+                            parse_tokens(&text).map(token_count).unwrap_or(text)
+                        };
+                        view! {
+                            <tr>
+                                <th scope="row">
+                                    <span class="pm-tiers-over">
+                                        "Over"
+                                        <input
+                                            type="text"
+                                            aria-label="Prompt size in tokens"
+                                            placeholder="100k"
+                                            prop:value=move || row.above.get()
+                                            on:input=move |ev| row.above.set(event_target_value(&ev))
+                                        />
+                                    </span>
+                                </th>
+                                {cell(Signal::derive(move || format!("Input over {}", size())), row.input, Signal::derive(move || plain(rates.get().input)))}
+                                {cell(Signal::derive(move || format!("Output over {}", size())), row.output, Signal::derive(move || plain(rates.get().output)))}
+                                {cell(Signal::derive(move || format!("Cache write over {}", size())), row.cache_write, Signal::derive(move || plain(rates.get().cache_write)))}
+                                {cell(Signal::derive(move || format!("Cache read over {}", size())), row.cache_read, Signal::derive(move || plain(rates.get().cache_read)))}
+                                <td>
+                                    <button type="button" class="icon-button" aria-label="Remove tier" title="Remove tier" on:click=move |_| tiers.update(|list| { list.remove(index); })>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }).collect_view()}
+                </tbody>
+            </table>
+            <button type="button" class="pm-add-fallback" on:click=move |_| tiers.update(|list| list.push(TierRow::empty()))>
+                <PlusIcon />"Add tier"
+            </button>
+            <span class="pm-field-note">"A prompt over a tier's size is charged at that row for the whole call, output included. Blank cells use the grey rate. Runs and chats report cost from these; a model without a price reports tokens only."</span>
         </section>
+        {(!is_new).then(|| view! {
+            <section class="pm-pane-section">
+                <h3>"Source"</h3>
+                <span class="pm-field-note">
+                    {if fetched {
+                        "From models.dev. Saving makes this price yours, and Fetch latest pricing leaves it alone after that."
+                    } else {
+                        "Set by hand. Fetch latest pricing leaves it alone."
+                    }}
+                </span>
+            </section>
+        })}
         {(!is_new).then(|| view! {
             <section class="pm-pane-section">
                 <h3>"Roles with this model"</h3>
@@ -1569,6 +1785,9 @@ fn GlobalPrice(
                 <dt>"Output"</dt><dd>{money(price.output)}</dd>
                 <dt>"Cache write"</dt><dd>{price.cache_write.map(money).unwrap_or_else(|| "default".to_string())}</dd>
                 <dt>"Cache read"</dt><dd>{price.cache_read.map(money).unwrap_or_else(|| "default".to_string())}</dd>
+                {price.tiers.iter().map(|tier| view! {
+                    <dt>{format!("Over {}", token_count(tier.above))}</dt><dd>{tier_text(tier)}</dd>
+                }).collect_view()}
             </dl>
         </section>
     }
@@ -1606,6 +1825,36 @@ mod tests {
         assert_eq!(money(0.3), "$0.3");
         assert_eq!(money(3.75), "$3.75");
         assert_eq!(money(0.125), "$0.125");
+    }
+
+    #[test]
+    fn form_values_keep_every_digit_a_price_has() {
+        assert_eq!(plain(0.125), "0.125");
+        assert_eq!(plain(0.0125), "0.0125");
+        assert_eq!(plain(3.0), "3");
+    }
+
+    #[test]
+    fn prompt_sizes_read_with_suffixes_and_separators() {
+        assert_eq!(parse_tokens("100k"), Some(100_000));
+        assert_eq!(parse_tokens(" 272,000 "), Some(272_000));
+        assert_eq!(parse_tokens("1M"), Some(1_000_000));
+        assert_eq!(parse_tokens("1.5k"), Some(1_500));
+        assert_eq!(parse_tokens(""), None);
+        assert_eq!(parse_tokens("0"), None);
+        assert_eq!(parse_tokens("lots"), None);
+    }
+
+    #[test]
+    fn blank_tier_cells_show_the_rate_the_cost_uses() {
+        let base = BaseRates::new(0.1, 0.5, Some(0.125), Some(0.01));
+        let tier = base.tier(Some(0.5), Some(2.5));
+        assert_eq!(plain(tier.cache_write), "0.625");
+        assert_eq!(plain(tier.cache_read), "0.05");
+        let blank = BaseRates::new(3.0, 15.0, None, None).tier(Some(6.0), None);
+        assert_eq!(plain(blank.output), "15");
+        assert_eq!(plain(blank.cache_write), "7.5");
+        assert_eq!(plain(blank.cache_read), "0.6");
     }
 
     #[test]

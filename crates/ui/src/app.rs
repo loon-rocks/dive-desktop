@@ -251,6 +251,7 @@ pub fn App() -> impl IntoView {
         tools,
         packs,
         secrets,
+        models,
         removing,
     });
 

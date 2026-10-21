@@ -272,7 +272,18 @@ pub fn save_price(root: &Path, original: Option<&str>, edit: &PriceEdit) -> Resu
             output: edit.output,
             cache_write: edit.cache_write,
             cache_read: edit.cache_read,
-            tiers: None,
+            tiers: edit.tiers.as_ref().map(|tiers| {
+                tiers
+                    .iter()
+                    .map(|tier| graph_config::PriceTier {
+                        above: tier.above,
+                        input: tier.input,
+                        output: tier.output,
+                        cache_write: tier.cache_write,
+                        cache_read: tier.cache_read,
+                    })
+                    .collect()
+            }),
         },
     )
 }

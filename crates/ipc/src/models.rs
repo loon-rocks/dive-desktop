@@ -221,6 +221,8 @@ pub struct PriceEdit {
     pub output: f64,
     pub cache_write: Option<f64>,
     pub cache_read: Option<f64>,
+    #[serde(default)]
+    pub tiers: Option<Vec<PriceTierItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

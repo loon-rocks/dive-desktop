@@ -617,3 +617,84 @@ select.pm-input {
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+
+.pm-tiers {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-tiers-size {
+  width: 104px;
+}
+
+.pm-tiers-remove {
+  width: 32px;
+}
+
+.pm-tiers thead th {
+  padding: 0 2px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: right;
+}
+
+.pm-tiers thead th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.pm-tiers tbody th {
+  padding: 3px 6px 3px 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pm-tiers td {
+  padding: 3px 2px;
+}
+
+.pm-tiers input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: right;
+}
+
+.pm-tiers input::placeholder {
+  color: var(--faint);
+}
+
+.pm-tiers input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.pm-tiers-over {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pm-tiers-over input {
+  width: 58px;
+  text-align: left;
+}
+
+.pm-tiers .icon-button {
+  width: 30px;
+  height: 34px;
+}
