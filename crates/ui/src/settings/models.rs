@@ -1674,7 +1674,6 @@ fn GlobalNote(
         spawn_local(async move {
             if let Ok(next) = ipc::open_workspace(None).await {
                 workspace.set(Some(next));
-                state.selected.set(Selection::None);
                 state.models.set(HashMap::new());
                 state.reload();
             }

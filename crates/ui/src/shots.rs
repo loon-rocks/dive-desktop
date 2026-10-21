@@ -202,7 +202,10 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             targets
                 .settings_tab
                 .set(shot.tab.map(tab).unwrap_or(Tab::General));
-            match select.as_deref().and_then(|name| name.strip_prefix("price:")) {
+            match select
+                .as_deref()
+                .and_then(|name| name.strip_prefix("price:"))
+            {
                 Some(model) => targets
                     .models
                     .selected
