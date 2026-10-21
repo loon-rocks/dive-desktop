@@ -335,14 +335,31 @@ pub fn App() -> impl IntoView {
             _ => Some("details"),
         }
     };
-    let right = move || settings.get().right_pane && !rail_views().is_empty();
+    let right = move || {
+        !rail_views().is_empty()
+            && if current.get() == Section::Chats {
+                chats.pane_open.get()
+            } else {
+                settings.get().right_pane
+            }
+    };
     let toggle = move |pane: Pane| {
         let has = match pane {
             Pane::Left => left_has(),
             Pane::Right => !rail_views().is_empty(),
         };
-        if has {
+        if !has {
+            return;
+        }
+        if pane == Pane::Right && current.get_untracked() == Section::Chats {
+            chats.pane_open.update(|open| *open = !*open);
+        } else {
             save(panes::toggle(&settings.get_untracked(), pane));
+        }
+    };
+    let reveal = move || {
+        if !untrack(right) {
+            toggle(Pane::Right);
         }
     };
     let resizing = RwSignal::new(false);
@@ -421,30 +438,24 @@ pub fn App() -> impl IntoView {
 
     Effect::new(move |before: Option<(u64, bool)>| {
         let picked = chats.picked.get();
-        let drafted = chats
-            .network()
-            .is_some_and(|attached| !attached.network.is_empty());
+        let attached = chats.has_attachment();
         let arrived = before.is_some_and(|(was_picked, had)| was_picked == picked && !had);
-        if arrived && drafted && current.get_untracked() == Section::Chats {
+        if arrived && attached && current.get_untracked() == Section::Chats {
             chats.pane.set(Some(if chats.editing() {
                 PaneView::Items
             } else {
                 PaneView::Network
             }));
-            if !settings.get_untracked().right_pane {
-                toggle(Pane::Right);
-            }
+            reveal();
         }
-        (picked, drafted)
+        (picked, attached)
     });
 
     Effect::new(move |before: Option<bool>| {
         let saving = chats.save_shown();
         if saving && before == Some(false) && current.get_untracked() == Section::Chats {
             chats.pane.set(Some(PaneView::Items));
-            if !settings.get_untracked().right_pane {
-                toggle(Pane::Right);
-            }
+            reveal();
         }
         saving
     });
@@ -483,9 +494,7 @@ pub fn App() -> impl IntoView {
                                 plans
                                 start_draft
                                 show_detail=Callback::new(move |_| {
-                                    if !settings.get_untracked().right_pane {
-                                        toggle(Pane::Right);
-                                    }
+                                    reveal();
                                 })
                             />
                         }
@@ -516,9 +525,7 @@ pub fn App() -> impl IntoView {
                         <PackPage
                             state=packs
                             show_detail=Callback::new(move |_| {
-                                if !settings.get_untracked().right_pane {
-                                    toggle(Pane::Right);
-                                }
+                                reveal();
                             })
                         />
                     }

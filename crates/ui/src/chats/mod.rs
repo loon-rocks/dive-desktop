@@ -75,6 +75,7 @@ pub struct ChatState {
     pub node: RwSignal<Option<String>>,
     pub notes: RwSignal<Vec<String>>,
     pub pane: RwSignal<Option<PaneView>>,
+    pub pane_open: RwSignal<bool>,
     pub acting: RwSignal<bool>,
     pub approved_tests: RwSignal<Vec<Option<String>>>,
     pub next_test: RwSignal<Vec<Option<String>>>,
@@ -133,6 +134,7 @@ impl ChatState {
             node: RwSignal::new(None),
             notes: RwSignal::new(Vec::new()),
             pane: RwSignal::new(None),
+            pane_open: RwSignal::new(false),
             acting: RwSignal::new(false),
             approved_tests: RwSignal::new(Vec::new()),
             next_test: RwSignal::new(Vec::new()),
@@ -187,6 +189,7 @@ impl ChatState {
         self.node.set(None);
         self.notes.set(Vec::new());
         self.pane.set(None);
+        self.pane_open.set(false);
         self.skipped.set(None);
         self.saved.set(None);
     }
@@ -214,6 +217,22 @@ impl ChatState {
             })];
         }
         saved
+    }
+
+    pub fn has_attachment(self) -> bool {
+        let selected = self.selected.get();
+        let current = self.view.with(|view| {
+            view.as_ref()
+                .is_none_or(|view| Some(&view.summary.id) == selected.as_ref())
+        });
+        current
+            && self
+                .attachments()
+                .iter()
+                .any(|attachment| match attachment {
+                    AttachmentView::Network(network) => !network.network.is_empty(),
+                    AttachmentView::Evidence(_) => true,
+                })
     }
 
     pub fn editing(self) -> bool {

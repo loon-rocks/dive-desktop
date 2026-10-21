@@ -113,10 +113,15 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         return;
     }
     match section {
-        ShotSection::Chats => match select {
-            Some(id) => targets.chats.open(id),
-            None => targets.chats.new_chat(),
-        },
+        ShotSection::Chats => {
+            match select {
+                Some(id) => targets.chats.open(id),
+                None => targets.chats.new_chat(),
+            }
+            if shot.right_pane == Some(true) {
+                targets.chats.pane_open.set(true);
+            }
+        }
         ShotSection::Agents => {
             targets.agents.selected.set(select);
             if let Some(shown) = shot.show_plans {
