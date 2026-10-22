@@ -64,7 +64,10 @@ impl ProviderType {
     pub fn lists_models(self) -> bool {
         matches!(
             self,
-            ProviderType::Anthropic | ProviderType::Openai | ProviderType::OpenaiCompat
+            ProviderType::Anthropic
+                | ProviderType::Openai
+                | ProviderType::OpenaiCompat
+                | ProviderType::Systemone
         )
     }
 }
