@@ -22,125 +22,125 @@
   --ground: #f4f3f0;
   --surface: #ffffff;
   --raised: #e9e7e1;
-  --nav: #ebeae6;
-  --nav-border: #d9d7d0;
   --border: #e4e2dc;
   --ink: #1b1b19;
-  --ink-2: #3a3935;
   --muted: #5e5d58;
-  --faint: #8c8a82;
   --accent: #2b4fc4;
-  --accent-text: #2b4fc4;
+
   --on-accent: #ffffff;
   --danger: #a3341f;
-  --danger-tint: #fbeae6;
   --shadow: rgba(27, 27, 25, 0.12);
-
   --agent: #6b46c1;
   --decide: #3f7d9e;
-  --agent-tint: #f0ebfa;
   --agent-ink: #5a37a8;
   --plan: #0e7c74;
-  --plan-tint: #e2f3f1;
   --plan-ink: #0b6660;
   --tool: #b0367c;
-  --tool-tint: #fae9f2;
   --tool-ink: #962c68;
-
-  --testing-bg: #e6ebfa;
   --testing-fg: #1e3a94;
-  --testing-border: #8ea2e0;
-  --testing-track: #c9d3f2;
-  --ready-bg: #e3f1e6;
   --ready-fg: #1f5129;
-  --ready-border: #9cc7a5;
-  --failed-bg: #fbeae6;
   --failed-fg: #a3341f;
-  --failed-border: #d98c7c;
-  --failed-surface: #fff8f6;
-  --missing-bg: #fbf0d9;
   --missing-fg: #7a4e00;
-  --missing-border: #c99a3c;
-  --missing-surface: #fffbf2;
-  --neutral-bg: #eceae4;
-  --neutral-fg: #3a3935;
-  --queued-border: #c9c6be;
   --subagent: #a85410;
   --subagent-ink: #8a440b;
-  --subagent-surface: #fdf6ef;
-  --subagent-line: #d9b48e;
-  --selected: #dcdad3;
-  --bubble: #f1f0ec;
-  --pane: #fafaf8;
-  --field-border: #c9c6bd;
-  --send: #1b1b19;
-  --row-divider: #efede8;
-  --label: #4a4944;
   --edge-uses: #8a877e;
   --code-string: #2f6b3a;
-  --line-highlight: #eef2fc;
+  --scrim: rgba(27, 27, 25, 0.36);
+  --shadow-modal: rgba(27, 27, 25, 0.22);
+
+  --mix-nav: 50%;
+  --mix-nav-border: 92%;
+  --mix-bubble: 75%;
+  --mix-divider: 50%;
+  --mix-send: 100%;
+  --mix-tint: 11%;
+  --mix-wash: 3%;
+  --mix-line: 50%;
+  --mix-accent-text: 100%;
 }
 
 :root[data-theme="dark"],
 [data-theme="dark"] {
   color-scheme: dark;
+
   --ground: #22272e;
   --surface: #2d333b;
   --raised: #373e47;
-  --nav: #22272e;
-  --nav-border: #444c56;
   --border: #444c56;
   --ink: #e6edf3;
-  --ink-2: #c5ced8;
   --muted: #9aa5b1;
-  --faint: #768390;
   --accent: #5577e6;
-  --accent-text: #7c96f0;
+
   --on-accent: #ffffff;
   --danger: #f29c8a;
-  --danger-tint: #513f41;
   --shadow: rgba(0, 0, 0, 0.5);
-
   --agent: #8b6ce0;
   --decide: #6aa8c9;
-  --agent-tint: #403e5c;
   --agent-ink: #c4b2f7;
   --plan: #1b9c91;
-  --plan-tint: #29484c;
   --plan-ink: #7dd8cd;
   --tool: #cf5599;
-  --tool-tint: #4d3a4e;
   --tool-ink: #f2a6cf;
-  --testing-bg: #35415d;
   --testing-fg: #a8bbf7;
-  --testing-border: #415590;
-  --testing-track: #415590;
-  --ready-bg: #374e47;
   --ready-fg: #8fd3a0;
-  --ready-border: #45775a;
-  --failed-bg: #513f41;
   --failed-fg: #f29c8a;
-  --failed-border: #86524a;
-  --failed-surface: #513f41;
-  --missing-bg: #4f493c;
   --missing-fg: #e8c072;
-  --missing-border: #826a3c;
-  --missing-surface: #4f493c;
-  --neutral-bg: #3c434d;
-  --neutral-fg: #c5ced8;
-  --queued-border: #59626f;
   --subagent: #e08a45;
   --subagent-ink: #f0a060;
-  --subagent-surface: #51443d;
-  --subagent-line: #865e40;
-  --selected: #4b545e;
-  --bubble: #373e47;
-  --pane: #272d34;
-  --field-border: #59626f;
-  --send: #545d68;
-  --row-divider: #39404a;
-  --label: #aebbc7;
   --edge-uses: #7c8794;
   --code-string: #8fd3a0;
-  --line-highlight: #35415d;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow-modal: rgba(0, 0, 0, 0.5);
+
+  --mix-nav: 100%;
+  --mix-nav-border: 100%;
+  --mix-bubble: 0%;
+  --mix-divider: 30%;
+  --mix-send: 10%;
+  --mix-tint: 20%;
+  --mix-wash: 15%;
+  --mix-line: 45%;
+  --mix-accent-text: 74%;
+}
+
+:root,
+[data-theme] {
+  --nav: color-mix(in srgb, var(--ground) var(--mix-nav), var(--border));
+  --nav-border: color-mix(in srgb, var(--border) var(--mix-nav-border), var(--muted));
+  --ink-2: color-mix(in srgb, var(--ink) 55%, var(--muted));
+  --faint: color-mix(in srgb, var(--border) 35%, var(--muted));
+  --accent-text: color-mix(in srgb, var(--accent) var(--mix-accent-text), var(--ink));
+  --danger-tint: color-mix(in srgb, var(--danger) var(--mix-tint), var(--surface));
+  --agent-tint: color-mix(in srgb, var(--agent) var(--mix-tint), var(--surface));
+  --plan-tint: color-mix(in srgb, var(--plan) var(--mix-tint), var(--surface));
+  --tool-tint: color-mix(in srgb, var(--tool) var(--mix-tint), var(--surface));
+  --testing-bg: color-mix(in srgb, var(--accent) var(--mix-tint), var(--surface));
+  --testing-border: color-mix(in srgb, var(--accent) var(--mix-line), var(--surface));
+  --testing-track: color-mix(in srgb, var(--accent) var(--mix-line), var(--surface));
+  --ready-bg: color-mix(in srgb, var(--ready-fg) var(--mix-tint), var(--surface));
+  --ready-border: color-mix(in srgb, var(--ready-fg) var(--mix-line), var(--surface));
+  --failed-bg: color-mix(in srgb, var(--danger) var(--mix-tint), var(--surface));
+  --failed-border: color-mix(in srgb, var(--danger) var(--mix-line), var(--surface));
+  --failed-surface: color-mix(in srgb, var(--danger) var(--mix-wash), var(--surface));
+  --missing-bg: color-mix(in srgb, var(--missing-fg) var(--mix-tint), var(--surface));
+  --missing-border: color-mix(in srgb, var(--missing-fg) var(--mix-line), var(--surface));
+  --missing-surface: color-mix(in srgb, var(--missing-fg) var(--mix-wash), var(--surface));
+  --neutral-bg: color-mix(in srgb, var(--ground) var(--mix-divider), var(--border));
+  --neutral-fg: color-mix(in srgb, var(--ink) 55%, var(--muted));
+  --queued-border: color-mix(in srgb, var(--border) 77%, var(--muted));
+  --subagent-surface: color-mix(in srgb, var(--subagent) var(--mix-tint), var(--surface));
+  --subagent-line: color-mix(in srgb, var(--subagent) var(--mix-line), var(--surface));
+  --selected: color-mix(in srgb, var(--border) 92%, var(--muted));
+  --bubble: color-mix(in srgb, var(--ground) var(--mix-bubble), var(--raised));
+  --pane: color-mix(in srgb, var(--ground) 50%, var(--surface));
+  --field-border: color-mix(in srgb, var(--border) 77%, var(--muted));
+  --send: color-mix(in srgb, var(--ink) var(--mix-send), var(--border));
+  --row-divider: color-mix(in srgb, var(--ground) var(--mix-divider), var(--border));
+  --label: color-mix(in srgb, var(--ink) 30%, var(--muted));
+  --line-highlight: color-mix(in srgb, var(--accent) var(--mix-tint), var(--surface));
+
+  --agent-shade-1: color-mix(in srgb, var(--agent) 55%, var(--surface));
+  --agent-shade-2: color-mix(in srgb, var(--agent) 70%, var(--ink));
+  --agent-shade-3: color-mix(in srgb, var(--agent) 30%, var(--surface));
+  --subagent-badge: color-mix(in srgb, var(--subagent) 16%, var(--surface));
 }

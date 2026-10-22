@@ -1,3 +1,4 @@
+use crate::themes::{ThemeMode, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -20,6 +21,8 @@ pub struct Onboarding {
 #[serde(default)]
 pub struct Settings {
     pub theme: ThemeChoice,
+    pub light_theme: String,
+    pub dark_theme: String,
     pub left_pane: bool,
     pub right_pane: bool,
     pub right_width: u32,
@@ -31,11 +34,29 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::System,
+            light_theme: DEFAULT_LIGHT_THEME.to_string(),
+            dark_theme: DEFAULT_DARK_THEME.to_string(),
             left_pane: true,
             right_pane: true,
             right_width: 360,
             onboarding: Onboarding::default(),
             installed_web_pack: false,
+        }
+    }
+}
+
+impl Settings {
+    pub fn theme_for(&self, mode: ThemeMode) -> &str {
+        match mode {
+            ThemeMode::Light => &self.light_theme,
+            ThemeMode::Dark => &self.dark_theme,
+        }
+    }
+
+    pub fn set_theme_for(&mut self, mode: ThemeMode, id: String) {
+        match mode {
+            ThemeMode::Light => self.light_theme = id,
+            ThemeMode::Dark => self.dark_theme = id,
         }
     }
 }
@@ -51,12 +72,16 @@ mod tests {
         assert!(settings.left_pane && settings.right_pane);
         assert_eq!(settings.right_width, 360);
         assert_eq!(settings.onboarding, Onboarding::default());
+        assert_eq!(settings.theme_for(ThemeMode::Light), "paper");
+        assert_eq!(settings.theme_for(ThemeMode::Dark), "dimmed");
     }
 
     #[test]
     fn settings_round_trip() {
         let settings = Settings {
             theme: ThemeChoice::Light,
+            light_theme: "mist".into(),
+            dark_theme: "my-dusk".into(),
             left_pane: false,
             right_pane: true,
             right_width: 420,

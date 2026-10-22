@@ -36,6 +36,8 @@ mod tests {
         assert_eq!(load(data.path()), Settings::default());
         let settings = Settings {
             theme: ThemeChoice::Dark,
+            light_theme: "chalk".into(),
+            dark_theme: "dusk".into(),
             left_pane: false,
             right_pane: false,
             right_width: 480,

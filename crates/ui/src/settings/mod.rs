@@ -1,13 +1,15 @@
 pub mod models;
 pub mod secrets;
+pub mod themes;
 
 use crate::ipc;
-use crate::theme::CHOICES;
+use crate::theme::{ThemesState, CHOICES};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice};
+use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice, ThemeMode};
 use models::{ModelsState, ModelsTab};
 use secrets::{SecretsState, SecretsTab};
+use themes::ThemePicker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -37,6 +39,7 @@ pub fn SettingsPage(
     save: Callback<Settings>,
     secrets: SecretsState,
     models: ModelsState,
+    themes: ThemesState,
     open_tools: Callback<()>,
 ) -> impl IntoView {
     let info = RwSignal::new(ConfigInfo::default());
@@ -89,7 +92,7 @@ pub fn SettingsPage(
             </header>
             <div class="settings-body">
                 {move || match tab.get() {
-                    Tab::General => view! { <General settings save /> }.into_any(),
+                    Tab::General => view! { <General settings save themes /> }.into_any(),
                     Tab::Models => view! { <ModelsTab state=models /> }.into_any(),
                     Tab::Secrets => view! { <SecretsTab state=secrets /> }.into_any(),
                     Tab::Config => view! { <Layers info /> }.into_any(),
@@ -100,32 +103,40 @@ pub fn SettingsPage(
 }
 
 #[component]
-fn General(settings: RwSignal<Settings>, save: Callback<Settings>) -> impl IntoView {
+fn General(
+    settings: RwSignal<Settings>,
+    save: Callback<Settings>,
+    themes: ThemesState,
+) -> impl IntoView {
     let choose = move |choice: ThemeChoice| {
         let mut next = settings.get_untracked();
         next.theme = choice;
         save.run(next);
     };
     view! {
-        <fieldset class="theme-picker">
-            <legend>"Theme"</legend>
-            <div class="segmented" role="radiogroup" aria-label="Theme">
-                {CHOICES
-                    .into_iter()
-                    .map(|(choice, label)| view! {
-                        <button
-                            type="button"
-                            role="radio"
-                            aria-checked=move || (settings.get().theme == choice).to_string()
-                            on:click=move |_| choose(choice)
-                        >
-                            {label}
-                        </button>
-                    })
-                    .collect_view()}
-            </div>
-            <p class="hint">"System follows your Mac's appearance. Dark uses the Dimmed palette."</p>
-        </fieldset>
+        <div class="appearance">
+            <fieldset class="theme-picker">
+                <legend>"Appearance"</legend>
+                <div class="segmented" role="radiogroup" aria-label="Appearance">
+                    {CHOICES
+                        .into_iter()
+                        .map(|(choice, label)| view! {
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked=move || (settings.get().theme == choice).to_string()
+                                on:click=move |_| choose(choice)
+                            >
+                                {label}
+                            </button>
+                        })
+                        .collect_view()}
+                </div>
+                <p class="hint">"System follows your Mac, switching between your light and dark themes."</p>
+            </fieldset>
+            <ThemePicker mode=ThemeMode::Light settings save themes />
+            <ThemePicker mode=ThemeMode::Dark settings save themes />
+        </div>
     }
 }
 

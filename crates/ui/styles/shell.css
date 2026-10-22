@@ -3528,17 +3528,17 @@ button.shape-row:not(:disabled):hover {
 
 .turn-strip-seg.model.shade-1,
 .turn-key.model.shade-1 {
-  background: color-mix(in srgb, var(--agent) 55%, var(--surface));
+  background: var(--agent-shade-1);
 }
 
 .turn-strip-seg.model.shade-2,
 .turn-key.model.shade-2 {
-  background: color-mix(in srgb, var(--agent) 70%, var(--ink));
+  background: var(--agent-shade-2);
 }
 
 .turn-strip-seg.model.shade-3,
 .turn-key.model.shade-3 {
-  background: color-mix(in srgb, var(--agent) 30%, var(--surface));
+  background: var(--agent-shade-3);
 }
 
 .model-mark {
@@ -3552,15 +3552,15 @@ button.shape-row:not(:disabled):hover {
 }
 
 .turn-key-icon.shade-1 {
-  color: color-mix(in srgb, var(--agent) 55%, var(--surface));
+  color: var(--agent-shade-1);
 }
 
 .turn-key-icon.shade-2 {
-  color: color-mix(in srgb, var(--agent) 70%, var(--ink));
+  color: var(--agent-shade-2);
 }
 
 .turn-key-icon.shade-3 {
-  color: color-mix(in srgb, var(--agent) 30%, var(--surface));
+  color: var(--agent-shade-3);
 }
 
 .turn-strip-seg.model.decide {

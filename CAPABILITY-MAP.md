@@ -14,7 +14,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat, one transcript for chats and drafts | `design-system`, `graph-runtime` | [SPEC-chats.md](SPEC-chats.md), [SPEC-transcript.md](SPEC-transcript.md), [SPEC-chat-attachments.md](SPEC-chat-attachments.md) | v1 done, incl. single-item drafting; drafts share the chat transcript; one chat with attachments in progress |
 | `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | [SPEC-tools.md](SPEC-tools.md) | v1 done |
 | `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | [SPEC-packs.md](SPEC-packs.md) | v1 done |
-| `settings` | desktop | Settings, including Secrets (environment overriding the credential store) and theme | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
+| `settings` | desktop | Settings, including Secrets (environment overriding the credential store), built-in and custom themes | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
 | `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting in the Chats draft pane |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
 

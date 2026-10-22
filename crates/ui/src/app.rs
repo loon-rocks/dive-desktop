@@ -49,6 +49,8 @@ pub fn App() -> impl IntoView {
     let secrets = SecretsState::new();
     provide_context(secrets);
     let models = crate::settings::models::ModelsState::new();
+    let themes = theme::ThemesState::new();
+    themes.reload();
     provide_context(crate::shell::activity::Answered(RwSignal::new(Vec::new())));
     provide_context(crate::chats::turn::OpenGroups(RwSignal::new(
         std::collections::HashSet::new(),
@@ -229,6 +231,9 @@ pub fn App() -> impl IntoView {
         .await;
     });
     spawn_local(async move {
+        ipc::listen(theme::CHANGED, move |_: serde_json::Value| themes.reload()).await;
+    });
+    spawn_local(async move {
         ipc::listen(PACKS_CHANGED, move |_: serde_json::Value| {
             packs.reload();
             chats.reload_agents();
@@ -256,9 +261,21 @@ pub fn App() -> impl IntoView {
     });
 
     Effect::new(move |_| {
-        let resolved = theme::resolve(settings.get().theme, os_dark.get());
+        let current = settings.get();
+        let shown = themes.draft.get().unwrap_or_else(|| {
+            let mode = theme::resolve(current.theme, os_dark.get()).mode();
+            theme::active(&themes.list.get(), &current, mode)
+        });
         if let Some(root) = document().document_element() {
-            let _ = root.set_attribute("data-theme", resolved.attribute());
+            let _ = root.set_attribute("data-theme", shown.mode.label());
+            let _ = root.set_attribute("style", &theme::style(&shown));
+        }
+    });
+
+    Effect::new(move |_| {
+        let on_general = current.get() == Section::Settings && settings_tab.get() == Tab::General;
+        if !on_general && themes.draft.with_untracked(Option::is_some) {
+            themes.draft.set(None);
         }
     });
 
@@ -310,9 +327,12 @@ pub fn App() -> impl IntoView {
                     },
                 })
                 .collect(),
-            Section::Settings if !matches!(settings_tab.get(), Tab::Secrets | Tab::Models) => {
+            Section::Settings
+                if settings_tab.get() == Tab::General && themes.draft.with(Option::is_none) =>
+            {
                 Vec::new()
             }
+            Section::Settings if matches!(settings_tab.get(), Tab::Config) => Vec::new(),
             Section::DesignSystem => Vec::new(),
             Section::Agents if agents.selected.with(Option::is_none) => Vec::new(),
             Section::Plans if plans.selected.with(Option::is_none) => Vec::new(),
@@ -425,6 +445,9 @@ pub fn App() -> impl IntoView {
             Section::Settings if settings_tab.get() == Tab::Models => {
                 Some(format!("{:?}", models.selected.get()))
             }
+            Section::Settings if settings_tab.get() == Tab::General => themes
+                .draft
+                .with(|draft| draft.as_ref().map(|theme| theme.id.clone())),
             _ => None,
         };
         let now = (section, key);
@@ -553,6 +576,7 @@ pub fn App() -> impl IntoView {
                             save=Callback::new(save)
                             secrets
                             models
+                            themes
                             open_tools=Callback::new(move |_| current.set(Section::Tools))
                         />
                     }
@@ -629,6 +653,9 @@ pub fn App() -> impl IntoView {
                         }
                         Section::Settings if settings_tab.get() == Tab::Models => {
                             view! { <crate::settings::models::ModelsDetail state=models secrets workspace /> }.into_any()
+                        }
+                        Section::Settings if settings_tab.get() == Tab::General => {
+                            view! { <crate::settings::themes::ThemeEditor themes settings save=Callback::new(save) /> }.into_any()
                         }
                         _ => ().into_any(),
                     }}

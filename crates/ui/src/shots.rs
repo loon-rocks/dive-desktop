@@ -15,7 +15,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
     Onboarding, SecretScope, Settings, Shot, ShotScript, ShotSection, ShotTab, ShotTheme,
-    ThemeChoice, WorkspaceState,
+    ThemeChoice, WorkspaceState, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME,
 };
 use wasm_bindgen::JsCast;
 
@@ -64,6 +64,14 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
             Some(ShotTheme::Light) => ThemeChoice::Light,
             Some(ShotTheme::Dark) => ThemeChoice::Dark,
             None => base.theme,
+        },
+        light_theme: match theme {
+            Some(_) => DEFAULT_LIGHT_THEME.to_string(),
+            None => base.light_theme.clone(),
+        },
+        dark_theme: match theme {
+            Some(_) => DEFAULT_DARK_THEME.to_string(),
+            None => base.dark_theme.clone(),
         },
         left_pane: shot.left_pane.unwrap_or(base.left_pane),
         right_pane: shot.right_pane.unwrap_or(base.right_pane),
@@ -332,6 +340,8 @@ mod tests {
     fn staging_overrides_only_what_the_shot_names() {
         let base = Settings {
             theme: ThemeChoice::System,
+            light_theme: "mist".into(),
+            dark_theme: "dusk".into(),
             left_pane: false,
             right_pane: true,
             right_width: 360,
@@ -344,6 +354,10 @@ mod tests {
             Some(ShotTheme::Dark),
         );
         assert_eq!(plain.theme, ThemeChoice::Dark);
+        assert_eq!(
+            (plain.light_theme.as_str(), plain.dark_theme.as_str()),
+            ("paper", "dimmed")
+        );
         assert!(!plain.left_pane && plain.right_pane);
         let narrow = staged(
             &base,
@@ -351,6 +365,7 @@ mod tests {
             None,
         );
         assert_eq!(narrow.theme, ThemeChoice::System);
+        assert_eq!(narrow.dark_theme, "dusk");
         assert!(narrow.left_pane && !narrow.right_pane);
         assert!(narrow.onboarding.finished);
         let tour = staged(&base, &shot(r#"{"name":"a","onboarding":5}"#), None);

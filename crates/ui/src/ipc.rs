@@ -2,8 +2,8 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
     ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, PricesFetched,
     ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, Settings, ShotScript, ShotTheme, ThreadSummary, ThreadView, ToolCatalog, TryResult,
-    WorkspaceState,
+    SendResult, Settings, ShotScript, ShotTheme, Theme, ThreadSummary, ThreadView, ToolCatalog,
+    TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -90,6 +90,32 @@ pub async fn app_settings() -> Result<Settings, String> {
 
 pub async fn update_settings(settings: &Settings) -> Result<Settings, String> {
     invoke("update_settings", &SettingsArgs { settings }).await
+}
+
+#[derive(Serialize)]
+struct ThemeArgs<'a> {
+    theme: &'a Theme,
+}
+
+#[derive(Serialize)]
+struct ThemeIdArgs<'a> {
+    id: &'a str,
+}
+
+pub async fn themes() -> Result<Vec<Theme>, String> {
+    invoke("themes", &NoArgs {}).await
+}
+
+pub async fn save_theme(theme: &Theme) -> Result<Theme, String> {
+    invoke("save_theme", &ThemeArgs { theme }).await
+}
+
+pub async fn delete_theme(id: &str) -> Result<(), String> {
+    invoke("delete_theme", &ThemeIdArgs { id }).await
+}
+
+pub async fn reveal_theme(id: &str) -> Result<(), String> {
+    invoke("reveal_theme", &ThemeIdArgs { id }).await
 }
 
 pub async fn activity() -> Result<Vec<ActivityItem>, String> {

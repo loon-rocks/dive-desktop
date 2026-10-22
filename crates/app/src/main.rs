@@ -21,6 +21,7 @@ mod settings;
 mod shell;
 mod shots;
 mod snapshot;
+mod themes;
 mod tools;
 mod workspace;
 
@@ -851,6 +852,7 @@ fn main() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(settings::window_theme(current.theme));
             }
+            themes::watch(app.handle().clone(), themes::folder(&data_dir));
             app.manage(AppSettings {
                 data_dir: data_dir.clone(),
                 current: Mutex::new(current),
@@ -880,6 +882,10 @@ fn main() {
             workspace_state,
             app_settings,
             update_settings,
+            themes::themes,
+            themes::save_theme,
+            themes::delete_theme,
+            themes::reveal_theme,
             activity,
             answer,
             stop_run,

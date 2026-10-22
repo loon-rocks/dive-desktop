@@ -14,7 +14,7 @@ A desktop app for [graph](https://github.com/tylerdavis/graph). It runs graph's 
   - browse user, pack, MCP and built-in tools, and try any of them;
   - connect, inspect and remove MCP servers. Servers connect only when opened.
 - **Packs:** see installed packs and their requirements; install from the graph-packs registry or a git URL; update and remove.
-- **Settings:** theme (System, Light, Dimmed dark), models, providers, config layers, and secrets (environment, then macOS Keychain).
+- **Settings:** appearance (System, Light, Dark), seven built-in light and dark themes each, and custom themes, models, providers, config layers, and secrets (environment, then macOS Keychain).
 - **Everywhere:**
   - ⌘K jumps to any section, agent, plan, tool or thread;
   - ⌘B and ⌥⌘B hide the side panes;
