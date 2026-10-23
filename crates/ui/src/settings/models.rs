@@ -636,6 +636,14 @@ pub fn ModelsDetail(
     secrets: SecretsState,
     workspace: RwSignal<Option<WorkspaceState>>,
 ) -> impl IntoView {
+    Effect::new(move |_| {
+        if !matches!(
+            state.selected.get(),
+            Selection::NewProvider(_) | Selection::NewRole(_)
+        ) {
+            state.role_draft.set(None);
+        }
+    });
     view! {
         <div class="pm-detail-pane">
             {move || {
@@ -747,6 +755,15 @@ fn ProviderForm(
         .map(|p| p.kind)
         .or(kind)
         .unwrap_or(ProviderType::Anthropic);
+    let for_role = existing
+        .is_none()
+        .then(|| state.role_draft.get_untracked())
+        .flatten()
+        .and_then(|draft| draft.kind);
+    let choices: Vec<ProviderType> = ProviderType::CHOICES
+        .into_iter()
+        .filter(|choice| for_role.is_none_or(|kind| choice.serves() == kind))
+        .collect();
     let taken: Vec<String> = state
         .view
         .with_untracked(|v| v.providers.iter().map(|p| p.name.clone()).collect());
@@ -932,7 +949,7 @@ fn ProviderForm(
                     kind.set(next);
                     probe.set(None);
                 }>
-                    {ProviderType::CHOICES.into_iter().map(|choice| {
+                    {choices.into_iter().map(|choice| {
                         let id = serde_json::to_value(choice).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
                         view! { <option value=id selected=move || kind.get() == choice>{choice.label()}</option> }
                     }).collect_view()}
@@ -1033,7 +1050,9 @@ fn ProviderForm(
             <button type="button" class="ds-button primary" disabled=move || saving.get() on:click=save>
                 {move || if saving.get() { "Saving…" } else if is_new { "Add provider" } else { "Save" }}
             </button>
-            <button type="button" class="ds-button secondary" on:click=move |_| state.selected.set(Selection::None)>"Cancel"</button>
+            <button type="button" class="ds-button secondary" on:click=move |_| {
+                state.selected.set(if state.role_draft.with_untracked(Option::is_some) { Selection::NewRole(None) } else { Selection::None })
+            }>"Cancel"</button>
             <span class="ds-spacer"></span>
             {(!is_new).then(|| view! {
                 <button type="button" class="ds-button secondary" disabled=in_use on:click=remove>"Remove provider"</button>
