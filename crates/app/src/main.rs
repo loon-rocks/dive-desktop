@@ -343,7 +343,7 @@ async fn attachment_act(
 async fn delete_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    dive_runtime::ops::thread::delete(store.as_ref(), &id)
+    dive_runtime::ops::thread::delete(store.as_ref(), runtime.files().as_ref(), &id)
         .await
         .map(|_| ())
         .map_err(|error| format!("{error:#}"))
