@@ -27,6 +27,14 @@ fn open_links(event: leptos::ev::MouseEvent) {
     let Ok(element) = target.dyn_into::<web_sys::Element>() else {
         return;
     };
+    if let Ok(Some(image)) = element.closest(markdown::BLOB_IMAGE) {
+        if let Some(blob) = image.get_attribute("data-blob") {
+            spawn_local(async move {
+                let _ = ipc::open_file(&blob).await;
+            });
+        }
+        return;
+    }
     let Ok(Some(anchor)) = element.closest("a[href]") else {
         return;
     };
@@ -197,8 +205,45 @@ pub fn call_group_with(key: String, rows: Vec<GroupRow>, custom: Option<GroupSum
     .into_any()
 }
 
+fn fill_images(root: &web_sys::Element) {
+    let Ok(found) = root.query_selector_all(markdown::BLOB_IMAGE) else {
+        return;
+    };
+    for index in 0..found.length() {
+        let Some(image) = found
+            .item(index)
+            .and_then(|node| node.dyn_into::<web_sys::Element>().ok())
+        else {
+            continue;
+        };
+        if image.has_attribute("src") {
+            continue;
+        }
+        let Some(blob) = image.get_attribute("data-blob") else {
+            continue;
+        };
+        spawn_local(async move {
+            match ipc::file_data(&blob).await {
+                Ok(url) => {
+                    let _ = image.set_attribute("src", &url);
+                }
+                Err(error) => {
+                    let _ = image.set_attribute("title", &error);
+                    let _ = image.class_list().add_1("missing");
+                }
+            }
+        });
+    }
+}
+
 pub fn markdown_view(text: &str) -> impl IntoView {
-    view! { <div class="markdown" inner_html=markdown::to_html(text) on:click=open_links></div> }
+    let node = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        if let Some(root) = node.get() {
+            fill_images(&root);
+        }
+    });
+    view! { <div class="markdown" node_ref=node inner_html=markdown::to_html(text) on:click=open_links></div> }
 }
 
 pub fn model_row(

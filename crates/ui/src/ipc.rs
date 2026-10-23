@@ -610,3 +610,43 @@ pub async fn is_fullscreen() -> Result<bool, String> {
 pub async fn window_command(command: &str) -> Result<(), String> {
     invoke(&format!("plugin:window|{command}"), &NoArgs {}).await
 }
+
+#[derive(Serialize)]
+struct BlobArgs<'a> {
+    blob: &'a str,
+}
+
+thread_local! {
+    static FILE_DATA: std::cell::RefCell<std::collections::HashMap<String, String>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+pub async fn file_data(blob: &str) -> Result<String, String> {
+    if let Some(url) = FILE_DATA.with(|cache| cache.borrow().get(blob).cloned()) {
+        return Ok(url);
+    }
+    let url: String = invoke("file_data", &BlobArgs { blob }).await?;
+    FILE_DATA.with(|cache| cache.borrow_mut().insert(blob.to_string(), url.clone()));
+    Ok(url)
+}
+
+pub async fn open_file(blob: &str) -> Result<(), String> {
+    invoke("open_file", &BlobArgs { blob }).await
+}
+
+pub async fn reveal_file(blob: &str) -> Result<(), String> {
+    invoke("reveal_file", &BlobArgs { blob }).await
+}
+
+pub async fn copy_file(blob: &str) -> Result<(), String> {
+    invoke("copy_file", &BlobArgs { blob }).await
+}
+
+#[derive(Serialize)]
+struct TextArgs<'a> {
+    text: &'a str,
+}
+
+pub async fn copy_text(text: &str) -> Result<(), String> {
+    invoke("copy_text", &TextArgs { text }).await
+}

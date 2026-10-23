@@ -977,6 +977,26 @@ body {
   margin: 0;
 }
 
+.markdown .md-image {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  cursor: zoom-in;
+}
+
+.markdown .md-image:not([src]) {
+  width: 320px;
+  aspect-ratio: 16 / 10;
+}
+
+.markdown .md-image.missing {
+  cursor: default;
+}
+
 .markdown code {
   font-family: var(--font-mono);
   font-size: 13px;
@@ -2252,6 +2272,171 @@ button.side-group:hover {
 .output-value .yaml,
 .output-value .yaml-view {
   max-height: 360px;
+}
+
+.output-value .output-outline {
+  margin-top: 2px;
+}
+
+.output-thumb {
+  flex: none;
+  width: 32px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--raised);
+  object-fit: cover;
+}
+
+.output-file {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.output-leaves {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--row-divider);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.output-leaves dt {
+  color: var(--testing-fg);
+}
+
+.output-leaves dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.output-ref {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.file-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.file-open {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.file-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.file-image {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.file-open:has(.file-image) {
+  background: var(--raised);
+}
+
+.file-image.file-loading,
+.file-image.file-missing {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
+.file-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.file-kind {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.file-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.file-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.file-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.file-action.small {
+  width: 22px;
+  height: 22px;
+}
+
+.file-action:hover {
+  background: var(--raised);
+}
+
+.file-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .call-detail-error {

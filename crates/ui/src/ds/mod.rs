@@ -6,6 +6,7 @@ pub mod diff;
 pub mod draft_row;
 pub mod edges;
 pub mod fields;
+pub mod file;
 pub mod gallery;
 pub mod group;
 pub mod header;

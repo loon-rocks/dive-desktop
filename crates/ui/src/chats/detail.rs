@@ -3,6 +3,7 @@ use super::logs::{logs, SiteRow, ToolRow};
 use super::network::{kind_of, NetworkHooks, NetworkPane};
 use super::{CallDetail, ChatState, PaneView};
 use crate::ds::button::{Button, Variant};
+use crate::ds::file::{CopyText, FileFigure, FileImage};
 use crate::ds::header::DetailHeader;
 use crate::ds::icons::{ModelIcon, TypeIcon};
 use crate::ds::source::Source;
@@ -228,30 +229,71 @@ fn ToolLog(rows: Vec<ToolRow>) -> impl IntoView {
 fn ValueOutline(fields: Vec<ValueField>) -> impl IntoView {
     view! {
         <ul class="output-outline">
-            {fields.into_iter().map(|field| {
-                let open = RwSignal::new(false);
-                view! {
-                    <li class="output-field">
-                        <button type="button" class="output-key" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|open| *open = !*open)>
-                            <svg class="call-group-chev" class:open=move || open.get() width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M9 6l6 6-6 6" />
-                            </svg>
-                            <span class="output-name">{field.key.clone()}</span>
-                            <span class="output-preview">{field.preview.clone()}</span>
-                        </button>
-                        <Show when=move || open.get()>
-                            <div class="output-value">
-                                {if field.structured {
-                                    view! { <Yaml text=field.text.clone() label=field.key.clone() numbered=false /> }.into_any()
-                                } else {
-                                    view! { <pre class="yaml">{field.text.clone()}</pre> }.into_any()
-                                }}
-                            </div>
-                        </Show>
-                    </li>
-                }
-            }).collect_view()}
+            {fields.into_iter().map(|field| view! { <OutlineField field /> }).collect_view()}
         </ul>
+    }
+}
+
+#[component]
+fn OutlineField(field: ValueField) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let key = field.key.clone();
+    let preview = field.preview.clone();
+    let thumb = field.thumb.clone();
+    let body = StoredValue::new_local(field);
+    view! {
+        <li class="output-field">
+            <button type="button" class="output-key" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|open| *open = !*open)>
+                <svg class="call-group-chev" class:open=move || open.get() width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                </svg>
+                <span class="output-name">{key}</span>
+                {thumb.map(|blob| view! { <FileImage blob alt="" class="output-thumb" /> })}
+                <span class="output-preview">{preview}</span>
+            </button>
+            <Show when=move || open.get()>
+                <div class="output-value">{body.with_value(|field| value_body(field.clone()))}</div>
+            </Show>
+        </li>
+    }
+}
+
+fn value_body(field: ValueField) -> AnyView {
+    if let Some(file) = field.file {
+        let label = field.key.clone();
+        let blob = file.blob.clone();
+        let leaves = (!field.children.is_empty()).then(|| {
+            view! {
+                <dl class="output-leaves">
+                    {field.children.into_iter().map(|leaf| {
+                        let copy = (leaf.key == "ref").then(|| view! { <CopyText text=leaf.text.clone() label="Copy reference" /> });
+                        view! {
+                            <dt>{leaf.key}</dt>
+                            <dd>{leaf.text}{copy}</dd>
+                        }
+                    }).collect_view()}
+                </dl>
+            }
+        });
+        let reference = leaves.is_none().then(|| {
+            view! { <p class="output-ref">{blob.clone()}<CopyText text=blob.clone() label="Copy reference" /></p> }
+        });
+        return view! {
+            <div class="output-file">
+                <FileFigure file label />
+                {leaves}
+                {reference}
+            </div>
+        }
+        .into_any();
+    }
+    if !field.children.is_empty() {
+        return view! { <ValueOutline fields=field.children /> }.into_any();
+    }
+    if field.structured {
+        view! { <Yaml text=field.text.clone() label=field.key.clone() numbered=false /> }.into_any()
+    } else {
+        view! { <pre class="yaml">{field.text}</pre> }.into_any()
     }
 }
 

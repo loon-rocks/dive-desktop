@@ -100,13 +100,32 @@ pub enum EntryView {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValueField {
     pub key: String,
     pub preview: String,
     pub text: String,
     #[serde(default)]
     pub structured: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<ValueField>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<FileView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileView {
+    pub blob: String,
+    pub mime: String,
+    pub summary: String,
+}
+
+impl FileView {
+    pub fn is_image(&self) -> bool {
+        self.mime.starts_with("image/")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,7 +261,7 @@ mod tests {
                         key: "base".to_string(),
                         preview: "v1".to_string(),
                         text: "v1".to_string(),
-                        structured: false,
+                        ..Default::default()
                     }],
                     error: None,
                     output: Vec::new(),

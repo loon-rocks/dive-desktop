@@ -130,6 +130,9 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             if shot.right_pane == Some(true) {
                 targets.chats.pane_open.set(true);
             }
+            if let Some(call) = shot.call.clone() {
+                spawn_local(open_call(call));
+            }
         }
         ShotSection::Agents => {
             targets.agents.selected.set(select);
@@ -233,6 +236,67 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         }
         (Some(name), _) => targets.secrets.set(name, None, false, SecretScope::Shared),
         (None, _) => targets.secrets.ask.set(None),
+    }
+}
+
+async fn open_call(target: String) {
+    let mut path = target.split('>').map(str::to_string);
+    let name = path.next().unwrap_or_default();
+    let keys: Vec<String> = path.collect();
+    click_call(&name).await;
+    for key in keys {
+        open_key(&key).await;
+    }
+}
+
+async fn open_key(key: &str) {
+    for _ in 0..40 {
+        let found = document()
+            .query_selector_all(".call-detail .output-key[aria-expanded=\"false\"]")
+            .ok()
+            .and_then(|keys| {
+                (0..keys.length())
+                    .filter_map(|index| keys.item(index))
+                    .filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+                    .find(|button| {
+                        button
+                            .query_selector(".output-name")
+                            .ok()
+                            .flatten()
+                            .and_then(|name| name.text_content())
+                            .is_some_and(|text| text == key)
+                    })
+            });
+        if let Some(button) = found {
+            button.click();
+            return;
+        }
+        sleep(100).await;
+    }
+}
+
+async fn click_call(name: &str) {
+    for _ in 0..40 {
+        let rows = document().query_selector_all(".call-row").ok();
+        let button = rows.and_then(|rows| {
+            (0..rows.length())
+                .filter_map(|index| rows.item(index))
+                .filter_map(|node| node.dyn_into::<web_sys::Element>().ok())
+                .filter(|row| {
+                    row.query_selector(".call-name")
+                        .ok()
+                        .flatten()
+                        .and_then(|label| label.text_content())
+                        .is_some_and(|text| text.contains(name))
+                })
+                .find_map(|row| row.query_selector(".call-open").ok().flatten())
+                .and_then(|button| button.dyn_into::<web_sys::HtmlElement>().ok())
+        });
+        if let Some(button) = button {
+            button.click();
+            return;
+        }
+        sleep(100).await;
     }
 }
 

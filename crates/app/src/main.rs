@@ -9,6 +9,7 @@ mod diagnostics;
 mod draft;
 mod edit;
 mod events;
+mod files;
 mod log;
 mod models;
 mod packs;
@@ -908,6 +909,11 @@ fn main() {
             probe_provider,
             provider_models,
             reveal_thread,
+            files::file_data,
+            files::open_file,
+            files::reveal_file,
+            files::copy_file,
+            files::copy_text,
             open_link,
             secrets_view,
             set_secret,

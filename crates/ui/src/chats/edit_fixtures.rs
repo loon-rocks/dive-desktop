@@ -43,7 +43,7 @@ fn field(key: &str, text: &str) -> ValueField {
         key: key.into(),
         preview: text.into(),
         text: text.into(),
-        structured: false,
+        ..Default::default()
     }
 }
 

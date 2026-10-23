@@ -29,6 +29,7 @@ dirs = "5"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 tempfile = "3"
+base64 = "0.22"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

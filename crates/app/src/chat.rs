@@ -1,12 +1,13 @@
 use dive_config::ModelPrice;
 use dive_core::agent::doc::AgentSource;
+use dive_core::files::{refs_in, BlobRef};
 use dive_core::trace::Call;
 use dive_core::{EntryBody, ThreadEntry};
 use dive_llm::types::ChatMessage;
 use dive_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedCall, NestedModel,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, NestedCall, NestedModel,
     ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
 };
 use serde_json::Value;
@@ -307,7 +308,150 @@ fn chars(count: usize) -> String {
     }
 }
 
+fn byte_size(bytes: u64) -> String {
+    match bytes {
+        0..=999 => format!("{bytes}\u{a0}B"),
+        1_000..=999_999 => format!("{}\u{a0}KB", (bytes as f64 / 1_000.0).round()),
+        _ => format!("{:.1}\u{a0}MB", bytes as f64 / 1_000_000.0),
+    }
+}
+
+fn kind_word(mime: &str) -> &'static str {
+    if mime.starts_with("image/") {
+        "image"
+    } else if mime.starts_with("audio/") {
+        "audio"
+    } else {
+        "file"
+    }
+}
+
+fn file_in(
+    value: &serde_json::Value,
+) -> Option<(BlobRef, Option<&serde_json::Map<String, serde_json::Value>>)> {
+    match value {
+        serde_json::Value::String(text) => BlobRef::parse(text).map(|blob| (blob, None)),
+        serde_json::Value::Object(fields) => fields
+            .get("ref")
+            .and_then(serde_json::Value::as_str)
+            .and_then(BlobRef::parse)
+            .map(|blob| (blob, Some(fields))),
+        _ => None,
+    }
+}
+
+fn file_view(
+    blob: &BlobRef,
+    details: Option<&serde_json::Map<String, serde_json::Value>>,
+) -> FileView {
+    let number = |key: &str| {
+        details
+            .and_then(|fields| fields.get(key))
+            .and_then(serde_json::Value::as_u64)
+    };
+    let mime = details
+        .and_then(|fields| fields.get("mime"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(blob.mime())
+        .to_string();
+    let mut parts = Vec::new();
+    if let (Some(width), Some(height)) = (number("width"), number("height")) {
+        parts.push(format!("{width}\u{a0}\u{d7}\u{a0}{height}"));
+    }
+    parts.push(blob.extension().to_ascii_uppercase());
+    if let Some(bytes) = number("bytes") {
+        parts.push(byte_size(bytes));
+    }
+    FileView {
+        blob: blob.to_string(),
+        mime,
+        summary: parts.join(" \u{b7} "),
+    }
+}
+
 fn value_field(key: &str, value: &serde_json::Value) -> ValueField {
+    if let Some((blob, details)) = file_in(value) {
+        let file = file_view(&blob, details);
+        let preview = match details {
+            Some(fields) => match fields.get("bytes").and_then(serde_json::Value::as_u64) {
+                Some(bytes) => format!("{} \u{b7} {}", file.mime, byte_size(bytes)),
+                None => file.mime.clone(),
+            },
+            None => kind_word(&file.mime).to_string(),
+        };
+        let children = details
+            .map(|fields| {
+                fields
+                    .iter()
+                    .map(|(key, value)| plain_field(key, value))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let field = plain_field(key, value);
+        return ValueField {
+            preview,
+            thumb: file.is_image().then(|| file.blob.clone()),
+            file: Some(file),
+            children,
+            ..field
+        };
+    }
+    if refs_in(value).is_empty() {
+        return plain_field(key, value);
+    }
+    let children: Vec<ValueField> = match value {
+        serde_json::Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| value_field(&index.to_string(), item))
+            .collect(),
+        serde_json::Value::Object(fields) => fields
+            .iter()
+            .map(|(key, value)| value_field(key, value))
+            .collect(),
+        _ => return plain_field(key, value),
+    };
+    let files: Vec<&FileView> = children
+        .iter()
+        .filter_map(|child| child.file.as_ref())
+        .collect();
+    let preview = if value.is_array() && files.len() == children.len() {
+        let word = kind_word(&files[0].mime);
+        match files.as_slice() {
+            [only] => format!("1 {word} \u{b7} {}", only.summary),
+            many => format!("{} {word}s", many.len()),
+        }
+    } else if value.is_array() {
+        format!(
+            "{} item{}",
+            children.len(),
+            if children.len() == 1 { "" } else { "s" }
+        )
+    } else {
+        children
+            .iter()
+            .map(|child| {
+                let shown = match &child.file {
+                    Some(file) => kind_word(&file.mime).to_string(),
+                    None => child.preview.clone(),
+                };
+                format!("{}: {shown}", child.key)
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    ValueField {
+        thumb: value
+            .is_array()
+            .then(|| children.iter().find_map(|child| child.thumb.clone()))
+            .flatten(),
+        preview,
+        children,
+        ..plain_field(key, value)
+    }
+}
+
+fn plain_field(key: &str, value: &serde_json::Value) -> ValueField {
     let (preview, text, structured) = match value {
         serde_json::Value::String(text) => {
             let lines = text.lines().count();
@@ -346,6 +490,7 @@ fn value_field(key: &str, value: &serde_json::Value) -> ValueField {
         preview,
         text,
         structured,
+        ..Default::default()
     }
 }
 
@@ -1196,6 +1341,67 @@ mod tests {
             error_text(&json!({"error": "tool transport failed"})),
             "tool transport failed"
         );
+    }
+
+    const SHOT: &str =
+        "blob:sha256-4466be3b7a0e51778f8634f5e984197ec35c748caf4c3b32763f89c577d29614.png";
+
+    #[test]
+    fn files_a_tool_returns_nest_as_images_with_their_fields_under_them() {
+        let fields = value_fields(&json!({
+            "text": "Captured https://acme.com/pricing",
+            "files": [{"ref": SHOT, "mime": "image/png", "bytes": 48213, "width": 1280, "height": 800}]
+        }));
+        let files = &fields[0];
+        assert_eq!(files.key, "files");
+        assert_eq!(
+            files.preview,
+            "1 image \u{b7} 1280\u{a0}\u{d7}\u{a0}800 \u{b7} PNG \u{b7} 48\u{a0}KB"
+        );
+        assert_eq!(files.thumb.as_deref(), Some(SHOT));
+        assert!(files.file.is_none());
+        let item = &files.children[0];
+        assert_eq!(item.key, "0");
+        assert_eq!(item.preview, "image/png \u{b7} 48\u{a0}KB");
+        assert_eq!(item.file.as_ref().unwrap().blob, SHOT);
+        assert!(item.file.as_ref().unwrap().is_image());
+        let keys: Vec<&str> = item
+            .children
+            .iter()
+            .map(|child| child.key.as_str())
+            .collect();
+        assert_eq!(keys, vec!["bytes", "height", "mime", "ref", "width"]);
+        assert!(item.children.iter().all(|child| child.file.is_none()));
+        assert!(fields[1].children.is_empty() && fields[1].file.is_none());
+    }
+
+    #[test]
+    fn a_ref_anywhere_in_a_value_shows_as_an_image_where_it_sits() {
+        let fields = value_fields(&json!({
+            "pages": [
+                {"path": "/", "status": 200},
+                {"path": "/pricing", "status": 200, "screenshot": SHOT}
+            ]
+        }));
+        let pages = &fields[0];
+        assert_eq!(pages.preview, "2 items");
+        assert!(pages.children[0].children.is_empty());
+        let page = &pages.children[1];
+        assert_eq!(
+            page.preview,
+            "path: /pricing, screenshot: image, status: 200"
+        );
+        let shot = page
+            .children
+            .iter()
+            .find(|child| child.key == "screenshot")
+            .unwrap();
+        assert_eq!(shot.preview, "image");
+        assert_eq!(shot.file.as_ref().unwrap().summary, "PNG");
+        assert_eq!(shot.thumb.as_deref(), Some(SHOT));
+        let input = value_fields(&json!({"image": SHOT, "question": "Which plan?"}));
+        assert_eq!(input[0].file.as_ref().unwrap().blob, SHOT);
+        assert!(input[1].file.is_none());
     }
 
     #[test]
