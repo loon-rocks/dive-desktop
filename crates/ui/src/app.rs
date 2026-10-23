@@ -333,6 +333,15 @@ pub fn App() -> impl IntoView {
                 Vec::new()
             }
             Section::Settings if matches!(settings_tab.get(), Tab::Config) => Vec::new(),
+            Section::Settings
+                if settings_tab.get() == Tab::Models
+                    && models
+                        .selected
+                        .with(|selected| *selected == crate::settings::models::Selection::None)
+                    && !(models.loaded.get() && models.view.with(|view| view.is_empty())) =>
+            {
+                Vec::new()
+            }
             Section::DesignSystem => Vec::new(),
             Section::Agents if agents.selected.with(Option::is_none) => Vec::new(),
             Section::Plans if plans.selected.with(Option::is_none) => Vec::new(),
@@ -442,9 +451,10 @@ pub fn App() -> impl IntoView {
             Section::Agents => agents.selected.get(),
             Section::Tools => tools.trial_tool().map(|tool| tool.name),
             Section::Settings if settings_tab.get() == Tab::Secrets => secrets.selected.get(),
-            Section::Settings if settings_tab.get() == Tab::Models => {
-                Some(format!("{:?}", models.selected.get()))
-            }
+            Section::Settings if settings_tab.get() == Tab::Models => match models.selected.get() {
+                crate::settings::models::Selection::None => None,
+                selected => Some(format!("{selected:?}")),
+            },
             Section::Settings if settings_tab.get() == Tab::General => themes
                 .draft
                 .with(|draft| draft.as_ref().map(|theme| theme.id.clone())),
