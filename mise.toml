@@ -18,6 +18,10 @@ description = "Build Dive.app for this machine; signs it with DIVE_DEV_SIGN_IDEN
 dir = "crates/app"
 run = ["cargo tauri build --bundles app", "{{config_root}}/scripts/dev-sign.sh"]
 
+[tasks."install:cli"]
+description = "Install the dive CLI at the engine commit Cargo.lock pins and sign it like the dev app, so the two share Keychain secrets"
+run = "{{config_root}}/scripts/install-cli.sh"
+
 [tasks.release]
 description = "Build, sign with Developer ID, notarize and staple Dive.app and a DMG to share on the Desktop; needs APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID in mise.local.toml; --universal adds Intel"
 run = "{{config_root}}/scripts/release.sh"

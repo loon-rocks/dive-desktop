@@ -13,6 +13,7 @@ mise run test                         # all tests, GRAPH_SECRET_STORE=none so th
 mise run lint                         # fmt --check, clippy (native and wasm32 UI), colour-token check
 mise run shots [script] [outdir]      # isolated debug build, PNGs per shot and theme in target/shots
 mise run snap [toml|-]                # screenshot the running dev build (no arg = current screen)
+mise run install:cli                  # install the dive CLI at the locked engine commit, signed like the dev app so they share Keychain secrets
 cargo test -p loon-dive-ui <name>     # one test; packages are loon-dive (app), loon-dive-ui, loon-dive-ipc
 cargo check --manifest-path crates/ui/Cargo.toml --target wasm32-unknown-unknown   # fast UI compile check
 ```
