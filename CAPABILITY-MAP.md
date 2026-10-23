@@ -17,7 +17,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `settings` | desktop | Settings, including Secrets (environment overriding the credential store), built-in and custom themes | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
 | `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting in the Chats draft pane |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
-| `image-generation` | graph, desktop | Image models as a role type, the Gemini provider, file storage (file, memory, S3), images from MCP tools, the `generate_image` tool, images in chats, image cost in usage | `dive-runtime`, `chats`, `settings` | [Image generation spec](https://claude.ai/artifact/4ac92YXdkK3SyrrbGmduUM) | spec agreed; slice 1 next. Post-v1 |
+| `image-generation` | graph, desktop | Image models as a role type, the Gemini provider, file storage (file, memory, S3), images from MCP tools, the `generate_image` tool, images in chats, image cost in usage | `dive-runtime`, `chats`, `settings` | [Image generation spec](https://claude.ai/artifact/4ac92YXdkK3SyrrbGmduUM) | shipped: all four slices on main (2026-10-23); open items in the spec |
 
 Build order: `dive-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
 
