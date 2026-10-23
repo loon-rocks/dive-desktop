@@ -35,7 +35,7 @@ Adding a backend capability touches three places: the command in `crates/app` (p
 
 The left pane slot has `overflow: hidden` (it animates width), so popovers opened from the nav must stay inside its 232px width.
 
-`CAPABILITY-MAP.md` is the index of v1 modules, their specs (`SPEC-*.md`) and status; `tasks/` holds plans and task lists. The UI reference is the "graph desktop v1" design canvas (https://claude.ai/artifact/2xWWGgnogRNkME28dwUAJg); boards are `project/<Name>.dc.html` indexed by `project/canvas.json`.
+`CAPABILITY-MAP.md` is the index of modules, their specs and status. New specs are published as artifacts and linked from the map; older ones are `SPEC-*.md` here; `tasks/` holds plans and task lists. The UI reference is the "graph desktop v1" design canvas (https://claude.ai/artifact/2xWWGgnogRNkME28dwUAJg); boards are `project/<Name>.dc.html` indexed by `project/canvas.json`.
 
 ## Working practices
 
