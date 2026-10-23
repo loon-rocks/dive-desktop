@@ -23,6 +23,23 @@ pub fn provider_type(kind: ProviderKind) -> ProviderType {
         ProviderKind::OpenaiCompat => ProviderType::OpenaiCompat,
         ProviderKind::Systemone => ProviderType::Systemone,
         ProviderKind::Bedrock => ProviderType::Bedrock,
+        ProviderKind::Gemini => ProviderType::Gemini,
+    }
+}
+
+pub fn model_type(kind: ModelKind) -> ModelType {
+    match kind {
+        ModelKind::Chat => ModelType::Chat,
+        ModelKind::Decision => ModelType::Decision,
+        ModelKind::Image => ModelType::Image,
+    }
+}
+
+fn model_kind(kind: ModelType) -> ModelKind {
+    match kind {
+        ModelType::Chat => ModelKind::Chat,
+        ModelType::Decision => ModelKind::Decision,
+        ModelType::Image => ModelKind::Image,
     }
 }
 
@@ -33,6 +50,7 @@ fn provider_kind(kind: ProviderType) -> ProviderKind {
         ProviderType::OpenaiCompat => ProviderKind::OpenaiCompat,
         ProviderType::Systemone => ProviderKind::Systemone,
         ProviderType::Bedrock => ProviderKind::Bedrock,
+        ProviderType::Gemini => ProviderKind::Gemini,
     }
 }
 
@@ -94,10 +112,7 @@ pub fn view(root: &Path) -> ModelsView {
                         temperature: f.temperature,
                     })
                     .collect(),
-                kind: role.kind.map(|kind| match kind {
-                    ModelKind::Chat => ModelType::Chat,
-                    ModelKind::Decision => ModelType::Decision,
-                }),
+                kind: role.kind.map(model_type),
                 description: role.description,
                 origin: origin(role.origin),
             })
@@ -109,6 +124,7 @@ pub fn view(root: &Path) -> ModelsView {
                 model: price.model,
                 input: price.input,
                 output: price.output,
+                output_image: price.output_image,
                 cache_write: price.cache_write,
                 cache_read: price.cache_read,
                 tiers: price
@@ -249,6 +265,7 @@ pub fn save_role(root: &Path, original: Option<&str>, edit: &RoleEdit) -> Result
         &Workspace::new(root),
         original,
         &ops::RoleEdit {
+            kind: edit.kind.map(model_kind),
             role: edit.role.trim().to_string(),
             provider: edit.provider.clone(),
             model: edit.model.clone(),
@@ -270,6 +287,7 @@ pub fn save_price(root: &Path, original: Option<&str>, edit: &PriceEdit) -> Resu
             model: edit.model.clone(),
             input: edit.input,
             output: edit.output,
+            output_image: edit.output_image,
             cache_write: edit.cache_write,
             cache_read: edit.cache_read,
             tiers: edit.tiers.as_ref().map(|tiers| {

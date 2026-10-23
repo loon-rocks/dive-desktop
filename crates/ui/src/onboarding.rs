@@ -262,6 +262,7 @@ fn SetupStep(
         let edit = edit();
         let original = existing();
         let role = RoleEdit {
+            kind: None,
             role: "default".to_string(),
             provider: edit.name.clone(),
             model: model.get_untracked().trim().to_string(),

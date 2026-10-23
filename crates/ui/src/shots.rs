@@ -213,14 +213,21 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             targets
                 .settings_tab
                 .set(shot.tab.map(tab).unwrap_or(Tab::General));
-            match select
-                .as_deref()
-                .and_then(|name| name.strip_prefix("price:"))
-            {
-                Some(model) => targets
-                    .models
-                    .selected
-                    .set(crate::settings::models::Selection::Price(model.to_string())),
+            use crate::settings::models::Selection;
+            let picked = select.as_deref().and_then(|name| {
+                if let Some(model) = name.strip_prefix("price:") {
+                    return Some(Selection::Price(model.to_string()));
+                }
+                if let Some(role) = name.strip_prefix("role:") {
+                    return Some(Selection::Role(role.to_string()));
+                }
+                if let Some(provider) = name.strip_prefix("provider:") {
+                    return Some(Selection::Provider(provider.to_string()));
+                }
+                (name == "new-role").then_some(Selection::NewRole(None))
+            });
+            match picked {
+                Some(selection) => targets.models.selected.set(selection),
                 None if select.is_some() => targets.secrets.selected.set(select),
                 None => {}
             }

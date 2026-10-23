@@ -15,6 +15,7 @@ use crate::ds::Kind;
 use crate::shell::activity::QuestionForm;
 use crate::shell::transcript::{Line, ToolState, Transcript};
 use leptos::prelude::*;
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{DraftKind, NestedCall, ThreadView, ToolCallState, ToolCard};
 
 #[component]
@@ -227,6 +228,14 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
+fn type_class(model_type: ModelType) -> &'static str {
+    match model_type {
+        ModelType::Chat => "",
+        ModelType::Decision => " decide",
+        ModelType::Image => " image",
+    }
+}
+
 fn kind_class(kind: Kind) -> &'static str {
     match kind {
         Kind::Plan => "plan",
@@ -262,7 +271,7 @@ fn waterfall(
                 (true, _) => format!(
                     "turn-strip-seg model shade-{}{}",
                     segment.shade % 4,
-                    if segment.decision { " decide" } else { "" }
+                    type_class(segment.model_type)
                 ),
                 (false, true) => "turn-strip-seg failed".to_string(),
                 (false, false) => format!("turn-strip-seg {}", kind_class(segment.kind)),
@@ -284,7 +293,7 @@ fn waterfall(
             );
             view! {
                 <span class="turn-legend-item" title=hover>
-                    <span class=format!("turn-key-icon shade-{}{}", index % 4, if role.decision { " decide" } else { "" })><crate::ds::icons::ModelIcon decision=role.decision size=11 /></span>
+                    <span class=format!("turn-key-icon shade-{}{}", index % 4, type_class(role.model_type))><crate::ds::icons::ModelIcon kind=role.model_type size=11 /></span>
                     {role.role.clone()}
                     <span class="turn-legend-numbers">{numbers}</span>
                 </span>
@@ -318,7 +327,7 @@ fn waterfall(
     let running = in_flight.map(|(running, ms)| {
         let (mark, name) = match running {
             None => (
-                view! { <span class=format!("turn-key-icon shade-{last_shade}")><crate::ds::icons::ModelIcon decision=false size=11 /></span> }.into_any(),
+                view! { <span class=format!("turn-key-icon shade-{last_shade}")><crate::ds::icons::ModelIcon kind=ModelType::Chat size=11 /></span> }.into_any(),
                 "model call",
             ),
             Some(kind) => (
@@ -423,7 +432,7 @@ fn nest(
 pub struct ModelCall {
     pub role: String,
     pub model: String,
-    pub decision: bool,
+    pub model_type: ModelType,
     pub site: String,
     pub input: u64,
     pub output: u64,
@@ -461,7 +470,7 @@ pub fn model_detail(id: String, author: String, call: ModelCall) -> CallDetail {
         output: Vec::new(),
         finished: true,
         facts,
-        model: Some(call.decision),
+        model: Some(call.model_type),
         recorded: false,
     }
 }
@@ -523,7 +532,7 @@ fn nested_views(parent: &str, key: &str, caller: &str, calls: Vec<NestedCall>) -
                         ModelCall {
                             role: model.role.clone(),
                             model: model.model.clone(),
-                            decision: model.decision,
+                            model_type: model.model_type,
                             site: model.site,
                             input: model.input_tokens,
                             output: model.output_tokens,
@@ -531,7 +540,14 @@ fn nested_views(parent: &str, key: &str, caller: &str, calls: Vec<NestedCall>) -
                             cost_micros: model.cost_micros,
                         },
                     ));
-                    model_row(model.role, model.model, model.decision, detail, open, took)
+                    model_row(
+                        model.role,
+                        model.model,
+                        model.model_type,
+                        detail,
+                        open,
+                        took,
+                    )
                 }
                 NestedCall::Tool {
                     name,
@@ -685,7 +701,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
             Call::Model {
                 site,
                 role,
-                decision,
+                model_type,
                 model,
                 input,
                 output,
@@ -701,7 +717,7 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     ModelCall {
                         role: role.clone(),
                         model: model.clone(),
-                        decision,
+                        model_type,
                         site,
                         input,
                         output,
@@ -710,7 +726,14 @@ fn call_card(key: String, author: &str, calls: Vec<Call>) -> AnyView {
                     },
                 ));
                 GroupRow {
-                    view: model_row(role, model, decision, detail, open, priced(cost_micros, ms)),
+                    view: model_row(
+                        role,
+                        model,
+                        model_type,
+                        detail,
+                        open,
+                        priced(cost_micros, ms),
+                    ),
                     running: false,
                     failed: false,
                     ms,
@@ -730,20 +753,22 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
         .filter_map(|line| match line {
             Line::Model {
                 role,
-                decision,
+                model_type,
                 model,
                 input,
                 output,
+                image_tokens,
                 ms,
                 cost_micros,
                 nested,
             } => Some(Call::Model {
                 site: String::new(),
                 role: Some(role.clone()),
-                decision: *decision,
+                model_type: *model_type,
                 model: model.clone(),
                 input: *input,
                 output: *output,
+                image_tokens: *image_tokens,
                 ms: Some(*ms),
                 cost_micros: *cost_micros,
                 nested: *nested,
@@ -778,7 +803,7 @@ fn live_calls(lines: &[Line]) -> Vec<Call> {
 
 enum LiveRow {
     Tool(String, ToolState, Option<u64>),
-    Model(String, String, bool, String, u64, Option<u64>),
+    Model(String, String, ModelType, String, u64, Option<u64>),
 }
 
 fn render_live(key: String, lines: Vec<Line>, open: Signal<bool>) -> impl IntoView {
@@ -822,8 +847,15 @@ fn render_live(key: String, lines: Vec<Line>, open: Signal<bool>) -> impl IntoVi
                         ms,
                     }
                 }
-                LiveRow::Model(role, model, decision, detail, ms, cost) => GroupRow {
-                    view: model_row(role, model, decision, detail, None, priced(cost, Some(ms))),
+                LiveRow::Model(role, model, model_type, detail, ms, cost) => GroupRow {
+                    view: model_row(
+                        role,
+                        model,
+                        model_type,
+                        detail,
+                        None,
+                        priced(cost, Some(ms)),
+                    ),
                     running: false,
                     failed: false,
                     ms: Some(ms),
@@ -845,7 +877,7 @@ fn render_live(key: String, lines: Vec<Line>, open: Signal<bool>) -> impl IntoVi
             Line::Model { nested: true, .. } => {}
             Line::Model {
                 role,
-                decision,
+                model_type,
                 model,
                 input,
                 output,
@@ -858,7 +890,7 @@ fn render_live(key: String, lines: Vec<Line>, open: Signal<bool>) -> impl IntoVi
                 rows.push(LiveRow::Model(
                     role,
                     model,
-                    decision,
+                    model_type,
                     detail,
                     ms,
                     cost_micros,
@@ -949,10 +981,11 @@ mod tests {
             agent: "researcher".into(),
             site: "gate".into(),
             role: "decider".into(),
-            decision: true,
+            model_type: ModelType::Decision,
             model: "system-one".into(),
             input_tokens: 400,
             output_tokens: 1,
+            image_tokens: 0,
             ms: 90,
             cost_micros: Some(20),
         })
@@ -966,7 +999,7 @@ mod tests {
             ModelCall {
                 role: "decider".into(),
                 model: "system-one".into(),
-                decision: true,
+                model_type: ModelType::Decision,
                 site: "gate".into(),
                 input: 400,
                 output: 1,
@@ -975,7 +1008,7 @@ mod tests {
             },
         );
         assert!(detail.shows_anything());
-        assert_eq!(detail.model, Some(true));
+        assert_eq!(detail.model, Some(ModelType::Decision));
         assert!(!detail.recorded);
         assert!(detail
             .facts

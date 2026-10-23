@@ -51,10 +51,12 @@ pub enum RunEvent {
     ModelCall {
         role: String,
         #[serde(default)]
-        decision: bool,
+        model_type: crate::ModelType,
         model: String,
         input_tokens: u64,
         output_tokens: u64,
+        #[serde(default)]
+        image_tokens: u64,
         millis: u64,
         cost_usd: Option<f64>,
         #[serde(default)]

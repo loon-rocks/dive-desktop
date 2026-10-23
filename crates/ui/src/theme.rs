@@ -35,12 +35,13 @@ pub const CHOICES: [(ThemeChoice, &str); 3] = [
     (ThemeChoice::Dark, "Dark"),
 ];
 
-pub const FIXED: [&str; 20] = [
+pub const FIXED: [&str; 21] = [
     "on-accent",
     "danger",
     "shadow",
     "agent",
     "decide",
+    "image",
     "agent-ink",
     "plan",
     "plan-ink",
@@ -58,7 +59,7 @@ pub const FIXED: [&str; 20] = [
     "shadow-modal",
 ];
 
-pub const DERIVED: [&str; 37] = [
+pub const DERIVED: [&str; 38] = [
     "nav",
     "nav-border",
     "ink-2",
@@ -66,6 +67,7 @@ pub const DERIVED: [&str; 37] = [
     "accent-text",
     "danger-tint",
     "agent-tint",
+    "image-tint",
     "plan-tint",
     "tool-tint",
     "testing-bg",

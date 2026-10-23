@@ -16,6 +16,7 @@ fn entry(seq: u64, body: EntryBody) -> ThreadEntry {
             model: "claude".into(),
             input_tokens: 10,
             output_tokens: 5,
+            output_image_tokens: 0,
             cache_creation_input_tokens: 0,
             cache_read_input_tokens: 0,
         }),

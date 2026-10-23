@@ -32,9 +32,9 @@ pub use draft::{
     NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
 };
 pub use models::{
-    falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,
-    PriceEdit, PriceItem, PriceTierItem, PricesFetched, ProviderEdit, ProviderItem, ProviderProbe,
-    ProviderType, RoleEdit, RoleItem, STANDARD_ROLES,
+    falls_back_to, standard_role_note, standard_role_type, EntryOrigin, FallbackItem, KeyState,
+    ModelType, ModelsView, PriceEdit, PriceItem, PriceTierItem, PricesFetched, ProviderEdit,
+    ProviderItem, ProviderProbe, ProviderType, RoleEdit, RoleItem, STANDARD_ROLES,
 };
 pub use packs::{AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registry, Requirements};
 pub use plans::{

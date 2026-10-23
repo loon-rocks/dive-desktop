@@ -32,6 +32,7 @@
   --shadow: rgba(27, 27, 25, 0.12);
   --agent: #6b46c1;
   --decide: #3f7d9e;
+  --image: #b4234b;
   --agent-ink: #5a37a8;
   --plan: #0e7c74;
   --plan-ink: #0b6660;
@@ -76,6 +77,7 @@
   --shadow: rgba(0, 0, 0, 0.5);
   --agent: #8b6ce0;
   --decide: #6aa8c9;
+  --image: #f07c98;
   --agent-ink: #c4b2f7;
   --plan: #1b9c91;
   --plan-ink: #7dd8cd;
@@ -112,6 +114,7 @@
   --accent-text: color-mix(in srgb, var(--accent) var(--mix-accent-text), var(--ink));
   --danger-tint: color-mix(in srgb, var(--danger) var(--mix-tint), var(--surface));
   --agent-tint: color-mix(in srgb, var(--agent) var(--mix-tint), var(--surface));
+  --image-tint: color-mix(in srgb, var(--image) var(--mix-tint), var(--surface));
   --plan-tint: color-mix(in srgb, var(--plan) var(--mix-tint), var(--surface));
   --tool-tint: color-mix(in srgb, var(--tool) var(--mix-tint), var(--surface));
   --testing-bg: color-mix(in srgb, var(--accent) var(--mix-tint), var(--surface));

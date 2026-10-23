@@ -101,6 +101,11 @@ fn runs(kind: &ToolKind) -> ToolRuns {
             model: model.clone(),
             ..ToolRuns::default()
         },
+        ToolKind::Image { model, .. } => ToolRuns {
+            kind: "image".to_string(),
+            model: Some(model.clone().unwrap_or_else(|| "image".to_string())),
+            ..ToolRuns::default()
+        },
     }
 }
 

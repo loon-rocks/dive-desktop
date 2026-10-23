@@ -23,25 +23,34 @@ impl Tone {
 }
 
 #[component]
-pub fn ModelIcon(decision: bool, #[prop(default = 12)] size: u32) -> impl IntoView {
-    let shape = if decision {
-        view! {
+pub fn ModelIcon(kind: loon_dive_ipc::ModelType, #[prop(default = 12)] size: u32) -> impl IntoView {
+    let shape = match kind {
+        loon_dive_ipc::ModelType::Decision => view! {
             <path d="M7 7h10M7 7l5 10M17 7l-5 10" fill="none" stroke="currentColor" stroke-width="2" />
             <circle cx="6" cy="7" r="3.2" fill="currentColor" />
             <circle cx="18" cy="7" r="3.2" fill="currentColor" />
             <circle cx="12" cy="18" r="3.2" fill="currentColor" />
         }
-        .into_any()
-    } else {
-        view! {
+        .into_any(),
+        loon_dive_ipc::ModelType::Image => view! {
+            <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="9" cy="9.5" r="2" fill="currentColor" />
+            <path d="M4 18l5.5-5.5 3.5 3.5 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+        }
+        .into_any(),
+        loon_dive_ipc::ModelType::Chat => view! {
             <rect x="3" y="9" width="3" height="6" rx="1.5" fill="currentColor" />
             <rect x="8" y="5" width="3" height="14" rx="1.5" fill="currentColor" />
             <rect x="13" y="2" width="3" height="20" rx="1.5" fill="currentColor" />
             <rect x="18" y="7" width="3" height="10" rx="1.5" fill="currentColor" />
         }
-        .into_any()
+        .into_any(),
     };
-    let label = if decision { "decision model" } else { "LLM" };
+    let label = match kind {
+        loon_dive_ipc::ModelType::Decision => "decision model",
+        loon_dive_ipc::ModelType::Image => "image model",
+        loon_dive_ipc::ModelType::Chat => "LLM",
+    };
     view! {
         <svg class="ds-model-icon" width=size height=size viewBox="0 0 24 24" role="img" aria-label=label>
             {shape}

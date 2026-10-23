@@ -7,8 +7,8 @@ use dive_llm::types::ChatMessage;
 use dive_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, NestedCall, NestedModel,
-    ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, ModelType, NestedCall,
+    NestedModel, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -32,18 +32,12 @@ pub fn roles(runtime: &Runtime) -> BTreeMap<String, String> {
         .collect()
 }
 
-pub fn decision_roles(runtime: &Runtime) -> Vec<String> {
-    let config = &runtime.config;
+pub fn role_types(runtime: &Runtime) -> BTreeMap<String, ModelType> {
     roles(runtime)
         .into_values()
-        .filter(|role| {
-            config
-                .models
-                .resolve(role)
-                .and_then(|choice| config.providers.get(&choice.provider))
-                .is_some_and(|provider| {
-                    provider.kind.model_kind() == dive_config::ModelKind::Decision
-                })
+        .filter_map(|role| {
+            let kind = runtime.config.models.kind_of(&role)?;
+            Some((role, crate::models::model_type(kind)))
         })
         .collect()
 }
@@ -52,17 +46,17 @@ pub fn view(
     detail: &ThreadDetail,
     prices: &BTreeMap<String, ModelPrice>,
     roles: &BTreeMap<String, String>,
-    decisions: &[String],
+    types: &BTreeMap<String, ModelType>,
 ) -> ThreadView {
     let mut entries = entries(&detail.entries, prices, roles);
     for entry in &mut entries {
         if let EntryView::Model {
             role: Some(role),
-            decision,
+            model_type,
             ..
         } = entry
         {
-            *decision = decisions.contains(role);
+            *model_type = types.get(role).copied().unwrap_or_default();
         }
     }
     ThreadView {
@@ -86,6 +80,8 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
                         calls: 0,
                         input_tokens: 0,
                         output_tokens: 0,
+                        image_tokens: 0,
+                        images: 0,
                         cost_usd: None,
                     },
                     true,
@@ -98,6 +94,8 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
         row.input_tokens +=
             used.input_tokens + used.cache_creation_input_tokens + used.cache_read_input_tokens;
         row.output_tokens += used.output_tokens;
+        row.image_tokens += used.output_image_tokens;
+        row.images += u64::from(used.output_image_tokens > 0);
         match prices.get(&used.model) {
             Some(price) if *all_priced => {
                 row.cost_usd = Some(row.cost_usd.unwrap_or(0.0) + price.cost(&used.into()));
@@ -141,19 +139,20 @@ pub fn nested_calls(
             Call::Model {
                 role,
                 site,
-                decision,
+                model_type,
                 ms,
                 usage,
             } => NestedCall::Model(NestedModel {
                 agent: attributed(site, author),
                 site: site.clone(),
                 role: role.clone(),
-                decision: *decision,
+                model_type: crate::models::model_type(*model_type),
                 model: usage.model.clone(),
                 input_tokens: usage.input_tokens
                     + usage.cache_creation_input_tokens
                     + usage.cache_read_input_tokens,
                 output_tokens: usage.output_tokens,
+                image_tokens: usage.output_image_tokens,
                 ms: *ms,
                 cost_micros: prices
                     .get(&usage.model)
@@ -188,12 +187,13 @@ pub fn entries(
                     views.push(EntryView::Model {
                         author: entry.author.clone(),
                         role: roles.get(&entry.author).cloned(),
-                        decision: false,
+                        model_type: ModelType::Chat,
                         model: used.model.clone(),
                         input_tokens: used.input_tokens
                             + used.cache_creation_input_tokens
                             + used.cache_read_input_tokens,
                         output_tokens: used.output_tokens,
+                        image_tokens: used.output_image_tokens,
                         ms: entry.ms,
                         cost_micros: prices
                             .get(&used.model)
@@ -1004,6 +1004,7 @@ mod tests {
                 model: model.into(),
                 input_tokens: input,
                 output_tokens: output,
+                output_image_tokens: 0,
                 cache_creation_input_tokens: 0,
                 cache_read_input_tokens: 0,
             });
@@ -1019,6 +1020,7 @@ mod tests {
             dive_config::ModelPrice {
                 input: 3.0,
                 output: 15.0,
+                output_image: None,
                 cache_write: None,
                 cache_read: None,
                 tiers: Vec::new(),
@@ -1085,6 +1087,7 @@ mod tests {
             model: "haiku".into(),
             input_tokens: 2000,
             output_tokens: 100,
+            output_image_tokens: 0,
             cache_creation_input_tokens: 0,
             cache_read_input_tokens: 1000,
         });
@@ -1093,6 +1096,7 @@ mod tests {
             ModelPrice {
                 input: 1.0,
                 output: 5.0,
+                output_image: None,
                 cache_write: None,
                 cache_read: Some(0.0),
                 tiers: Vec::new(),
@@ -1109,10 +1113,11 @@ mod tests {
             EntryView::Model {
                 author: "researcher".into(),
                 role: Some("chat".into()),
-                decision: false,
+                model_type: ModelType::Chat,
                 model: "haiku".into(),
                 input_tokens: 3000,
                 output_tokens: 100,
+                image_tokens: 0,
                 ms: Some(1400),
                 cost_micros: Some(2500),
                 at: Some(5_000),
@@ -1435,6 +1440,7 @@ mod tests {
             model: model.into(),
             input_tokens: input,
             output_tokens: 10,
+            output_image_tokens: 0,
             cache_creation_input_tokens: 0,
             cache_read_input_tokens: 0,
         };
@@ -1465,7 +1471,7 @@ mod tests {
             Call::Model {
                 role: "drafter".into(),
                 site: "agent:network_drafter/agent__tool_drafter".into(),
-                decision: false,
+                model_type: dive_config::ModelKind::Chat,
                 ms: 900,
                 usage: used("sonnet", 1000),
             },
@@ -1476,7 +1482,7 @@ mod tests {
                 calls: vec![Call::Model {
                     role: "judge".into(),
                     site: "compose_plan/E2".into(),
-                    decision: true,
+                    model_type: dive_config::ModelKind::Decision,
                     ms: 400,
                     usage: used("haiku", 500),
                 }],
@@ -1487,6 +1493,7 @@ mod tests {
             ModelPrice {
                 input: 3.0,
                 output: 15.0,
+                output_image: None,
                 cache_write: None,
                 cache_read: None,
                 tiers: Vec::new(),
@@ -1513,7 +1520,7 @@ mod tests {
             panic!("{calls:?}");
         };
         assert_eq!(judge.agent, "network_drafter");
-        assert!(judge.decision);
+        assert_eq!(judge.model_type, ModelType::Decision);
         assert_eq!(judge.cost_micros, None);
         let rows = usage(&thread, &prices);
         let calls: Vec<(&str, u64, u64)> = rows

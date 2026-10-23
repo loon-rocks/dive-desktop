@@ -39,10 +39,12 @@ pub enum EntryView {
         #[serde(default)]
         role: Option<String>,
         #[serde(default)]
-        decision: bool,
+        model_type: crate::ModelType,
         model: String,
         input_tokens: u64,
         output_tokens: u64,
+        #[serde(default)]
+        image_tokens: u64,
         #[serde(default)]
         ms: Option<u64>,
         #[serde(default)]
@@ -149,10 +151,12 @@ pub struct NestedModel {
     pub site: String,
     pub role: String,
     #[serde(default)]
-    pub decision: bool,
+    pub model_type: crate::ModelType,
     pub model: String,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    #[serde(default)]
+    pub image_tokens: u64,
     pub ms: u64,
     #[serde(default)]
     pub cost_micros: Option<u64>,
@@ -191,6 +195,10 @@ pub struct AgentUsage {
     pub calls: u64,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    #[serde(default)]
+    pub image_tokens: u64,
+    #[serde(default)]
+    pub images: u64,
     pub cost_usd: Option<f64>,
 }
 
@@ -243,10 +251,11 @@ mod tests {
                         agent: "tool_drafter".to_string(),
                         site: "agent:chat/agent__tool_drafter".to_string(),
                         role: "drafter".to_string(),
-                        decision: false,
+                        model_type: crate::ModelType::Chat,
                         model: "claude-sonnet-5-5".to_string(),
                         input_tokens: 900,
                         output_tokens: 40,
+                        image_tokens: 0,
                         ms: 1200,
                         cost_micros: Some(3000),
                     })],
@@ -272,6 +281,8 @@ mod tests {
                 calls: 2,
                 input_tokens: 1200,
                 output_tokens: 80,
+                image_tokens: 0,
+                images: 0,
                 cost_usd: None,
             }],
             attachments: Vec::new(),

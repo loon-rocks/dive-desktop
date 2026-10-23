@@ -7,6 +7,7 @@ use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use loon_dive_ipc::ModelType;
 use std::collections::HashSet;
 use wasm_bindgen::JsCast;
 
@@ -249,7 +250,7 @@ pub fn markdown_view(text: &str) -> impl IntoView {
 pub fn model_row(
     role: String,
     model: String,
-    decision: bool,
+    model_type: ModelType,
     detail: String,
     open: Option<AnyView>,
     took: Option<String>,
@@ -259,7 +260,7 @@ pub fn model_row(
         <div class="call-row model">
             <span class="call-status done" title="done" aria-label="done"><GlyphIcon glyph=Glyph::Check /></span>
             <span class="call-name" title=hover>
-                <span class="model-mark"><crate::ds::icons::ModelIcon decision /></span>
+                <span class=format!("model-mark {}", model_type.class())><crate::ds::icons::ModelIcon kind=model_type /></span>
                 {role}
                 <span class="call-meta">{detail}</span>
             </span>

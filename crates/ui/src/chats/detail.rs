@@ -1,5 +1,5 @@
 use super::blocks::{call_kind, dollars, duration, group, stats, Block};
-use super::logs::{logs, SiteRow, ToolRow};
+use super::logs::{grouped, logs, GroupRow, Grouping, SiteRow, ToolRow};
 use super::network::{kind_of, NetworkHooks, NetworkPane};
 use super::{CallDetail, ChatState, PaneView};
 use crate::ds::button::{Button, Variant};
@@ -14,6 +14,7 @@ use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     AgentUsage, DraftItem, EntryView, SaveChoice, SaveScope, ThreadView, ValueField,
 };
@@ -126,6 +127,8 @@ fn turn_time(blocks: &[Block]) -> u64 {
 #[component]
 fn ThreadUsage(rows: Vec<AgentUsage>, wall: u64) -> impl IntoView {
     let (calls, input, output, cost) = totals(&rows);
+    let image_tokens: u64 = rows.iter().map(|row| row.image_tokens).sum();
+    let images: u64 = rows.iter().map(|row| row.images).sum();
     view! {
         <section class="detail-panel thread-usage" aria-labelledby="thread-usage-title">
             <h2 id="thread-usage-title">"Usage"</h2>
@@ -136,6 +139,10 @@ fn ThreadUsage(rows: Vec<AgentUsage>, wall: u64) -> impl IntoView {
                     <dl class="usage-facts">
                         <dt>"Model calls"</dt><dd>{calls}</dd>
                         <dt>"Tokens in / out"</dt><dd>{format!("{} / {}", tokens(input), tokens(output))}</dd>
+                        {(images > 0).then(|| view! {
+                            <dt>"Image tokens out"</dt><dd>{tokens(image_tokens)}</dd>
+                            <dt>"Images"</dt><dd>{images}</dd>
+                        })}
                         <dt>"Time"</dt><dd>{duration(wall)}</dd>
                         <dt>"Cost"</dt><dd>{cost.map(|cost| dollars((cost * 1_000_000.0).round() as u64)).unwrap_or_else(|| "not priced".to_string())}</dd>
                     </dl>
@@ -150,46 +157,126 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
+fn call_numbers(
+    model_type: ModelType,
+    calls: usize,
+    input: u64,
+    output: u64,
+    image_tokens: u64,
+    ms: u64,
+) -> String {
+    if model_type == ModelType::Image {
+        return format!(
+            "{} \u{b7} {} \u{2192} {} image \u{b7} {}",
+            plural(calls, "image", "images"),
+            tokens(input),
+            tokens(image_tokens),
+            duration(ms)
+        );
+    }
+    format!(
+        "{} \u{b7} {} \u{2192} {} \u{b7} {}",
+        plural(calls, "call", "calls"),
+        tokens(input),
+        tokens(output),
+        duration(ms)
+    )
+}
+
+fn share_of(cost: Option<u64>, total: u64) -> f64 {
+    match (cost, total) {
+        (Some(cost), total) if total > 0 => cost as f64 * 100.0 / total as f64,
+        _ => 0.0,
+    }
+}
+
+fn cost_text(cost: Option<u64>) -> String {
+    cost.map(dollars)
+        .unwrap_or_else(|| "not priced".to_string())
+}
+
+fn site_rows(rows: Vec<SiteRow>, total: u64) -> AnyView {
+    rows.into_iter().map(|row| {
+        let share = share_of(row.cost_micros, total);
+        let last = row.path.len().saturating_sub(1);
+        let path = row.path.into_iter().enumerate().map(|(index, segment)| view! {
+            {(index > 0).then(|| view! { <span class="call-log-sep" aria-hidden="true">"\u{203a}"</span> })}
+            <span class:call-log-leaf=index == last>{segment}</span>
+        }).collect_view();
+        let numbers = call_numbers(row.model_type, row.calls, row.input, row.output, row.image_tokens, row.ms);
+        view! {
+            <li class="call-log-row">
+                <div class="call-log-line">
+                    <span class="call-log-name"><TypeIcon kind=row.kind size=12 />{path}</span>
+                    <b class="call-log-figure">{cost_text(row.cost_micros)}</b>
+                </div>
+                <div class=format!("call-log-role {}", row.model_type.class())>
+                    <span class="call-log-mark"><ModelIcon kind=row.model_type size=12 /></span>
+                    {row.role}
+                    <span class="call-log-model">{row.model}</span>
+                </div>
+                <div class="call-log-numbers">{numbers}</div>
+                <span class="call-log-share" aria-hidden="true"><span class=row.model_type.class() style=format!("width: {share:.1}%")></span></span>
+            </li>
+        }
+    }).collect_view().into_any()
+}
+
+fn group_rows(groups: Vec<GroupRow>, total: u64, by: Grouping) -> AnyView {
+    groups.into_iter().map(|group| {
+        let share = share_of(group.cost_micros, total);
+        let numbers = call_numbers(group.model_type, group.calls, group.input, group.output, group.image_tokens, group.ms);
+        let children = group.children.into_iter().map(|child| {
+            let unit = if child.model_type == ModelType::Image { ("image", "images") } else { ("call", "calls") };
+            let mark = match child.kind {
+                Some(kind) => view! { <TypeIcon kind size=12 /> }.into_any(),
+                None => view! { <span class=format!("call-log-mark {}", child.model_type.class())><ModelIcon kind=child.model_type size=12 /></span> }.into_any(),
+            };
+            view! {
+                <li class="call-log-child">
+                    <span class="call-log-name">{mark}<span>{child.label}</span></span>
+                    <span class="call-log-model">{format!("{} \u{b7} {}", plural(child.calls, unit.0, unit.1), cost_text(child.cost_micros))}</span>
+                </li>
+            }
+        }).collect_view();
+        let title_class = if by == Grouping::Models { "call-log-title mono" } else { "call-log-title" };
+        view! {
+            <li class="call-log-row">
+                <div class=format!("call-log-line call-log-role {}", group.model_type.class())>
+                    <span class="call-log-name">
+                        <span class="call-log-mark"><ModelIcon kind=group.model_type size=12 /></span>
+                        <b class=title_class>{group.title}</b>
+                        <span class="call-log-model">{group.sub}</span>
+                    </span>
+                    <b class="call-log-figure">{cost_text(group.cost_micros)}</b>
+                </div>
+                <div class="call-log-numbers">{numbers}</div>
+                <span class="call-log-share" aria-hidden="true"><span class=group.model_type.class() style=format!("width: {share:.1}%")></span></span>
+                <ul class="call-log-children">{children}</ul>
+            </li>
+        }
+    }).collect_view().into_any()
+}
+
 #[component]
 fn ModelLog(rows: Vec<SiteRow>) -> impl IntoView {
     let total: u64 = rows.iter().filter_map(|row| row.cost_micros).sum();
+    let by = RwSignal::new(Grouping::Sites);
     view! {
         <section class="detail-panel call-log" aria-labelledby="model-log-title">
             <div class="call-log-head"><h2 id="model-log-title">"Model calls"</h2><span class="hint">"by cost"</span></div>
-            <ul class="call-log-rows">
-                {rows.into_iter().map(|row| {
-                    let share = match (row.cost_micros, total) {
-                        (Some(cost), total) if total > 0 => cost as f64 * 100.0 / total as f64,
-                        _ => 0.0,
-                    };
-                    let last = row.path.len().saturating_sub(1);
-                    let path = row.path.into_iter().enumerate().map(|(index, segment)| view! {
-                        {(index > 0).then(|| view! { <span class="call-log-sep" aria-hidden="true">"\u{203a}"</span> })}
-                        <span class:call-log-leaf=index == last>{segment}</span>
-                    }).collect_view();
-                    let numbers = format!(
-                        "{} \u{b7} {} \u{2192} {} \u{b7} {}",
-                        plural(row.calls, "call", "calls"),
-                        tokens(row.input),
-                        tokens(row.output),
-                        duration(row.ms)
-                    );
-                    view! {
-                        <li class="call-log-row">
-                            <div class="call-log-line">
-                                <span class="call-log-name"><TypeIcon kind=row.kind size=12 />{path}</span>
-                                <b class="call-log-figure">{row.cost_micros.map(dollars).unwrap_or_else(|| "not priced".to_string())}</b>
-                            </div>
-                            <div class="call-log-role" class:decide=row.decision>
-                                <span class="call-log-mark"><ModelIcon decision=row.decision size=12 /></span>
-                                {row.role}
-                                <span class="call-log-model">{row.model}</span>
-                            </div>
-                            <div class="call-log-numbers">{numbers}</div>
-                            <span class="call-log-share" aria-hidden="true"><span class:decide=row.decision style=format!("width: {share:.1}%")></span></span>
-                        </li>
-                    }
+            <div class="call-log-tabs" role="tablist" aria-label="Group model calls by">
+                {Grouping::ALL.into_iter().map(|choice| view! {
+                    <button type="button" role="tab" class="call-log-tab" aria-selected=move || (by.get() == choice).to_string() on:click=move |_| by.set(choice)>
+                        {choice.label()}
+                    </button>
                 }).collect_view()}
+            </div>
+            <ul class="call-log-rows">
+                {move || match by.get() {
+                    Grouping::Sites => site_rows(rows.clone(), total),
+                    other => group_rows(grouped(&rows, other), total, other),
+                }}
             </ul>
         </section>
     }
@@ -472,7 +559,7 @@ fn CallPane(
             <header class="call-detail-head">
                 <div class="call-detail-title">
                     {match call.model {
-                        Some(decision) => view! { <ModelIcon decision size=15 /> }.into_any(),
+                        Some(model_type) => view! { <ModelIcon kind=model_type size=15 /> }.into_any(),
                         None => view! { <TypeIcon kind size=15 /> }.into_any(),
                     }}
                     <h2 id="call-detail-title">{name}</h2>
@@ -621,6 +708,8 @@ mod tests {
             calls: 2,
             input_tokens: 100,
             output_tokens: 10,
+            image_tokens: 0,
+            images: 0,
             cost_usd: cost,
         };
         assert_eq!(

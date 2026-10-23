@@ -3,9 +3,10 @@ use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    falls_back_to, standard_role_note, EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView,
-    PriceEdit, PriceItem, PriceTierItem, PricesFetched, ProviderEdit, ProviderItem, ProviderProbe,
-    ProviderType, RoleEdit, RoleItem, SecretScope, WorkspaceState, STANDARD_ROLES,
+    falls_back_to, standard_role_note, standard_role_type, EntryOrigin, FallbackItem, KeyState,
+    ModelType, ModelsView, PriceEdit, PriceItem, PriceTierItem, PricesFetched, ProviderEdit,
+    ProviderItem, ProviderProbe, ProviderType, RoleEdit, RoleItem, SecretScope, WorkspaceState,
+    STANDARD_ROLES,
 };
 use std::collections::HashMap;
 
@@ -27,6 +28,7 @@ pub struct ModelsState {
     pub error: RwSignal<Option<String>>,
     pub models: RwSignal<HashMap<String, Result<Vec<String>, String>>>,
     pub loaded: RwSignal<bool>,
+    pub role_draft: RwSignal<Option<RoleEdit>>,
 }
 
 impl ModelsState {
@@ -37,6 +39,7 @@ impl ModelsState {
             error: RwSignal::new(None),
             models: RwSignal::new(HashMap::new()),
             loaded: RwSignal::new(false),
+            role_draft: RwSignal::new(None),
         }
     }
 
@@ -130,10 +133,7 @@ fn OriginPill(origin: EntryOrigin, global_workspace: bool) -> impl IntoView {
 }
 
 fn kind_pill(kind: Option<ModelType>) -> impl IntoView {
-    kind.map(|kind| match kind {
-        ModelType::Chat => view! { <span class="pm-pill neutral model-kind"><crate::ds::icons::ModelIcon decision=false size=11 />"LLM"</span> },
-        ModelType::Decision => view! { <span class="pm-pill neutral model-kind"><crate::ds::icons::ModelIcon decision=true size=11 />"Decision"</span> },
-    })
+    kind.map(|kind| view! { <span class=format!("pm-pill neutral model-kind {}", kind.class())><crate::ds::icons::ModelIcon kind size=11 />{kind.label()}</span> })
 }
 
 fn key_pill(provider: &ProviderItem) -> AnyView {
@@ -226,7 +226,7 @@ fn ProviderSection(state: ModelsState) -> impl IntoView {
                         let name = provider.name.clone();
                         let selected = state.selected.get() == Selection::Provider(name.clone());
                         let detail = match (&provider.kind, &provider.base_url) {
-                            (ProviderType::Systemone, _) => view! { <span>"System One "<span class="muted">"· decision models"</span></span> }.into_any(),
+                            (kind, _) if !kind.serves().is_chat() => view! { <span>{kind.label()}" "<span class="muted">{format!("· {}", kind.serves().plural())}</span></span> }.into_any(),
                             (kind, Some(url)) => view! { <span>{kind.label()}" "<span class="muted">"· "<code>{url.trim_start_matches("https://").trim_start_matches("http://").to_string()}</code></span></span> }.into_any(),
                             (kind, None) => view! { <span>{kind.label()}</span> }.into_any(),
                         };
@@ -307,6 +307,7 @@ fn RoleSection(state: ModelsState) -> impl IntoView {
                                 let note = match (name.as_str(), falls_back_to(&name)) {
                                     ("default", _) => "not set".to_string(),
                                     ("decider", _) => "not set · decide gates need it".to_string(),
+                                    ("image", _) => "not set · builtin__generate_image needs it".to_string(),
                                     (_, Some(parent)) => format!("uses {parent}"),
                                     _ => "not set".to_string(),
                                 };
@@ -335,7 +336,7 @@ fn FallbackTree(fallbacks: Vec<FallbackItem>, kinds: ModelsView) -> impl IntoVie
     view! {
         <ul class="pm-fallbacks">
             {fallbacks.into_iter().enumerate().map(|(index, fallback)| {
-                let kind = kinds.provider(&fallback.provider).map(|p| if p.kind.decision() { ModelType::Decision } else { ModelType::Chat });
+                let kind = kinds.provider(&fallback.provider).map(|p| p.kind.serves());
                 view! {
                     <li class="pm-fallback">
                         <span class="pm-fallback-label"><span class="pm-elbow" aria-hidden="true"></span>{format!("fallback {}", index + 1)}</span>
@@ -482,7 +483,7 @@ fn PriceSection(state: ModelsState) -> impl IntoView {
                                     on:click=move |_| state.selected.set(Selection::Price(model.clone()))
                                 >
                                     <b class="pm-name">{price.model.clone()}</b>
-                                    <span class="pm-detail">{format!("{} in · {} out{cache}{tiers}", money(price.input), money(price.output))}</span>
+                                    <span class="pm-detail">{format!("{} in · {} out{}{cache}{tiers}", money(price.input), money(price.output), price.output_image.map(|rate| format!(" · {} image out", money(rate))).unwrap_or_default())}</span>
                                     <span class="pm-extra"></span>
                                     <span class="pm-tags"><OriginPill origin=price.origin global_workspace=view.global_workspace /></span>
                                 </button>
@@ -848,13 +849,22 @@ fn ProviderForm(
             let edit = edit();
             let original = original.clone();
             spawn_local(async move {
-                let next = Selection::Provider(edit.name.trim().to_string());
+                let saved_name = edit.name.trim().to_string();
+                let next = Selection::Provider(saved_name.clone());
                 match ipc::save_provider(original.as_deref(), &edit).await {
                     Ok(view) => {
                         state.models.update(|m| {
                             m.remove(edit.name.trim());
                         });
-                        state.saved(view, next);
+                        match state.role_draft.get_untracked() {
+                            Some(mut draft) if draft.kind == Some(edit.kind.serves()) => {
+                                draft.provider = saved_name;
+                                draft.model = String::new();
+                                state.role_draft.set(Some(draft));
+                                state.saved(view, Selection::NewRole(None));
+                            }
+                            _ => state.saved(view, next),
+                        }
                     }
                     Err(message) => error.set(Some(message)),
                 }
@@ -912,6 +922,7 @@ fn ProviderForm(
                         "openai" => ProviderType::Openai,
                         "openai_compat" => ProviderType::OpenaiCompat,
                         "systemone" => ProviderType::Systemone,
+                        "gemini" => ProviderType::Gemini,
                         _ => ProviderType::Anthropic,
                     };
                     let old_default = kind.get_untracked().key_name().unwrap_or_default();
@@ -933,6 +944,7 @@ fn ProviderForm(
                     ProviderType::OpenaiCompat => ("required", "http://localhost:11434/v1"),
                     ProviderType::Openai => ("optional", "https://api.openai.com/v1"),
                     ProviderType::Systemone => ("optional", "https://api.typesafe.ai"),
+                    ProviderType::Gemini => ("optional", "https://generativelanguage.googleapis.com"),
                     _ => ("optional", "https://api.anthropic.com"),
                 };
                 view! {
@@ -1114,62 +1126,91 @@ fn RoleForm(
 ) -> impl IntoView {
     let view_now = state.view.get_untracked();
     let is_new = existing.is_none();
+    let draft = if is_new && preset.is_none() {
+        state.role_draft.get_untracked()
+    } else {
+        None
+    };
+    state.role_draft.set(None);
     let original = existing.as_ref().map(|r| r.role.clone());
     let role_name = RwSignal::new(
         existing
             .as_ref()
             .map(|r| r.role.clone())
             .or(preset.clone())
+            .or(draft.as_ref().map(|d| d.role.clone()))
             .unwrap_or_default(),
     );
-    let first_provider = |decision: bool| {
-        view_now
-            .providers
-            .iter()
-            .find(|p| p.kind.decision() == decision)
-            .map(|p| p.name.clone())
-            .unwrap_or_default()
+    let chosen = RwSignal::new(
+        existing
+            .as_ref()
+            .and_then(|r| r.kind)
+            .or(draft.as_ref().and_then(|d| d.kind))
+            .or_else(|| standard_role_type(&role_name.get_untracked()))
+            .unwrap_or_default(),
+    );
+    let model_type = move || {
+        if is_new {
+            standard_role_type(&role_name.get()).unwrap_or(chosen.get())
+        } else {
+            chosen.get()
+        }
     };
-    let start_decision = role_name.get_untracked() == "decider";
+    let providers = view_now.providers.clone();
+    let serving = {
+        let providers = providers.clone();
+        move |kind: ModelType| {
+            providers
+                .iter()
+                .filter(|p| p.kind.serves() == kind)
+                .map(|p| p.name.clone())
+                .collect::<Vec<_>>()
+        }
+    };
+    let start_type = model_type();
     let provider = RwSignal::new(
         existing
             .as_ref()
             .map(|r| r.provider.clone())
-            .unwrap_or_else(|| first_provider(start_decision)),
+            .or(draft
+                .as_ref()
+                .map(|d| d.provider.clone())
+                .filter(|p| !p.is_empty()))
+            .unwrap_or_else(|| serving(start_type).first().cloned().unwrap_or_default()),
     );
     let model = RwSignal::new(
         existing
             .as_ref()
             .map(|r| r.model.clone())
+            .or(draft.as_ref().map(|d| d.model.clone()))
             .unwrap_or_default(),
     );
     let temperature = RwSignal::new(
         existing
             .as_ref()
             .and_then(|r| r.temperature)
+            .or(draft.as_ref().and_then(|d| d.temperature))
             .map(|t| t.to_string())
             .unwrap_or_default(),
     );
     let fallbacks = RwSignal::new(
         existing
             .as_ref()
-            .map(|r| {
-                r.fallbacks
-                    .iter()
-                    .map(|f| {
-                        (
-                            RwSignal::new(f.provider.clone()),
-                            RwSignal::new(f.model.clone()),
-                            f.temperature,
-                        )
-                    })
-                    .collect::<Vec<_>>()
+            .map(|r| r.fallbacks.clone())
+            .or(draft.as_ref().map(|d| d.fallbacks.clone()))
+            .unwrap_or_default()
+            .iter()
+            .map(|f| {
+                (
+                    RwSignal::new(f.provider.clone()),
+                    RwSignal::new(f.model.clone()),
+                    f.temperature,
+                )
             })
-            .unwrap_or_default(),
+            .collect::<Vec<_>>(),
     );
     let saving = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let providers = view_now.providers.clone();
     let file = file_label(&view_now);
     let global_workspace = view_now.global_workspace;
     let origin = existing.as_ref().map(|r| r.origin);
@@ -1191,55 +1232,59 @@ fn RoleForm(
             None => format!("Custom role · {file}"),
         }
     };
-    let decision = move || role_name.get() == "decider";
-    let allowed = {
-        let providers = providers.clone();
-        move || {
-            let name = role_name.get();
-            let custom = !STANDARD_ROLES.contains(&name.as_str());
-            providers
-                .iter()
-                .filter(|p| custom || p.kind.decision() == (name == "decider"))
-                .map(|p| (p.name.clone(), p.kind))
-                .collect::<Vec<_>>()
-        }
-    };
-    let chat_providers: Vec<String> = providers
-        .iter()
-        .filter(|p| !p.kind.decision())
-        .map(|p| p.name.clone())
-        .collect();
     let unset_standard: Vec<String> = STANDARD_ROLES
         .iter()
         .filter(|r| view_now.role(r).is_none())
         .map(|r| r.to_string())
         .collect();
-
+    let pick_type = {
+        let serving = serving.clone();
+        move |next: ModelType| {
+            chosen.set(next);
+            let options = serving(next);
+            if !options.contains(&provider.get_untracked()) {
+                provider.set(options.first().cloned().unwrap_or_default());
+                model.set(String::new());
+            }
+            fallbacks
+                .update(|list| list.retain(|(fp, _, _)| options.contains(&fp.get_untracked())));
+        }
+    };
+    let edit_now = move || -> Result<RoleEdit, String> {
+        let temperature = if model_type() == ModelType::Chat {
+            parse_number::<f32>(&temperature.get_untracked())
+                .map_err(|()| "Temperature must be a number.".to_string())?
+        } else {
+            None
+        };
+        let name = role_name.get_untracked().trim().to_string();
+        Ok(RoleEdit {
+            kind: standard_role_type(&name).is_none().then(model_type),
+            role: name,
+            provider: provider.get_untracked(),
+            model: model.get_untracked(),
+            temperature,
+            fallbacks: fallbacks
+                .get_untracked()
+                .into_iter()
+                .filter(|(_, m, _)| !m.get_untracked().trim().is_empty())
+                .map(|(p, m, t)| FallbackItem {
+                    provider: p.get_untracked(),
+                    model: m.get_untracked(),
+                    temperature: t,
+                })
+                .collect(),
+        })
+    };
     let save = {
         let original = original.clone();
         move |_| {
-            let temp = match parse_number::<f32>(&temperature.get_untracked()) {
-                Ok(temp) => temp,
-                Err(()) => {
-                    error.set(Some("Temperature must be a number.".to_string()));
+            let edit = match edit_now() {
+                Ok(edit) => edit,
+                Err(message) => {
+                    error.set(Some(message));
                     return;
                 }
-            };
-            let edit = RoleEdit {
-                role: role_name.get_untracked().trim().to_string(),
-                provider: provider.get_untracked(),
-                model: model.get_untracked(),
-                temperature: temp,
-                fallbacks: fallbacks
-                    .get_untracked()
-                    .into_iter()
-                    .filter(|(_, m, _)| !m.get_untracked().trim().is_empty())
-                    .map(|(p, m, t)| FallbackItem {
-                        provider: p.get_untracked(),
-                        model: m.get_untracked(),
-                        temperature: t,
-                    })
-                    .collect(),
             };
             saving.set(true);
             error.set(None);
@@ -1253,6 +1298,22 @@ fn RoleForm(
                 saving.set(false);
             });
         }
+    };
+    let add_provider = move |_| {
+        let kind = model_type();
+        let mut draft = edit_now().unwrap_or_else(|_| RoleEdit {
+            kind: None,
+            role: role_name.get_untracked(),
+            provider: String::new(),
+            model: String::new(),
+            temperature: None,
+            fallbacks: Vec::new(),
+        });
+        draft.kind = Some(kind);
+        state.role_draft.set(Some(draft));
+        state
+            .selected
+            .set(Selection::NewProvider(provider_for(kind)));
     };
     let remove = {
         let original = original.clone();
@@ -1271,7 +1332,26 @@ fn RoleForm(
     let remove_note = original.as_deref().and_then(|role| {
         falls_back_to(role).map(|parent| format!("Removing {role} makes it use {parent} again."))
     });
-    let no_providers = providers.is_empty();
+    let fixed_note = move || {
+        let name = role_name.get();
+        match (is_new, standard_role_type(&name)) {
+            (_, Some(_)) => Some(format!("fixed for the standard {name} role")),
+            (false, None) => Some("fixed once saved".to_string()),
+            (true, None) => None,
+        }
+    };
+    let type_help = move || match model_type() {
+        ModelType::Chat => "Agents, prompt tools and infer steps.",
+        ModelType::Decision => {
+            "decide gates and decision tools. Answers come back with a probability."
+        }
+        ModelType::Image => "Draws and edits images for builtin__generate_image.",
+    };
+    let options_now = {
+        let serving = serving.clone();
+        move || serving(model_type())
+    };
+    let all_providers = providers.clone();
 
     view! {
         <PaneHead
@@ -1282,85 +1362,149 @@ fn RoleForm(
                 {origin.map(|origin| view! { <OriginPill origin global_workspace /> })}
             }.into_any()
         />
-        {no_providers.then(|| view! { <p class="run-error">"Add a provider before giving a role a model."</p> })}
         <section class="pm-pane-section">
-            <h3>"Model"</h3>
+            <h3>"Role"</h3>
             {(is_new && preset.is_none()).then(|| view! {
-                <Field label="Role">
+                <Field label="Name">
                     <input class="pm-input mono" type="text" list="pm-role-names" placeholder="planner, or a name of your own" prop:value=move || role_name.get() on:input=move |ev| role_name.set(event_target_value(&ev)) />
                     <datalist id="pm-role-names">
                         {unset_standard.iter().map(|r| view! { <option value=r.clone()></option> }).collect_view()}
                     </datalist>
                 </Field>
             })}
-            <Field label="Provider">
-                <select class="pm-input mono" on:change=move |ev| { provider.set(event_target_value(&ev)); }>
-                    {move || allowed().into_iter().map(|(name, kind)| {
-                        let value = name.clone();
-                        let current = name.clone();
+            <div class="pm-field">
+                <span class="pm-field-label">"Type"</span>
+                {move || match fixed_note() {
+                    Some(note) => view! {
+                        <span class=format!("pm-type-fixed {}", model_type().class())>
+                            <crate::ds::icons::ModelIcon kind=model_type() size=13 />
+                            {model_type().label()}
+                            <span class="muted">{format!("· {note}")}</span>
+                        </span>
+                    }.into_any(),
+                    None => {
+                        let pick_type = pick_type.clone();
                         view! {
-                            <option value=value selected=move || provider.get() == current>
-                                {format!("{name} · {}", if kind.decision() { "decision models" } else { "chat models" })}
-                            </option>
-                        }
-                    }).collect_view()}
-                </select>
-                {move || decision().then(|| view! {
-                    <span class="pm-field-note">"decider needs a decision-model provider. Chat models serve infer gates through judge."</span>
-                })}
-            </Field>
-            <Field label="Model">
-                <ModelInput state provider model />
-            </Field>
-            {move || (!decision()).then(|| view! {
-                <Field label="Temperature" hint="optional">
-                    <input class="pm-input mono narrow" type="text" inputmode="decimal" prop:value=move || temperature.get() on:input=move |ev| temperature.set(event_target_value(&ev)) />
-                </Field>
-            })}
+                            <div class="pm-type-seg" role="radiogroup" aria-label="Type">
+                                {ModelType::ALL.into_iter().map(|choice| {
+                                    let pick_type = pick_type.clone();
+                                    view! {
+                                        <button
+                                            type="button"
+                                            role="radio"
+                                            class=format!("pm-type-option {}", choice.class())
+                                            aria-checked=move || (model_type() == choice).to_string()
+                                            on:click=move |_| pick_type(choice)
+                                        >
+                                            <crate::ds::icons::ModelIcon kind=choice size=13 />
+                                            {choice.label()}
+                                        </button>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        }.into_any()
+                    }
+                }}
+                <span class="pm-field-note">{type_help}</span>
+            </div>
+        </section>
+        <section class="pm-pane-section">
+            <h3>"Model"</h3>
+            {
+                let options_now = options_now.clone();
+                let all_providers = all_providers.clone();
+                move || {
+                    let kind = model_type();
+                    if options_now().is_empty() {
+                        let others = all_providers.clone();
+                        return view! {
+                            <div class="pm-no-provider">
+                                <span>{format!("None of your providers serve {} yet.", kind.plural())}</span>
+                                {(!others.is_empty()).then(|| view! {
+                                    <ul class="pm-chips">
+                                        {others.iter().map(|p| view! { <li class="muted"><code>{p.name.clone()}</code>{format!(" · {}", p.kind.serves().plural())}</li> }).collect_view()}
+                                    </ul>
+                                })}
+                                <button type="button" class="ds-button secondary" on:click=add_provider>
+                                    <PlusIcon />{add_provider_label(kind)}
+                                </button>
+                            </div>
+                        }.into_any();
+                    }
+                    let all_providers = all_providers.clone();
+                    view! {
+                        <Field label="Provider">
+                            <select class="pm-input mono" on:change=move |ev| { provider.set(event_target_value(&ev)); }>
+                                {all_providers.iter().map(|p| {
+                                    let name = p.name.clone();
+                                    let current = name.clone();
+                                    let serves = p.kind.serves();
+                                    view! {
+                                        <option value=name.clone() disabled=serves != kind selected=move || provider.get() == current>
+                                            {format!("{name} · {}", serves.plural())}
+                                        </option>
+                                    }
+                                }).collect_view()}
+                            </select>
+                        </Field>
+                        <Field label="Model">
+                            <ModelInput state provider model />
+                        </Field>
+                        {(kind == ModelType::Chat).then(|| view! {
+                            <Field label="Temperature" hint="optional">
+                                <input class="pm-input mono narrow" type="text" inputmode="decimal" prop:value=move || temperature.get() on:input=move |ev| temperature.set(event_target_value(&ev)) />
+                            </Field>
+                        })}
+                    }.into_any()
+                }
+            }
         </section>
         {
-            let chat_providers = chat_providers.clone();
-            move || (!decision()).then(|| {
-                let chat_providers = chat_providers.clone();
-                let row_options = chat_providers.clone();
-                view! {
-                    <section class="pm-pane-section">
-                        <h3>"Fallbacks"</h3>
-                        <span class="pm-field-note">"Tried in order when the model fails."</span>
-                        <ol class="pm-fallback-edit">
-                            {move || fallbacks.get().into_iter().enumerate().map(|(index, (fp, fm, _))| {
-                                let options = row_options.clone();
-                                view! {
-                                    <li>
-                                        <span class="pm-fallback-index">{index + 1}</span>
-                                        <select class="pm-input mono" aria-label="Fallback provider" on:change=move |ev| fp.set(event_target_value(&ev))>
-                                            {options.into_iter().map(|name| {
-                                                let current = name.clone();
-                                                let value = name.clone();
-                                                view! { <option value=value selected=move || fp.get() == current>{name}</option> }
-                                            }).collect_view()}
-                                        </select>
-                                        <ModelInput state provider=fp model=fm label="Fallback model" />
-                                        <button type="button" class="icon-button" aria-label="Remove fallback" title="Remove fallback" on:click=move |_| fallbacks.update(|list| { list.remove(index); })>
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                                        </button>
-                                    </li>
-                                }
-                            }).collect_view()}
-                        </ol>
-                        <button type="button" class="pm-add-fallback" disabled=chat_providers.is_empty() on:click={
-                            let first = chat_providers.first().cloned().unwrap_or_default();
-                            move |_| fallbacks.update(|list| list.push((RwSignal::new(first.clone()), RwSignal::new(String::new()), None)))
-                        }>
-                            <PlusIcon />"Add fallback"
-                        </button>
-                    </section>
-                }
-            })
+            let options_now = options_now.clone();
+            move || {
+                let options = options_now();
+                (!options.is_empty()).then(|| {
+                    let row_options = options.clone();
+                    let plural = model_type().plural();
+                    view! {
+                        <section class="pm-pane-section">
+                            <h3>"Fallbacks"</h3>
+                            <span class="pm-field-note">{format!("Tried in order when the model fails. Only {plural}.")}</span>
+                            <ol class="pm-fallback-edit">
+                                {move || fallbacks.get().into_iter().enumerate().map(|(index, (fp, fm, _))| {
+                                    let options = row_options.clone();
+                                    view! {
+                                        <li>
+                                            <span class="pm-fallback-index">{index + 1}</span>
+                                            <select class="pm-input mono" aria-label="Fallback provider" on:change=move |ev| fp.set(event_target_value(&ev))>
+                                                {options.into_iter().map(|name| {
+                                                    let current = name.clone();
+                                                    let value = name.clone();
+                                                    view! { <option value=value selected=move || fp.get() == current>{name}</option> }
+                                                }).collect_view()}
+                                            </select>
+                                            <ModelInput state provider=fp model=fm label="Fallback model" />
+                                            <button type="button" class="icon-button" aria-label="Remove fallback" title="Remove fallback" on:click=move |_| fallbacks.update(|list| { list.remove(index); })>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                                            </button>
+                                        </li>
+                                    }
+                                }).collect_view()}
+                            </ol>
+                            <button type="button" class="pm-add-fallback" on:click={
+                                let first = options.first().cloned().unwrap_or_default();
+                                move |_| fallbacks.update(|list| list.push((RwSignal::new(first.clone()), RwSignal::new(String::new()), None)))
+                            }>
+                                <PlusIcon />"Add fallback"
+                            </button>
+                        </section>
+                    }
+                })
+            }
         }
         {move || error.get().map(|message| view! { <p class="run-error">{message}</p> })}
         <div class="pm-actions">
-            <button type="button" class="ds-button primary" disabled=move || saving.get() || no_providers on:click=save>
+            <button type="button" class="ds-button primary" disabled=move || saving.get() || options_now().is_empty() on:click=save>
                 {move || if saving.get() { "Saving…" } else if is_new { "Add role" } else { "Save" }}
             </button>
             <button type="button" class="ds-button secondary" on:click=move |_| state.selected.set(Selection::None)>"Cancel"</button>
@@ -1368,7 +1512,22 @@ fn RoleForm(
             {(!is_new).then(|| view! { <button type="button" class="ds-button secondary" on:click=remove>"Remove role"</button> })}
         </div>
         {remove_note.map(|note| view! { <p class="pm-field-note">{note}</p> })}
-        <p class="pm-field-note">"Saving runs graph's config check first."</p>
+    }
+}
+
+fn provider_for(kind: ModelType) -> ProviderType {
+    match kind {
+        ModelType::Chat => ProviderType::Anthropic,
+        ModelType::Decision => ProviderType::Systemone,
+        ModelType::Image => ProviderType::Gemini,
+    }
+}
+
+fn add_provider_label(kind: ModelType) -> &'static str {
+    match kind {
+        ModelType::Chat => "Add an LLM provider",
+        ModelType::Decision => "Add a System One provider",
+        ModelType::Image => "Add a Gemini provider",
     }
 }
 
@@ -1412,6 +1571,20 @@ fn PriceForm(
     let number = |value: Option<f64>| value.map(plain).unwrap_or_default();
     let input = RwSignal::new(number(existing.as_ref().map(|p| p.input)));
     let output = RwSignal::new(number(existing.as_ref().map(|p| p.output)));
+    let output_image = RwSignal::new(number(existing.as_ref().and_then(|p| p.output_image)));
+    let image_roles: Vec<String> = view_now
+        .roles
+        .iter()
+        .filter(|role| role.kind == Some(ModelType::Image))
+        .flat_map(|role| {
+            std::iter::once(role.model.clone())
+                .chain(role.fallbacks.iter().map(|f| f.model.clone()))
+        })
+        .collect();
+    let images = {
+        let had = existing.as_ref().is_some_and(|p| p.output_image.is_some());
+        move || had || image_roles.contains(&model.get().trim().to_string())
+    };
     let cache_write = RwSignal::new(number(existing.as_ref().and_then(|p| p.cache_write)));
     let cache_read = RwSignal::new(number(existing.as_ref().and_then(|p| p.cache_read)));
     let tiers = RwSignal::new(
@@ -1457,8 +1630,15 @@ fn PriceForm(
                 parse_number::<f64>(&output.get_untracked()),
                 parse_number::<f64>(&cache_write.get_untracked()),
                 parse_number::<f64>(&cache_read.get_untracked()),
+                parse_number::<f64>(&output_image.get_untracked()),
             );
-            let (Ok(Some(input)), Ok(Some(output)), Ok(cache_write), Ok(cache_read)) = parsed
+            let (
+                Ok(Some(input)),
+                Ok(Some(output)),
+                Ok(cache_write),
+                Ok(cache_read),
+                Ok(output_image),
+            ) = parsed
             else {
                 error.set(Some(
                     "Input and output need a price; every price is a number.".to_string(),
@@ -1499,6 +1679,7 @@ fn PriceForm(
                 model: model.get_untracked().trim().to_string(),
                 input,
                 output,
+                output_image,
                 cache_write,
                 cache_read,
                 tiers: Some(parsed_tiers),
@@ -1633,6 +1814,17 @@ fn PriceForm(
             </button>
             <span class="pm-field-note">"A prompt over a tier's size is charged at that row for the whole call, output included. Blank cells use the grey rate. Runs and chats report cost from these; a model without a price reports tokens only."</span>
         </section>
+        {
+            let images = images.clone();
+            move || images().then(|| view! {
+                <section class="pm-pane-section">
+                    <Field label="Image out" hint="image models">
+                        <input class="pm-input mono narrow" type="text" inputmode="decimal" placeholder=move || plain(parse_number::<f64>(&output.get()).ok().flatten().unwrap_or(0.0)) prop:value=move || output_image.get() on:input=move |ev| output_image.set(event_target_value(&ev)) />
+                    </Field>
+                    <span class="pm-field-note">"The tokens of the images it draws. Blank bills them at the Out rate."</span>
+                </section>
+            })
+        }
         {(!is_new).then(|| view! {
             <section class="pm-pane-section">
                 <h3>"Source"</h3>

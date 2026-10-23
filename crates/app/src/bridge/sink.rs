@@ -38,12 +38,13 @@ pub fn model_call_event(call: &dive_core::usage::ModelCallEvent) -> RunEvent {
     let nested = !top_level_agent(&call.site);
     RunEvent::ModelCall {
         role: call.role.clone(),
-        decision: call.kind == dive_config::ModelKind::Decision,
+        model_type: crate::models::model_type(call.kind),
         model: call.model.clone(),
         input_tokens: call.usage.input_tokens
             + call.usage.cache_creation_input_tokens
             + call.usage.cache_read_input_tokens,
         output_tokens: call.usage.output_tokens,
+        image_tokens: call.usage.output_image_tokens,
         millis: millis(call.elapsed),
         cost_usd: call.cost_usd,
         nested,

@@ -2103,6 +2103,10 @@ button.side-group:hover {
   color: var(--decide);
 }
 
+.call-log-role.image .call-log-mark {
+  color: var(--image);
+}
+
 .call-log-model,
 .call-log-numbers {
   font-family: var(--font-mono);
@@ -2128,6 +2132,10 @@ button.side-group:hover {
 
 .call-log-share > span.decide {
   background: var(--decide);
+}
+
+.call-log-share > span.image {
+  background: var(--image);
 }
 
 .call-detail {
@@ -3756,10 +3764,38 @@ button.shape-row:not(:disabled):hover {
   color: var(--decide);
 }
 
+.turn-strip-seg.model.image {
+  background: var(--image);
+}
+
+.turn-key-icon.image {
+  color: var(--image);
+}
+
+.model-mark.decide {
+  color: var(--decide);
+}
+
+.model-mark.image {
+  color: var(--image);
+}
+
 .pm-pill.model-kind {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.pm-pill.model-kind.llm .ds-model-icon {
+  color: var(--agent);
+}
+
+.pm-pill.model-kind.decide .ds-model-icon {
+  color: var(--decide);
+}
+
+.pm-pill.model-kind.image .ds-model-icon {
+  color: var(--image);
 }
 
 .secrets-strip {
@@ -3852,4 +3888,62 @@ button.shape-row:not(:disabled):hover {
   font-size: 11px;
   line-height: 18px;
   white-space: nowrap;
+}
+
+.call-log-tabs {
+  display: flex;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.call-log-tab {
+  min-height: 32px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.call-log-tab[aria-selected="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.call-log-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.call-log-title.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.call-log-children {
+  margin: 4px 0 0;
+  padding: 6px 0 0 18px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-top: 1px dashed var(--row-divider);
+}
+
+.call-log-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.call-log-child .call-log-model {
+  flex: none;
 }

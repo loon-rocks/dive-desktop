@@ -1,5 +1,6 @@
 use super::{CallDetail, PaneView};
 use crate::shell::transcript::{Question, Transcript};
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     AttachmentState, AttachmentView, DraftKind, DraftNetwork, DraftNode, DraftTest, EditItem,
     EntryView, EvidenceView, NestedCall, NestedModel, NetworkAttachmentView, NodeStatus,
@@ -134,10 +135,11 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
         entries.push(EntryView::Model {
             author: EDITOR.into(),
             role: Some("chat".into()),
-            decision: false,
+            model_type: ModelType::Chat,
             model: "claude-sonnet-5-5".into(),
             input_tokens: 7200,
             output_tokens: 410,
+            image_tokens: 0,
             ms: Some(2100),
             cost_micros: Some(27_000),
             at: Some(*at),
@@ -194,10 +196,11 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
                         agent: agent.into(),
                         site: format!("agent:{EDITOR}/agent__{agent}"),
                         role: "drafter".into(),
-                        decision: false,
+                        model_type: ModelType::Chat,
                         model: "claude-haiku-5-5".into(),
                         input_tokens: 5400,
                         output_tokens: 380,
+                        image_tokens: 0,
                         ms: ms / 2,
                         cost_micros: Some(6_000),
                     })],

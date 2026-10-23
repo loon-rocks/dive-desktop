@@ -1,4 +1,5 @@
 use crate::ds::Kind;
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{EntryView, NestedCall, ToolCallState, ToolCard, ValueField};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,10 +19,11 @@ pub enum Call {
     Model {
         site: String,
         role: Option<String>,
-        decision: bool,
+        model_type: ModelType,
         model: String,
         input: u64,
         output: u64,
+        image_tokens: u64,
         ms: Option<u64>,
         cost_micros: Option<u64>,
         nested: bool,
@@ -74,13 +76,13 @@ pub struct Segment {
     pub ms: u64,
     pub label: String,
     pub shade: usize,
-    pub decision: bool,
+    pub model_type: ModelType,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleTime {
     pub role: String,
-    pub decision: bool,
+    pub model_type: ModelType,
     pub models: Vec<String>,
     pub ms: u64,
     pub calls: usize,
@@ -162,14 +164,14 @@ fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
         ms,
         label: names.join(" \u{b7} "),
         shade: 0,
-        decision: false,
+        model_type: ModelType::Chat,
     });
     batch.clear();
 }
 
 struct ModelUse<'a> {
     role: &'a Option<String>,
-    decision: bool,
+    model_type: ModelType,
     model: &'a String,
     input: u64,
     output: u64,
@@ -184,7 +186,7 @@ fn count_model(stats: &mut TurnStats, call: ModelUse) -> (String, usize) {
         None => {
             stats.roles.push(RoleTime {
                 role: name.clone(),
-                decision: call.decision,
+                model_type: call.model_type,
                 models: Vec::new(),
                 ms: 0,
                 calls: 0,
@@ -215,7 +217,7 @@ fn count_nested(stats: &mut TurnStats, calls: &[NestedCall]) {
                     stats,
                     ModelUse {
                         role: &Some(model.role.clone()),
-                        decision: model.decision,
+                        model_type: model.model_type,
                         model: &model.model,
                         input: model.input_tokens,
                         output: model.output_tokens,
@@ -239,7 +241,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
         match call {
             Call::Model {
                 role,
-                decision,
+                model_type,
                 model,
                 input,
                 output,
@@ -256,7 +258,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     &mut stats,
                     ModelUse {
                         role,
-                        decision: *decision,
+                        model_type: *model_type,
                         model,
                         input: *input,
                         output: *output,
@@ -277,7 +279,7 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
                     ms,
                     label: format!("{name} \u{b7} {model} \u{b7} {}", duration(ms)),
                     shade,
-                    decision: *decision,
+                    model_type: *model_type,
                 });
             }
             Call::Tool {
@@ -374,10 +376,11 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
             EntryView::Model {
                 author,
                 role,
-                decision,
+                model_type,
                 model,
                 input_tokens,
                 output_tokens,
+                image_tokens,
                 ms,
                 cost_micros,
                 at,
@@ -388,10 +391,11 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                     Call::Model {
                         site: format!("agent:{author}"),
                         role,
-                        decision,
+                        model_type,
                         model,
                         input: input_tokens,
                         output: output_tokens,
+                        image_tokens,
                         ms,
                         cost_micros,
                         nested: false,
@@ -658,10 +662,11 @@ mod tests {
         EntryView::Model {
             author: author.into(),
             role: Some("chat".into()),
-            decision: false,
+            model_type: ModelType::Chat,
             model: "haiku".into(),
             input_tokens: 1000,
             output_tokens: 50,
+            image_tokens: 0,
             ms: Some(ms),
             cost_micros: cost,
             at: Some(at),
@@ -751,10 +756,11 @@ mod tests {
                 agent: "tool_drafter".into(),
                 site: "agent:network_drafter/agent__tool_drafter".into(),
                 role: "drafter".into(),
-                decision: false,
+                model_type: ModelType::Chat,
                 model: "sonnet".into(),
                 input_tokens: 800,
                 output_tokens: 50,
+                image_tokens: 0,
                 ms: 1500,
                 cost_micros: Some(20),
             })];
@@ -790,10 +796,11 @@ mod tests {
                 agent: "chat".into(),
                 site: "plan/rated/do.0/verdict".into(),
                 role: "judge".into(),
-                decision: true,
+                model_type: ModelType::Decision,
                 model: "haiku".into(),
                 input_tokens: 100,
                 output_tokens: 5,
+                image_tokens: 0,
                 ms: 300,
                 cost_micros: cost,
             })
@@ -827,7 +834,10 @@ mod tests {
             .iter()
             .find(|role| role.role == "judge")
             .unwrap();
-        assert_eq!((judge.calls, judge.ms, judge.decision), (3, 900, true));
+        assert_eq!(
+            (judge.calls, judge.ms, judge.model_type),
+            (3, 900, ModelType::Decision)
+        );
     }
 
     #[test]
@@ -835,10 +845,11 @@ mod tests {
         let call = |role: &str, model: &str, ms: u64| Call::Model {
             site: "chat".into(),
             role: Some(role.into()),
-            decision: false,
+            model_type: ModelType::Chat,
             model: model.into(),
             input: 1,
             output: 1,
+            image_tokens: 0,
             ms: Some(ms),
             cost_micros: None,
             nested: false,
@@ -856,7 +867,7 @@ mod tests {
             vec![
                 RoleTime {
                     role: "chat".into(),
-                    decision: false,
+                    model_type: ModelType::Chat,
                     models: vec!["sonnet".into()],
                     ms: 1500,
                     calls: 2,
@@ -864,7 +875,7 @@ mod tests {
                 },
                 RoleTime {
                     role: "drafter".into(),
-                    decision: false,
+                    model_type: ModelType::Chat,
                     models: vec!["haiku".into()],
                     ms: 300,
                     calls: 1,

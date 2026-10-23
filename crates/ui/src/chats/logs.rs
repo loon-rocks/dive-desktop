@@ -1,5 +1,6 @@
-use super::blocks::{call_kind, is_handoff_tool, Block, Call, Part};
+use super::blocks::{call_kind, Block, Call, Part};
 use crate::ds::Kind;
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{NestedCall, ToolCallState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7,13 +8,141 @@ pub struct SiteRow {
     pub kind: Kind,
     pub path: Vec<String>,
     pub role: String,
-    pub decision: bool,
+    pub model_type: ModelType,
     pub model: String,
     pub calls: usize,
     pub input: u64,
     pub output: u64,
+    pub image_tokens: u64,
     pub ms: u64,
     pub cost_micros: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grouping {
+    Sites,
+    Roles,
+    Models,
+}
+
+impl Grouping {
+    pub const ALL: [Grouping; 3] = [Grouping::Sites, Grouping::Roles, Grouping::Models];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Grouping::Sites => "Call sites",
+            Grouping::Roles => "Roles",
+            Grouping::Models => "Models",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupChild {
+    pub kind: Option<Kind>,
+    pub model_type: ModelType,
+    pub label: String,
+    pub calls: usize,
+    pub cost_micros: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupRow {
+    pub model_type: ModelType,
+    pub title: String,
+    pub sub: String,
+    pub calls: usize,
+    pub input: u64,
+    pub output: u64,
+    pub image_tokens: u64,
+    pub ms: u64,
+    pub cost_micros: Option<u64>,
+    pub children: Vec<GroupChild>,
+}
+
+fn add_cost(total: &mut Option<u64>, cost: Option<u64>) {
+    if let Some(cost) = cost {
+        *total = Some(total.unwrap_or(0) + cost);
+    }
+}
+
+pub fn grouped(rows: &[SiteRow], by: Grouping) -> Vec<GroupRow> {
+    let mut groups: Vec<GroupRow> = Vec::new();
+    for row in rows {
+        let (title, sub, child) = match by {
+            Grouping::Sites => continue,
+            Grouping::Roles => (
+                row.role.clone(),
+                row.model.clone(),
+                GroupChild {
+                    kind: Some(row.kind),
+                    model_type: row.model_type,
+                    label: row.path.join(" \u{203a} "),
+                    calls: row.calls,
+                    cost_micros: row.cost_micros,
+                },
+            ),
+            Grouping::Models => (
+                row.model.clone(),
+                String::new(),
+                GroupChild {
+                    kind: None,
+                    model_type: row.model_type,
+                    label: row.role.clone(),
+                    calls: row.calls,
+                    cost_micros: row.cost_micros,
+                },
+            ),
+        };
+        let group = match groups.iter_mut().position(|group| group.title == title) {
+            Some(index) => &mut groups[index],
+            None => {
+                groups.push(GroupRow {
+                    model_type: row.model_type,
+                    title: title.clone(),
+                    sub: String::new(),
+                    calls: 0,
+                    input: 0,
+                    output: 0,
+                    image_tokens: 0,
+                    ms: 0,
+                    cost_micros: None,
+                    children: Vec::new(),
+                });
+                groups.last_mut().expect("a group was just pushed")
+            }
+        };
+        if !sub.is_empty() && !group.sub.split(", ").any(|seen| seen == sub) {
+            if !group.sub.is_empty() {
+                group.sub.push_str(", ");
+            }
+            group.sub.push_str(&sub);
+        }
+        group.calls += row.calls;
+        group.input += row.input;
+        group.output += row.output;
+        group.image_tokens += row.image_tokens;
+        group.ms += row.ms;
+        add_cost(&mut group.cost_micros, row.cost_micros);
+        match group
+            .children
+            .iter_mut()
+            .find(|seen| seen.label == child.label)
+        {
+            Some(seen) => {
+                seen.calls += child.calls;
+                add_cost(&mut seen.cost_micros, child.cost_micros);
+            }
+            None => group.children.push(child),
+        }
+    }
+    groups.sort_by(|a, b| {
+        b.cost_micros
+            .unwrap_or(0)
+            .cmp(&a.cost_micros.unwrap_or(0))
+            .then(b.calls.cmp(&a.calls))
+    });
+    groups
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,10 +192,11 @@ pub fn site_path(site: &str) -> (Kind, Vec<String>) {
 struct ModelSeen<'a> {
     site: &'a str,
     role: &'a str,
-    decision: bool,
+    model_type: ModelType,
     model: &'a str,
     input: u64,
     output: u64,
+    image_tokens: u64,
     ms: u64,
     cost_micros: Option<u64>,
 }
@@ -83,11 +213,12 @@ fn add_site(rows: &mut Vec<SiteRow>, seen: ModelSeen) {
                 kind,
                 path,
                 role: seen.role.to_string(),
-                decision: seen.decision,
+                model_type: seen.model_type,
                 model: seen.model.to_string(),
                 calls: 0,
                 input: 0,
                 output: 0,
+                image_tokens: 0,
                 ms: 0,
                 cost_micros: None,
             });
@@ -97,6 +228,7 @@ fn add_site(rows: &mut Vec<SiteRow>, seen: ModelSeen) {
     row.calls += 1;
     row.input += seen.input;
     row.output += seen.output;
+    row.image_tokens += seen.image_tokens;
     row.ms += seen.ms;
     if let Some(cost) = seen.cost_micros {
         row.cost_micros = Some(row.cost_micros.unwrap_or(0) + cost);
@@ -104,9 +236,6 @@ fn add_site(rows: &mut Vec<SiteRow>, seen: ModelSeen) {
 }
 
 fn add_tool(rows: &mut Vec<ToolRow>, name: &str, failed: bool, ms: u64, cost: Option<u64>) {
-    if name.starts_with("builtin__") || is_handoff_tool(name) {
-        return;
-    }
     let shown = name
         .strip_prefix("plan__")
         .or_else(|| name.strip_prefix("agent__"))
@@ -155,10 +284,11 @@ fn walk_nested(sites: &mut Vec<SiteRow>, tools: &mut Vec<ToolRow>, calls: &[Nest
                 ModelSeen {
                     site: &model.site,
                     role: &model.role,
-                    decision: model.decision,
+                    model_type: model.model_type,
                     model: &model.model,
                     input: model.input_tokens,
                     output: model.output_tokens,
+                    image_tokens: model.image_tokens,
                     ms: model.ms,
                     cost_micros: model.cost_micros,
                 },
@@ -196,10 +326,11 @@ pub fn logs(blocks: &[Block]) -> (Vec<SiteRow>, Vec<ToolRow>) {
             Call::Model {
                 site,
                 role,
-                decision,
+                model_type,
                 model,
                 input,
                 output,
+                image_tokens,
                 ms,
                 cost_micros,
                 ..
@@ -208,10 +339,11 @@ pub fn logs(blocks: &[Block]) -> (Vec<SiteRow>, Vec<ToolRow>) {
                 ModelSeen {
                     site,
                     role: role.as_deref().unwrap_or(model),
-                    decision: *decision,
+                    model_type: *model_type,
                     model,
                     input: *input,
                     output: *output,
+                    image_tokens: *image_tokens,
                     ms: ms.unwrap_or(0),
                     cost_micros: *cost_micros,
                 },
@@ -255,10 +387,11 @@ mod tests {
             agent: "researcher".into(),
             site: format!("scored_search/rated/do.{index}/verdict"),
             role: "decider".into(),
-            decision: true,
+            model_type: ModelType::Decision,
             model: "jev".into(),
             input_tokens: 480,
             output_tokens: 40,
+            image_tokens: 0,
             ms: 150,
             cost_micros: cost,
         })
@@ -268,10 +401,11 @@ mod tests {
         EntryView::Model {
             author: "researcher".into(),
             role: Some("chat".into()),
-            decision: false,
+            model_type: ModelType::Chat,
             model: "opus".into(),
             input_tokens: 4000,
             output_tokens: 300,
+            image_tokens: 0,
             ms: Some(3000),
             cost_micros: Some(cost),
             at: None,
@@ -317,7 +451,7 @@ mod tests {
     }
 
     #[test]
-    fn model_calls_group_by_site_and_rank_by_cost_and_tools_by_calls() {
+    fn model_calls_group_by_site_and_rank_by_cost_and_every_tool_by_calls() {
         let search = NestedCall::Tool {
             name: "user__searxng_search".into(),
             ms: 900,
@@ -385,7 +519,91 @@ mod tests {
                 row(Kind::Plan, "scored_search", 2, 1, 3500, Some(38)),
                 row(Kind::Tool, "user__searxng_search", 1, 1, 900, None),
                 row(Kind::Tool, "user__fetch", 1, 0, 80, None),
+                row(Kind::Tool, "builtin__reshape", 1, 0, 1, None),
             ]
         );
+    }
+
+    fn site(path: &str, role: &str, model_type: ModelType, model: &str, cost: u64) -> SiteRow {
+        SiteRow {
+            kind: Kind::Agent,
+            path: path.split(' ').map(str::to_string).collect(),
+            role: role.to_string(),
+            model_type,
+            model: model.to_string(),
+            calls: 1,
+            input: 10,
+            output: 2,
+            image_tokens: if model_type == ModelType::Image {
+                1290
+            } else {
+                0
+            },
+            ms: 100,
+            cost_micros: Some(cost),
+        }
+    }
+
+    #[test]
+    fn model_calls_group_by_role_or_by_model_with_what_used_them_underneath() {
+        let rows = vec![
+            site("front", "chat", ModelType::Chat, "sonnet", 280),
+            site(
+                "front generate_image",
+                "hero_art",
+                ModelType::Image,
+                "pro-image",
+                240,
+            ),
+            site(
+                "front generate_image",
+                "image",
+                ModelType::Image,
+                "nano",
+                120,
+            ),
+            site("site_review", "planner", ModelType::Chat, "sonnet", 50),
+            site("site_review", "decider", ModelType::Decision, "jev", 20),
+        ];
+        let roles = grouped(&rows, Grouping::Roles);
+        assert_eq!(
+            roles
+                .iter()
+                .map(|g| (g.title.as_str(), g.sub.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("chat", "sonnet"),
+                ("hero_art", "pro-image"),
+                ("image", "nano"),
+                ("planner", "sonnet"),
+                ("decider", "jev")
+            ]
+        );
+        assert_eq!(roles[1].children[0].label, "front \u{203a} generate_image");
+        assert_eq!(roles[1].image_tokens, 1290);
+
+        let models = grouped(&rows, Grouping::Models);
+        assert_eq!(
+            models
+                .iter()
+                .map(|g| (g.title.as_str(), g.cost_micros))
+                .collect::<Vec<_>>(),
+            [
+                ("sonnet", Some(330)),
+                ("pro-image", Some(240)),
+                ("nano", Some(120)),
+                ("jev", Some(20))
+            ]
+        );
+        assert_eq!(
+            models[0]
+                .children
+                .iter()
+                .map(|c| c.label.as_str())
+                .collect::<Vec<_>>(),
+            ["chat", "planner"]
+        );
+        assert_eq!(models[0].calls, 2);
+        assert!(grouped(&rows, Grouping::Sites).is_empty());
     }
 }

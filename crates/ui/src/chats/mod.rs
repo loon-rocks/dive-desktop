@@ -38,7 +38,7 @@ pub struct CallDetail {
     pub output: Vec<loon_dive_ipc::ValueField>,
     pub finished: bool,
     pub facts: Vec<(String, String)>,
-    pub model: Option<bool>,
+    pub model: Option<loon_dive_ipc::ModelType>,
     pub recorded: bool,
 }
 

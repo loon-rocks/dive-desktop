@@ -1,3 +1,4 @@
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork,
     DraftNode, DraftRestate, DraftTest, EntryView, FactState, NestedCall, NestedModel, NodeStatus,
@@ -156,10 +157,11 @@ fn thread(lines: Vec<Line>) -> ThreadView {
         entries.push(EntryView::Model {
             author: DRAFTER.into(),
             role: Some("drafter".into()),
-            decision: false,
+            model_type: ModelType::Chat,
             model: "claude-sonnet-5-5".into(),
             input_tokens: 6400,
             output_tokens: 320,
+            image_tokens: 0,
             ms: Some(2400),
             cost_micros: Some(24_000),
             at: Some(*at),
@@ -245,10 +247,11 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                                 agent: agent.clone(),
                                 site: format!("agent:{DRAFTER}/agent__{agent}"),
                                 role: "drafter".into(),
-                                decision: false,
+                                model_type: ModelType::Chat,
                                 model: "claude-sonnet-5-5".into(),
                                 input_tokens: 8200,
                                 output_tokens: 640,
+                                image_tokens: 0,
                                 ms: ms / 2,
                                 cost_micros: Some(34_000),
                             });

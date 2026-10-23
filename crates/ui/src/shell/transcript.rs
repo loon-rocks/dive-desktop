@@ -1,5 +1,6 @@
 use crate::chats::blocks::is_handoff_tool;
 use crate::shell::ask::{fields, Field};
+use loon_dive_ipc::ModelType;
 use loon_dive_ipc::RunEvent;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -17,10 +18,11 @@ pub enum Line {
     },
     Model {
         role: String,
-        decision: bool,
+        model_type: ModelType,
         model: String,
         input: u64,
         output: u64,
+        image_tokens: u64,
         ms: u64,
         cost_micros: Option<u64>,
         nested: bool,
@@ -219,19 +221,21 @@ impl Transcript {
             }
             RunEvent::ModelCall {
                 role,
-                decision,
+                model_type,
                 model,
                 input_tokens,
                 output_tokens,
+                image_tokens,
                 millis,
                 cost_usd,
                 nested,
             } => self.lines.push(Line::Model {
                 role,
-                decision,
+                model_type,
                 model,
                 input: input_tokens,
                 output: output_tokens,
+                image_tokens,
                 ms: millis,
                 cost_micros: cost_usd.map(|cost| (cost * 1_000_000.0).round() as u64),
                 nested,
@@ -339,10 +343,11 @@ mod tests {
         transcript.apply_at(
             RunEvent::ModelCall {
                 role: "chat".into(),
-                decision: false,
+                model_type: ModelType::Chat,
                 model: "haiku".into(),
                 input_tokens: 10,
                 output_tokens: 2,
+                image_tokens: 0,
                 millis: 1400,
                 cost_usd: Some(0.003),
                 nested: false,

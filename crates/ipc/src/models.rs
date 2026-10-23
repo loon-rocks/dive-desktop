@@ -8,14 +8,16 @@ pub enum ProviderType {
     OpenaiCompat,
     Systemone,
     Bedrock,
+    Gemini,
 }
 
 impl ProviderType {
-    pub const CHOICES: [ProviderType; 4] = [
+    pub const CHOICES: [ProviderType; 5] = [
         ProviderType::Anthropic,
         ProviderType::Openai,
         ProviderType::OpenaiCompat,
         ProviderType::Systemone,
+        ProviderType::Gemini,
     ];
 
     pub fn label(self) -> &'static str {
@@ -25,6 +27,7 @@ impl ProviderType {
             ProviderType::OpenaiCompat => "OpenAI-compatible",
             ProviderType::Systemone => "System One",
             ProviderType::Bedrock => "Bedrock",
+            ProviderType::Gemini => "Gemini",
         }
     }
 
@@ -35,6 +38,7 @@ impl ProviderType {
             ProviderType::OpenaiCompat => "Ollama, LM Studio, vLLM…",
             ProviderType::Systemone => "decision models",
             ProviderType::Bedrock => "AWS",
+            ProviderType::Gemini => "image models",
         }
     }
 
@@ -45,6 +49,7 @@ impl ProviderType {
             ProviderType::OpenaiCompat => "local",
             ProviderType::Systemone => "systemone",
             ProviderType::Bedrock => "bedrock",
+            ProviderType::Gemini => "gemini",
         }
     }
 
@@ -53,12 +58,17 @@ impl ProviderType {
             ProviderType::Anthropic => Some("ANTHROPIC_API_KEY"),
             ProviderType::Openai => Some("OPENAI_API_KEY"),
             ProviderType::Systemone => Some("SYSTEMONE_API_KEY"),
+            ProviderType::Gemini => Some("GEMINI_API_KEY"),
             ProviderType::OpenaiCompat | ProviderType::Bedrock => None,
         }
     }
 
-    pub fn decision(self) -> bool {
-        self == ProviderType::Systemone
+    pub fn serves(self) -> ModelType {
+        match self {
+            ProviderType::Systemone => ModelType::Decision,
+            ProviderType::Gemini => ModelType::Image,
+            _ => ModelType::Chat,
+        }
     }
 
     pub fn lists_models(self) -> bool {
@@ -68,6 +78,7 @@ impl ProviderType {
                 | ProviderType::Openai
                 | ProviderType::OpenaiCompat
                 | ProviderType::Systemone
+                | ProviderType::Gemini
         )
     }
 }
@@ -89,11 +100,45 @@ pub enum KeyState {
     Unreadable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelType {
+    #[default]
     Chat,
     Decision,
+    Image,
+}
+
+impl ModelType {
+    pub const ALL: [ModelType; 3] = [ModelType::Chat, ModelType::Decision, ModelType::Image];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ModelType::Chat => "LLM",
+            ModelType::Decision => "Decision",
+            ModelType::Image => "Image",
+        }
+    }
+
+    pub fn plural(self) -> &'static str {
+        match self {
+            ModelType::Chat => "LLMs",
+            ModelType::Decision => "decision models",
+            ModelType::Image => "image models",
+        }
+    }
+
+    pub fn class(self) -> &'static str {
+        match self {
+            ModelType::Chat => "llm",
+            ModelType::Decision => "decide",
+            ModelType::Image => "image",
+        }
+    }
+
+    pub fn is_chat(&self) -> bool {
+        *self == ModelType::Chat
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -133,6 +178,8 @@ pub struct PriceItem {
     pub model: String,
     pub input: f64,
     pub output: f64,
+    #[serde(default)]
+    pub output_image: Option<f64>,
     pub cache_write: Option<f64>,
     pub cache_read: Option<f64>,
     #[serde(default)]
@@ -210,6 +257,8 @@ pub struct ProviderEdit {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RoleEdit {
+    #[serde(default)]
+    pub kind: Option<ModelType>,
     pub role: String,
     pub provider: String,
     pub model: String,
@@ -222,6 +271,8 @@ pub struct PriceEdit {
     pub model: String,
     pub input: f64,
     pub output: f64,
+    #[serde(default)]
+    pub output_image: Option<f64>,
     pub cache_write: Option<f64>,
     pub cache_read: Option<f64>,
     #[serde(default)]
@@ -247,6 +298,7 @@ pub fn standard_role_note(role: &str) -> Option<&'static str> {
         "repair" => "fixes malformed structured output",
         "judge" => "yes/no verdicts for infer gates",
         "decider" => "answers decide gates",
+        "image" => "draws images for builtin__generate_image",
         _ => return None,
     })
 }
@@ -260,9 +312,18 @@ pub fn falls_back_to(role: &str) -> Option<&'static str> {
     }
 }
 
-pub const STANDARD_ROLES: [&str; 8] = [
-    "default", "chat", "planner", "outliner", "solver", "repair", "judge", "decider",
+pub const STANDARD_ROLES: [&str; 9] = [
+    "default", "chat", "planner", "outliner", "solver", "repair", "judge", "decider", "image",
 ];
+
+pub fn standard_role_type(role: &str) -> Option<ModelType> {
+    match role {
+        "decider" => Some(ModelType::Decision),
+        "image" => Some(ModelType::Image),
+        _ if STANDARD_ROLES.contains(&role) => Some(ModelType::Chat),
+        _ => None,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -295,6 +356,10 @@ mod tests {
         assert_eq!(falls_back_to("outliner"), Some("planner"));
         assert_eq!(falls_back_to("judge"), Some("default"));
         assert_eq!(falls_back_to("decider"), None);
+        assert_eq!(falls_back_to("image"), None);
+        assert_eq!(standard_role_type("image"), Some(ModelType::Image));
+        assert_eq!(standard_role_type("judge"), Some(ModelType::Chat));
+        assert_eq!(standard_role_type("hero_art"), None);
         assert!(STANDARD_ROLES
             .iter()
             .all(|role| standard_role_note(role).is_some()));
