@@ -503,13 +503,13 @@ fn InstallControls(
             <legend>"Location"</legend>
             <label class:checked=move || !global.get() class:disabled=move || !project_available()>
                 <input type="radio" name="pack-scope" prop:checked=move || !global.get() disabled=move || !project_available() on:change=move |_| global.set(false) />
-                <span><b>"This project"</b>" "<code>"./.graph/packs"</code></span>
+                <span><b>"This project"</b>" "<code>"./.dive/packs"</code></span>
             </label>
             <label class:checked=move || global.get()>
                 <input type="radio" name="pack-scope" prop:checked=move || global.get() on:change=move |_| global.set(true) />
-                <span><b>"Everywhere"</b>" "<code>"~/.config/graph/packs"</code></span>
+                <span><b>"Everywhere"</b>" "<code>"~/.config/dive/packs"</code></span>
             </label>
-            {move || (!project_available()).then(|| view! { <p class="pack-note">"This workspace has no ./.graph folder, so packs install everywhere."</p> })}
+            {move || (!project_available()).then(|| view! { <p class="pack-note">"This workspace has no ./.dive folder, so packs install everywhere."</p> })}
         </fieldset>
         <button
             type="button"

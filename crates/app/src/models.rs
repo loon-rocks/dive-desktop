@@ -1,8 +1,8 @@
 use anyhow::{bail, Result};
-use graph_config::{ModelKind, ProviderKind};
-use graph_runtime::ops::models::{self as ops, Layers, Origin};
-use graph_runtime::runtime::Workspace;
-use graph_runtime::secrets::{self, Secrets};
+use dive_config::{ModelKind, ProviderKind};
+use dive_runtime::ops::models::{self as ops, Layers, Origin};
+use dive_runtime::runtime::Workspace;
+use dive_runtime::secrets::{self, Secrets};
 use loon_dive_ipc::{
     EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView, PriceEdit, PriceItem,
     PriceTierItem, ProviderEdit, ProviderItem, ProviderProbe, ProviderType, RoleEdit, RoleItem,
@@ -133,7 +133,7 @@ pub fn view(root: &Path) -> ModelsView {
 }
 
 fn is_env_name(name: &str) -> bool {
-    graph_core::secrets::is_secret_name(name)
+    dive_core::secrets::is_secret_name(name)
 }
 
 fn provider_edit(edit: &ProviderEdit) -> Result<ops::ProviderEdit> {
@@ -275,7 +275,7 @@ pub fn save_price(root: &Path, original: Option<&str>, edit: &PriceEdit) -> Resu
             tiers: edit.tiers.as_ref().map(|tiers| {
                 tiers
                     .iter()
-                    .map(|tier| graph_config::PriceTier {
+                    .map(|tier| dive_config::PriceTier {
                         above: tier.above,
                         input: tier.input,
                         output: tier.output,

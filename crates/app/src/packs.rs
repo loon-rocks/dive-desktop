@@ -1,14 +1,14 @@
-use graph_config::pack::PackLayer;
-use graph_core::agent::doc::AgentDoc;
-use graph_core::packs::LoadedPack;
-use graph_core::pipeline::doc::PlanDoc;
-use graph_core::user_tools::UserToolDoc;
-use graph_runtime::ops::pack::{self as ops, AddRequest, LayerChoice, PackError};
-use graph_runtime::packs::author;
-use graph_runtime::packs::git::RemoteRefs;
-use graph_runtime::packs::refs::Target;
-use graph_runtime::packs::{InstalledPacks, RequirementReport};
-use graph_runtime::runtime::{load_config, Runtime, Workspace};
+use dive_config::pack::PackLayer;
+use dive_core::agent::doc::AgentDoc;
+use dive_core::packs::LoadedPack;
+use dive_core::pipeline::doc::PlanDoc;
+use dive_core::user_tools::UserToolDoc;
+use dive_runtime::ops::pack::{self as ops, AddRequest, LayerChoice, PackError};
+use dive_runtime::packs::author;
+use dive_runtime::packs::git::RemoteRefs;
+use dive_runtime::packs::refs::Target;
+use dive_runtime::packs::{InstalledPacks, RequirementReport};
+use dive_runtime::runtime::{load_config, Runtime, Workspace};
 use loon_dive_ipc::{
     AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registry, Requirements,
 };
@@ -104,12 +104,12 @@ fn describe_loaded(loaded: &LoadedPack, servers: &BTreeSet<String>) -> PackInfo 
     items.extend(loaded.tools.iter().map(|t| tool_item(&name, t)));
     PackInfo {
         description: manifest.description.clone(),
-        layer: graph_core::packs::layer_label(loaded.source.layer).to_string(),
+        layer: dive_core::packs::layer_label(loaded.source.layer).to_string(),
         license: manifest.license.clone(),
         homepage: manifest.homepage.clone(),
         dir: crate::workspace::abbreviate(&loaded.source.dir),
         requires: Requirements {
-            graph: requires.graph.clone(),
+            dive: requires.dive.clone(),
             os: requires.os.clone(),
             binaries: requires.binaries.clone(),
             env: requires.env.clone(),
@@ -186,7 +186,7 @@ pub fn installed(packs: &InstalledPacks, servers: &BTreeSet<String>) -> Vec<Pack
             name: pack.name().to_string(),
             tag: pack.lock.tag.clone(),
             git: pack.entry.git.clone(),
-            official: pack.entry.git == graph_config::pack::DEFAULT_REPO,
+            official: pack.entry.git == dive_config::pack::DEFAULT_REPO,
             modified: pack.modified(),
             ..describe_loaded(&pack.loaded, servers)
         })
@@ -208,7 +208,7 @@ fn clone_default(url: &str, refs: &RemoteRefs) -> Result<tempfile::TempDir, Stri
         tag: None,
         sha,
     };
-    graph_runtime::packs::git::clone_at(url, &target, &staging.path().join("clone"))?;
+    dive_runtime::packs::git::clone_at(url, &target, &staging.path().join("clone"))?;
     Ok(staging)
 }
 
@@ -218,17 +218,17 @@ fn inspect_dir(dir: &Path, servers: &BTreeSet<String>) -> PackInfo {
 }
 
 pub fn preview(source: &str, servers: &BTreeSet<String>) -> Result<PackInfo, String> {
-    let (git, path) = graph_runtime::packs::git::source_of(source.trim(), None);
-    let url = graph_runtime::packs::git::remote_url(&git);
-    let refs = graph_runtime::packs::git::ls_remote(&url)?;
+    let (git, path) = dive_runtime::packs::git::source_of(source.trim(), None);
+    let url = dive_runtime::packs::git::remote_url(&git);
+    let refs = dive_runtime::packs::git::ls_remote(&url)?;
     let staging = clone_default(&url, &refs)?;
     let dir = staging.path().join("clone").join(&path);
-    if !dir.join(graph_config::pack::MANIFEST_FILE).is_file() {
+    if !dir.join(dive_config::pack::MANIFEST_FILE).is_file() {
         return Err(format!("{git} has no pack.toml; is it a pack?"));
     }
     Ok(PackInfo {
         git,
-        official: url == graph_runtime::packs::git::remote_url(graph_config::pack::DEFAULT_REPO),
+        official: url == dive_runtime::packs::git::remote_url(dive_config::pack::DEFAULT_REPO),
         layer: "git".to_string(),
         dir: String::new(),
         ..inspect_dir(&dir, servers)
@@ -259,9 +259,9 @@ pub fn newest_by_pack(tags: impl IntoIterator<Item = String>) -> Vec<(String, St
 }
 
 pub fn registry(installed: &[PackInfo], root: &Path, servers: &BTreeSet<String>) -> Registry {
-    let url = graph_runtime::packs::git::remote_url(graph_config::pack::DEFAULT_REPO);
-    let project_available = root.join(".graph").is_dir();
-    match graph_runtime::packs::git::ls_remote(&url) {
+    let url = dive_runtime::packs::git::remote_url(dive_config::pack::DEFAULT_REPO);
+    let project_available = dive_config::legacy::project_dir(root).is_dir();
+    match dive_runtime::packs::git::ls_remote(&url) {
         Ok(refs) => {
             let staging = clone_default(&url, &refs).ok();
             Registry {
@@ -273,9 +273,9 @@ pub fn registry(installed: &[PackInfo], root: &Path, servers: &BTreeSet<String>)
                             .as_ref()
                             .filter(|_| !installed)
                             .map(|s| s.path().join("clone").join(&name))
-                            .filter(|dir| dir.join(graph_config::pack::MANIFEST_FILE).is_file())
+                            .filter(|dir| dir.join(dive_config::pack::MANIFEST_FILE).is_file())
                             .map(|dir| PackInfo {
-                                git: graph_config::pack::DEFAULT_REPO.to_string(),
+                                git: dive_config::pack::DEFAULT_REPO.to_string(),
                                 official: true,
                                 layer: "registry".to_string(),
                                 dir: String::new(),
@@ -314,7 +314,7 @@ fn describe(error: PackError) -> String {
 fn choice(root: &Path, global: bool) -> LayerChoice {
     LayerChoice {
         global,
-        dir: (!global).then(|| root.join(".graph")),
+        dir: (!global).then(|| dive_config::legacy::project_dir(root)),
     }
 }
 
@@ -405,15 +405,15 @@ mod tests {
     fn a_configured_pack_without_its_directory_is_missing() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("packs/github")).unwrap();
-        let entry = graph_config::pack::PackEntry {
-            git: graph_config::pack::DEFAULT_REPO.to_string(),
+        let entry = dive_config::pack::PackEntry {
+            git: dive_config::pack::DEFAULT_REPO.to_string(),
             path: String::new(),
             reference: None,
             include: Vec::new(),
             exclude: Vec::new(),
         };
         let layer = PackLayer {
-            kind: graph_config::pack::LayerKind::Project,
+            kind: dive_config::pack::LayerKind::Project,
             dir: dir.path().to_path_buf(),
             packs: [("github", &entry), ("slack", &entry)]
                 .map(|(name, entry)| (name.to_string(), entry.clone()))

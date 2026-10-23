@@ -73,7 +73,7 @@ pub fn start(dir: &Path) {
         "launch",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
-            "graph": env!("GRAPH_COMMIT"),
+            "dive": env!("DIVE_COMMIT"),
             "os": os_version(),
             "arch": std::env::consts::ARCH,
             "release": !cfg!(debug_assertions),

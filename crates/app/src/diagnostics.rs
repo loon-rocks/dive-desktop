@@ -1,7 +1,7 @@
 use crate::scrub;
-use graph_core::{EntryBody, ThreadEntry, ThreadMeta};
-use graph_llm::types::ChatMessage;
-use graph_runtime::runtime::Runtime;
+use dive_core::{EntryBody, ThreadEntry, ThreadMeta};
+use dive_llm::types::ChatMessage;
+use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, Origin, PlanBrowse, Settings, ToolCatalog, ToolGroup, UiState,
     WorkspaceState, WorkspaceStatus,
@@ -150,7 +150,7 @@ fn env(workspace: &WorkspaceState, runtime: Option<&Runtime>) -> Value {
     };
     json!({
         "version": env!("CARGO_PKG_VERSION"),
-        "graph": env!("GRAPH_COMMIT"),
+        "dive": env!("DIVE_COMMIT"),
         "os": crate::events::os_version(),
         "arch": std::env::consts::ARCH,
         "release": !cfg!(debug_assertions),
@@ -164,7 +164,7 @@ fn env(workspace: &WorkspaceState, runtime: Option<&Runtime>) -> Value {
         "store": runtime.map(|runtime| json!({
             "backend": format!("{:?}", runtime.config.storage.backend).to_lowercase(),
             "dataDir": scrub::home(&runtime.config.settings.data_dir.display().to_string()),
-            "format": graph_store::STORE_FORMAT,
+            "format": dive_store::STORE_FORMAT,
         })),
     })
 }

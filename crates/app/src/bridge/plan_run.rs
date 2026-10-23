@@ -1,9 +1,9 @@
 use super::interlocutor::{Asks, OnWait, UiInterlocutor};
 use super::sink::ChannelSink;
 use super::Emit;
-use graph_core::Store;
-use graph_runtime::cancel::CancelHandle;
-use graph_runtime::runtime::{PipelineHooks, Runtime};
+use dive_core::Store;
+use dive_runtime::cancel::CancelHandle;
+use dive_runtime::runtime::{PipelineHooks, Runtime};
 use loon_dive_ipc::PlanRunResult;
 use std::sync::Arc;
 

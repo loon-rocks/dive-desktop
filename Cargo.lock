@@ -930,6 +930,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "crc-fast"
+version = "1.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e75b2483e97a5a7da73ac68a05b629f9c53cff58d8ed1c77866079e18b00dba5"
+dependencies = [
+ "digest 0.10.7",
+ "spin",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1265,6 +1275,152 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "dive-config"
+version = "0.16.0"
+source = "git+https://github.com/loon-rocks/dive?branch=dev%2Fdesktop#96ac5fed65241b4c4eee9a768f082268c4a7c219"
+dependencies = [
+ "anyhow",
+ "dirs 5.0.1",
+ "schemars 0.8.22",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "thiserror 2.0.21",
+ "toml 0.8.2",
+ "toml_edit 0.22.27",
+ "uuid",
+]
+
+[[package]]
+name = "dive-core"
+version = "0.16.0"
+source = "git+https://github.com/loon-rocks/dive?branch=dev%2Fdesktop#96ac5fed65241b4c4eee9a768f082268c4a7c219"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "dive-config",
+ "dive-llm",
+ "futures",
+ "jsonschema",
+ "keyring",
+ "keyring-core",
+ "schemars 0.8.22",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 0.8.2",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "dive-llm"
+version = "0.16.0"
+source = "git+https://github.com/loon-rocks/dive?branch=dev%2Fdesktop#96ac5fed65241b4c4eee9a768f082268c4a7c219"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "dive-config",
+ "eventsource-stream",
+ "futures",
+ "reqwest 0.12.28",
+ "schemars 0.8.22",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "dive-mcp"
+version = "0.16.0"
+source = "git+https://github.com/loon-rocks/dive?branch=dev%2Fdesktop#96ac5fed65241b4c4eee9a768f082268c4a7c219"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "dive-config",
+ "dive-core",
+ "http",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "dive-runtime"
+version = "0.16.0"
+source = "git+https://github.com/loon-rocks/dive?branch=dev%2Fdesktop#96ac5fed65241b4c4eee9a768f082268c4a7c219"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "dive-config",
+ "dive-core",
+ "dive-llm",
+ "dive-mcp",
+ "dive-store",
+ "gix",
+ "globset",
+ "ignore",
+ "opentelemetry",
+ "opentelemetry-appender-tracing",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "regex",
+ "reqwest 0.13.5",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml 0.8.2",
+ "toml_edit 0.22.27",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "dive-store"
+version = "0.16.0"
+source = "git+https://github.com/loon-rocks/dive?branch=dev%2Fdesktop#96ac5fed65241b4c4eee9a768f082268c4a7c219"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "dive-config",
+ "dive-core",
+ "dive-llm",
+ "fs4",
+ "imagesize",
+ "object_store",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2936,147 +3092,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-config"
-version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#e8c7f1df78db975a947276ab817d0fb57ac0d692"
-dependencies = [
- "anyhow",
- "dirs 5.0.1",
- "schemars 0.8.22",
- "semver",
- "serde",
- "serde_json",
- "serde_yaml",
- "thiserror 2.0.21",
- "toml 0.8.2",
- "toml_edit 0.22.27",
- "uuid",
-]
-
-[[package]]
-name = "graph-core"
-version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#e8c7f1df78db975a947276ab817d0fb57ac0d692"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "futures",
- "graph-config",
- "graph-llm",
- "jsonschema",
- "keyring",
- "keyring-core",
- "schemars 0.8.22",
- "semver",
- "serde",
- "serde_json",
- "serde_yaml",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "toml 0.8.2",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "graph-llm"
-version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#e8c7f1df78db975a947276ab817d0fb57ac0d692"
-dependencies = [
- "anyhow",
- "async-trait",
- "eventsource-stream",
- "futures",
- "graph-config",
- "reqwest 0.12.28",
- "schemars 0.8.22",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "graph-mcp"
-version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#e8c7f1df78db975a947276ab817d0fb57ac0d692"
-dependencies = [
- "anyhow",
- "async-trait",
- "graph-config",
- "graph-core",
- "http",
- "rmcp",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "graph-runtime"
-version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#e8c7f1df78db975a947276ab817d0fb57ac0d692"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "gix",
- "globset",
- "graph-config",
- "graph-core",
- "graph-llm",
- "graph-mcp",
- "graph-store",
- "ignore",
- "opentelemetry",
- "opentelemetry-appender-tracing",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "regex",
- "reqwest 0.13.5",
- "semver",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "toml 0.8.2",
- "toml_edit 0.22.27",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "graph-store"
-version = "0.16.0"
-source = "git+https://github.com/tylerdavis/graph?branch=dev%2Fdesktop#e8c7f1df78db975a947276ab817d0fb57ac0d692"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "fs4",
- "graph-config",
- "graph-core",
- "graph-llm",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "gtk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3308,6 +3323,12 @@ name = "httpdate"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
+name = "humantime"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15cdd26707701c53297e2fa6afb323d55fbc1d0810c3aec078ae3ef0424c3c15"
 
 [[package]]
 name = "hybrid-array"
@@ -3553,6 +3574,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "imagesize"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
+
+[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3611,6 +3638,15 @@ name = "itertools"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
+dependencies = [
+ "either",
+]
+
+[[package]]
+name = "itertools"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
 dependencies = [
  "either",
 ]
@@ -3989,7 +4025,7 @@ dependencies = [
  "convert_case 0.11.0",
  "convert_case_extras",
  "html-escape",
- "itertools",
+ "itertools 0.14.0",
  "leptos_hot_reload",
  "prettyplease",
  "proc-macro2",
@@ -4114,12 +4150,12 @@ dependencies = [
  "async-trait",
  "block2",
  "dirs 5.0.1",
+ "dive-config",
+ "dive-core",
+ "dive-llm",
+ "dive-runtime",
+ "dive-store",
  "futures",
- "graph-config",
- "graph-core",
- "graph-llm",
- "graph-runtime",
- "graph-store",
  "libc",
  "loon-dive-ipc",
  "objc2-app-kit",
@@ -4211,6 +4247,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -4734,6 +4780,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "object_store"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1796bc93603f78c5760a69f2d58badc9618d22adade0a95385bb2adbae4eb94"
+dependencies = [
+ "async-trait",
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "crc-fast",
+ "form_urlencoded",
+ "futures-channel",
+ "futures-core",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "humantime",
+ "hyper",
+ "itertools 0.15.0",
+ "md-5",
+ "nix",
+ "parking_lot",
+ "percent-encoding",
+ "quick-xml 0.41.0",
+ "rand 0.10.3",
+ "reqwest 0.13.5",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "walkdir",
+ "wasm-bindgen-futures",
+ "web-time",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "oco_ref"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5049,7 +5137,7 @@ checksum = "2896bade328c13f7042a297ea5ac5b0951f6cf989dea5f32c2fd98da398195cb"
 dependencies = [
  "base64 0.23.1",
  "indexmap 2.14.2",
- "quick-xml",
+ "quick-xml 0.42.0",
  "serde",
  "time",
 ]
@@ -5289,7 +5377,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf"
 dependencies = [
  "anyhow",
- "itertools",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -5312,6 +5400,16 @@ name = "pulldown-cmark-escape"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
+
+[[package]]
+name = "quick-xml"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
+ "serde",
+]
 
 [[package]]
 name = "quick-xml"
@@ -5524,7 +5622,7 @@ checksum = "a29e469b556f25486678e9f5f65fa21a0351d98affde9a7eea9fee286bf8ebd6"
 dependencies = [
  "guardian",
  "indexmap 2.14.2",
- "itertools",
+ "itertools 0.14.0",
  "or_poisoned",
  "paste",
  "reactive_graph",
@@ -6494,6 +6592,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
+
+[[package]]
 name = "sse-stream"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6645,7 +6749,7 @@ dependencies = [
  "futures",
  "html-escape",
  "indexmap 2.14.2",
- "itertools",
+ "itertools 0.14.0",
  "js-sys",
  "next_tuple",
  "oco_ref",

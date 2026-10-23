@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-identity="${GRAPH_DEV_SIGN_IDENTITY:-}"
+identity="${DIVE_DEV_SIGN_IDENTITY:-${GRAPH_DEV_SIGN_IDENTITY:-}}"
 if [[ -z "$identity" || "$(uname)" != "Darwin" ]]; then
   exit 0
 fi

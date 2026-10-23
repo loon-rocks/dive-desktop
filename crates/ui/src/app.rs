@@ -744,7 +744,7 @@ fn ConfigProblems(problems: Vec<String>) -> impl IntoView {
     view! {
         <section class="problems" aria-labelledby="problems-title">
             <h1 id="problems-title">"This workspace's config doesn't load"</h1>
-            <p>"Fix the problem below, then reopen the workspace. "<code>"graph config check"</code>" in this folder reports the same thing."</p>
+            <p>"Fix the problem below, then reopen the workspace. "<code>"dive config check"</code>" in this folder reports the same thing."</p>
             <ul>
                 {problems.into_iter().map(|problem| view! { <li><code>{problem}</code></li> }).collect_view()}
             </ul>

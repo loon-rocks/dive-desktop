@@ -101,7 +101,7 @@ fn menu_item(entry: Entry, choose: impl Fn(Entry) + Copy + 'static) -> impl Into
         Entry::OpenFolder => ("Open folder…".to_string(), None, false),
         Entry::Global => (
             "Global".to_string(),
-            Some("~/.config/graph".to_string()),
+            Some("~/.config/dive".to_string()),
             false,
         ),
         Entry::Recent { name, display, .. } => (name.clone(), Some(display.clone()), true),

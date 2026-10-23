@@ -1,6 +1,6 @@
 use super::Emit;
 use async_trait::async_trait;
-use graph_core::pipeline::{AskOutcome, AskRequest, Interlocutor};
+use dive_core::pipeline::{AskOutcome, AskRequest, Interlocutor};
 use loon_dive_ipc::RunEvent;
 use serde_json::Value;
 use std::collections::HashMap;

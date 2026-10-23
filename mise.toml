@@ -9,12 +9,12 @@ cargo-binstall = "1.25.3"
 git-cliff = "2.13.1"
 
 [tasks.dev]
-description = "Run Dive with the UI hot-reloading; signs each rebuild with GRAPH_DEV_SIGN_IDENTITY when set, so Keychain \"Always Allow\" survives rebuilds"
+description = "Run Dive with the UI hot-reloading; signs each rebuild with DIVE_DEV_SIGN_IDENTITY (or GRAPH_DEV_SIGN_IDENTITY) when set, so Keychain \"Always Allow\" survives rebuilds"
 dir = "crates/app"
 run = "cargo tauri dev --runner {{config_root}}/scripts/cargo-signed.sh"
 
 [tasks.build]
-description = "Build Dive.app for this machine; signs it with GRAPH_DEV_SIGN_IDENTITY when set"
+description = "Build Dive.app for this machine; signs it with DIVE_DEV_SIGN_IDENTITY (or GRAPH_DEV_SIGN_IDENTITY) when set"
 dir = "crates/app"
 run = ["cargo tauri build --bundles app", "{{config_root}}/scripts/dev-sign.sh"]
 
@@ -28,7 +28,7 @@ run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
 description = "Run all workspace tests (never touching the real Keychain)"
-env = { GRAPH_SECRET_STORE = "none" }
+env = { DIVE_SECRET_STORE = "none" }
 run = "cargo test --workspace"
 
 [tasks.lint]

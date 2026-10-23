@@ -141,7 +141,7 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 pub fn terminal(name: &str, values: &[(String, String)]) -> String {
-    let mut line = format!("graph tool test {name}");
+    let mut line = format!("dive tool test {name}");
     for (key, value) in values {
         let value = value.trim();
         if value.is_empty() {
@@ -257,7 +257,7 @@ mod tests {
         ];
         assert_eq!(
             terminal("user__changelog_section", &values),
-            "graph tool test user__changelog_section --input version=v0.16.0 --input 'title=it'\\''s done'"
+            "dive tool test user__changelog_section --input version=v0.16.0 --input 'title=it'\\''s done'"
         );
     }
 

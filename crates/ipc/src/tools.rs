@@ -152,12 +152,12 @@ mod tests {
                     "Bearer ${LINEAR_API_KEY}".to_string(),
                 )],
                 env: Vec::new(),
-                saved_in: Some("./.graph/config.toml".to_string()),
+                saved_in: Some("./.dive/config.toml".to_string()),
                 everywhere: false,
             }],
-            config_path: "~/.config/graph/config.toml".to_string(),
-            project_config: "./.graph/config.toml".to_string(),
-            global_config: "~/.config/graph/config.toml".to_string(),
+            config_path: "~/.config/dive/config.toml".to_string(),
+            project_config: "./.dive/config.toml".to_string(),
+            global_config: "~/.config/dive/config.toml".to_string(),
         };
         let text = serde_json::to_string(&catalog).unwrap();
         assert_eq!(serde_json::from_str::<ToolCatalog>(&text).unwrap(), catalog);

@@ -1,4 +1,4 @@
-use graph_runtime::workbench::{ArtifactKind, NetworkView, Start};
+use dive_runtime::workbench::{ArtifactKind, NetworkView, Start};
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftItem, DraftKind,
     DraftNetwork, DraftNode, DraftRestate, DraftStart, DraftTest, FactState, NodeSecret,
@@ -24,7 +24,7 @@ fn kind(kind: ArtifactKind) -> DraftKind {
 }
 
 pub fn network(view: &NetworkView) -> DraftNetwork {
-    use graph_runtime::workbench::NodeStatus as Status;
+    use dive_runtime::workbench::NodeStatus as Status;
     DraftNetwork {
         restate: view.restate.as_ref().map(|restate| DraftRestate {
             outcome: restate.outcome.clone(),
@@ -112,10 +112,10 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                     label: fact.label.clone(),
                     text: fact.text.clone(),
                     state: match fact.state {
-                        graph_runtime::workbench::FactState::Known => FactState::Known,
-                        graph_runtime::workbench::FactState::Guess => FactState::Guess,
-                        graph_runtime::workbench::FactState::Asking => FactState::Asking,
-                        graph_runtime::workbench::FactState::Missing => FactState::Missing,
+                        dive_runtime::workbench::FactState::Known => FactState::Known,
+                        dive_runtime::workbench::FactState::Guess => FactState::Guess,
+                        dive_runtime::workbench::FactState::Asking => FactState::Asking,
+                        dive_runtime::workbench::FactState::Missing => FactState::Missing,
                     },
                     previous: fact.previous.clone(),
                 })
@@ -123,7 +123,7 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
             confirmed: interview.confirmed,
         }),
         designs: view.designs.as_ref().map(|designs| {
-            let design = |design: &graph_runtime::workbench::Design| DraftDesign {
+            let design = |design: &dive_runtime::workbench::Design| DraftDesign {
                 title: design.title.clone(),
                 model: design.model.clone(),
                 nodes: design
@@ -154,11 +154,11 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
     }
 }
 
-pub fn plan_item(doc: &graph_core::pipeline::doc::PlanDoc, dirty: bool) -> DraftItem {
+pub fn plan_item(doc: &dive_core::pipeline::doc::PlanDoc, dirty: bool) -> DraftItem {
     DraftItem {
         kind: DraftKind::Plan,
-        yaml: graph_core::pipeline::authoring::to_yaml(doc).unwrap_or_default(),
-        problems: graph_core::pipeline::authoring::static_problems(doc),
+        yaml: dive_core::pipeline::authoring::to_yaml(doc).unwrap_or_default(),
+        problems: dive_core::pipeline::authoring::static_problems(doc),
         tested: false,
         last_run: None,
         dirty,

@@ -54,12 +54,12 @@ mod tests {
                 missing: vec!["ANTHROPIC_API_KEY".to_string()],
             }],
             layers: vec![LayerInfo {
-                path: "~/.config/graph/config.toml".to_string(),
+                path: "~/.config/dive/config.toml".to_string(),
                 exists: true,
                 version: Some(4),
             }],
             notices: Vec::new(),
-            data_dir: "~/.local/share/graph".to_string(),
+            data_dir: "~/.local/share/dive".to_string(),
         };
         let text = serde_json::to_string(&info).unwrap();
         assert_eq!(serde_json::from_str::<ConfigInfo>(&text).unwrap(), info);

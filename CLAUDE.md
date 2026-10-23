@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Dive is the desktop app for [graph](https://github.com/tylerdavis/graph): Tauri 2 core plus a Leptos (wasm) UI, running graph's engine in-process through `graph-runtime` over the same files the `graph` CLI reads (a project's `./.graph` layered over `~/.config/graph`). Repo: `ssh://git@code.home.davis.cool/tmd/graph-desktop.git` (Forgejo).
+Loon Dive is the desktop app for [Dive](https://github.com/loon-rocks/dive): Tauri 2 core plus a Leptos (wasm) UI, running Dive's engine in-process through `dive-runtime` over the same files the `graph` CLI reads (a project's `./.graph` layered over `~/.config/graph`). Repo: `ssh://git@code.home.davis.cool/tmd/graph-desktop.git` (Forgejo).
 
 ## Commands
 
@@ -21,17 +21,17 @@ cargo check --manifest-path crates/ui/Cargo.toml --target wasm32-unknown-unknown
 - Releases are automatic: `.forgejo/workflows/ci.yaml` runs lint and test on the Mac runner for every PR and push. A push to `main` with releasable commits (`feat`/`fix`/`perf`/`refactor`/`revert`/breaking) publishes the next `v0.x.y` Forgejo release via `mise run release:ci`. Breaking commits bump the minor version, everything else the patch (`cliff.toml`). Never release 1.0 from CI; Tyler makes that call. Commit types therefore decide whether a merge ships, so type them for the user-visible effect.
 - `dev`, `build` and `shots` can't run at once: they share the UI's `dist/`.
 - `check-colours.sh` fails on any hex colour outside `crates/ui/styles/tokens.css`. Every colour is a token, with light and Dimmed dark values.
-- `graph-runtime` and friends are git dependencies on graph's `dev/desktop` branch; `Cargo.lock` pins the commit. After a graph change merges to `dev/desktop`, `cargo update -p graph-runtime` (and the other graph crates) picks it up. Graph-side changes are made in the graph repo as PRs against `dev/desktop`, never here.
+- `dive-runtime` and friends are git dependencies on Dive's `dev/desktop` branch; `Cargo.lock` pins the commit. After a Dive change merges to `dev/desktop`, `cargo update -p dive-runtime` (and the other graph crates) picks it up. Graph-side changes are made in the graph repo as PRs against `dev/desktop`, never here.
 
 ## Architecture
 
 | Path | What |
 |---|---|
-| `crates/app` | Tauri core. One module per section (`agents.rs`, `plans.rs`, `tools.rs`, `packs.rs`, `secrets.rs`, …) exposing `#[tauri::command]`s, all registered in `main.rs`'s `generate_handler!`. `bridge/` adapts graph-runtime to the window: the event channel sink, `ask` questions (`interlocutor.rs`), turns, plan runs, cancellation. `shots.rs`/`snapshot.rs`/`screenshot.rs` are the screenshot harness. |
+| `crates/app` | Tauri core. One module per section (`agents.rs`, `plans.rs`, `tools.rs`, `packs.rs`, `secrets.rs`, …) exposing `#[tauri::command]`s, all registered in `main.rs`'s `generate_handler!`. `bridge/` adapts dive-runtime to the window: the event channel sink, `ask` questions (`interlocutor.rs`), turns, plan runs, cancellation. `shots.rs`/`snapshot.rs`/`screenshot.rs` are the screenshot harness. |
 | `crates/ipc` | serde types shared by core and UI, one module per section. |
 | `crates/ui` | Leptos UI. `ipc.rs` wraps every command (`invoke`, `invoke_streaming`); `ds/` is the design system (chips, rows, cards, nodes, headers, icons such as `PackName`/`OfficialBadge`, the `yaml` highlighter); `shell/` is nav, panes and the ⌘K palette; one directory per section (`chats`, `agents`, `plans`, `tools`, `packs`, `settings`), each with a `*State` of `RwSignal`s, a `list.rs` for the left pane and a `page.rs` for the main column. Styles are plain CSS in `styles/`. |
 
-Adding a backend capability touches three places: the command in `crates/app` (plus `generate_handler!`), its types in `crates/ipc`, and the wrapper in `crates/ui/src/ipc.rs`. Anything the CLI also does belongs in `graph-runtime` first.
+Adding a backend capability touches three places: the command in `crates/app` (plus `generate_handler!`), its types in `crates/ipc`, and the wrapper in `crates/ui/src/ipc.rs`. Anything the CLI also does belongs in `dive-runtime` first.
 
 The left pane slot has `overflow: hidden` (it animates width), so popovers opened from the nav must stay inside its 232px width.
 

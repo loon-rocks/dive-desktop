@@ -1,7 +1,7 @@
 use super::*;
-use graph_core::trace::Call;
-use graph_core::EntryUsage;
-use graph_llm::types::ToolCall;
+use dive_core::trace::Call;
+use dive_core::EntryUsage;
+use dive_llm::types::ToolCall;
 
 const SENTINEL: &str = "PERSONAL-SENTINEL";
 
@@ -119,8 +119,8 @@ fn a_thread_keeps_its_structure_and_drops_every_message_and_payload() {
 fn item_files_land_under_their_scrubbed_path() {
     let home = dirs::home_dir().unwrap();
     assert_eq!(
-        item_entry(&home.join("proj/.graph/tools/echo.yaml")),
-        "items/~/proj/.graph/tools/echo.yaml"
+        item_entry(&home.join("proj/.dive/tools/echo.yaml")),
+        "items/~/proj/.dive/tools/echo.yaml"
     );
     assert_eq!(
         item_entry(Path::new("/opt/plans/a.yaml")),
@@ -197,29 +197,29 @@ fn snapshot_zips_hold_every_file_and_only_plain_zip_names_reveal() {
 async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("proj");
-    std::fs::create_dir_all(root.join(".graph/tools")).unwrap();
+    std::fs::create_dir_all(root.join(".dive/tools")).unwrap();
     std::fs::write(
-        root.join(".graph/config.toml"),
+        root.join(".dive/config.toml"),
         format!(
             "version = 4\n[settings]\ndata_dir = \"{}\"\n[tools]\npaths = [\"{}\"]\n",
             dir.path().join("data").display(),
-            root.join(".graph/tools").display()
+            root.join(".dive/tools").display()
         ),
     )
     .unwrap();
     std::fs::write(
-        root.join(".graph/tools/echo.yaml"),
+        root.join(".dive/tools/echo.yaml"),
         "name: echo\ndescription: ITEM-MARKER\nkind: exec\ncommand: echo\nargs: ['{}']\n",
     )
     .unwrap();
     let runtime: std::sync::Arc<Runtime> =
-        match crate::workspace::load(&root, graph_runtime::runtime::RuntimeOptions::default()) {
+        match crate::workspace::load(&root, dive_runtime::runtime::RuntimeOptions::default()) {
             crate::workspace::Loaded::Ready(runtime) => std::sync::Arc::from(runtime),
             crate::workspace::Loaded::Failed(problems) => panic!("{problems:?}"),
         };
     let store = runtime.store().unwrap();
     let meta = store.create_thread(SENTINEL, "chat", None).await.unwrap();
-    let new = |message: ChatMessage| graph_core::NewEntry {
+    let new = |message: ChatMessage| dive_core::NewEntry {
         author: "chat".into(),
         body: EntryBody::Message { message },
         ms: None,

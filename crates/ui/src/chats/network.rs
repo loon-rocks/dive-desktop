@@ -533,8 +533,8 @@ pub fn save_path(node: &DraftNode, scope: Option<SaveScope>) -> String {
         DraftKind::Agent => "agents",
     };
     let root = match scope {
-        Some(SaveScope::Everywhere) => "~/.config/graph",
-        _ => "./.graph",
+        Some(SaveScope::Everywhere) => "~/.config/dive",
+        _ => "./.dive",
     };
     let name = node.name.strip_prefix("builtin__").unwrap_or(&node.name);
     format!("{root}/{dir}/{name}.yaml")
@@ -594,7 +594,7 @@ pub fn SaveView(
                 let path_node = node.clone();
                 let tag = if edit { write_tag(&node) } else { "new" };
                 let replaced = (edit && node.origin == "pack").then(|| view! {
-                    <span class="write-note">"graph pack update would replace it"</span>
+                    <span class="write-note">"dive pack update would replace it"</span>
                 });
                 view! {
                     <label class="write">
@@ -1020,7 +1020,7 @@ mod tests {
         assert_eq!(order, ["section", "digest", "desk"]);
         assert_eq!(
             save_path(&nodes[2], Some(SaveScope::Everywhere)),
-            "~/.config/graph/tools/section.yaml"
+            "~/.config/dive/tools/section.yaml"
         );
     }
 }

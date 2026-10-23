@@ -1,15 +1,15 @@
-use graph_core::agent::doc::{AgentDoc, AgentSource};
-use graph_runtime::runtime::Runtime;
+use dive_core::agent::doc::{AgentDoc, AgentSource};
+use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{AgentInfo, Origin};
 
 pub fn official_pack(runtime: &Runtime, name: &str) -> bool {
     runtime.packs.packs.iter().any(|pack| {
-        pack.loaded.source.name == name && pack.entry.git == graph_config::pack::DEFAULT_REPO
+        pack.loaded.source.name == name && pack.entry.git == dive_config::pack::DEFAULT_REPO
     })
 }
 
 pub fn builtin_names() -> Vec<String> {
-    graph_core::agent::doc::builtin_agents(&graph_runtime::workbench::agents::builtin_sources())
+    dive_core::agent::doc::builtin_agents(&dive_runtime::workbench::agents::builtin_sources())
         .into_iter()
         .map(|doc| doc.name)
         .collect()
@@ -60,7 +60,7 @@ pub fn infos(runtime: &Runtime) -> Vec<AgentInfo> {
         .iter()
         .map(|doc| info(runtime, &doc))
         .collect();
-    let extra: Vec<AgentInfo> = graph_runtime::workbench::agents::workbench_only()
+    let extra: Vec<AgentInfo> = dive_runtime::workbench::agents::workbench_only()
         .iter()
         .filter(|doc| !infos.iter().any(|known| known.name == doc.name))
         .map(|doc| info(runtime, doc))

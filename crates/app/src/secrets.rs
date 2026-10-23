@@ -1,7 +1,7 @@
 use anyhow::{bail, Result};
-use graph_core::secrets::references::Reference;
-use graph_runtime::runtime::Workspace;
-use graph_runtime::secrets::{self, Layer, SecretScope as Scope, SecretStatus, Secrets};
+use dive_core::secrets::references::Reference;
+use dive_runtime::runtime::Workspace;
+use dive_runtime::secrets::{self, Layer, SecretScope as Scope, SecretStatus, Secrets};
 use loon_dive_ipc::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, SecretsView};
 use std::path::Path;
 
@@ -63,7 +63,7 @@ fn layer(layer: Layer) -> SecretLayer {
 }
 
 pub fn is_global(root: &Path) -> bool {
-    graph_runtime::ops::models::Layers::of(&Workspace::new(root)).global_workspace
+    dive_runtime::ops::models::Layers::of(&Workspace::new(root)).global_workspace
 }
 
 pub fn scope_in(root: &Path, requested: SecretScope) -> Scope {
@@ -146,7 +146,7 @@ mod tests {
     fn reference(file: &str, field: &str, pack: Option<&str>) -> Reference {
         Reference {
             name: "TOKEN".to_string(),
-            kind: graph_core::secrets::references::ReferenceKind::Config,
+            kind: dive_core::secrets::references::ReferenceKind::Config,
             file: file.to_string(),
             field: field.to_string(),
             pack: pack.map(str::to_string),
@@ -161,7 +161,7 @@ mod tests {
         let config = secret_use(
             root,
             &reference(
-                "/work/app/.graph/config.toml",
+                "/work/app/.dive/config.toml",
                 "mcp.linear.headers.Authorization",
                 None,
             ),
@@ -185,7 +185,7 @@ mod tests {
         );
         let tool = secret_use(
             root,
-            &reference("/work/app/.graph/tools/post.toml", "env.KEY", None),
+            &reference("/work/app/.dive/tools/post.toml", "env.KEY", None),
         );
         assert_eq!(
             (tool.owner.as_str(), tool.field.as_str()),

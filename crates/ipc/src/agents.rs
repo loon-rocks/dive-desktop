@@ -41,10 +41,10 @@ mod tests {
             subagents: Vec::new(),
             handoffs: vec!["release_notes".to_string()],
             origin: Origin::User,
-            source: "~/.config/graph/agents/triage.yaml".to_string(),
+            source: "~/.config/dive/agents/triage.yaml".to_string(),
             official: false,
             overrides: false,
-            path: Some("/Users/me/.config/graph/agents/triage.yaml".to_string()),
+            path: Some("/Users/me/.config/dive/agents/triage.yaml".to_string()),
             yaml: "name: triage\n".to_string(),
             system_prompt: "You route questions.".to_string(),
         };

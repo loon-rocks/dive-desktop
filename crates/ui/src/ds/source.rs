@@ -42,13 +42,13 @@ mod tests {
             official: false,
         };
         let user = Source::User {
-            location: "./.graph/tools/".to_string(),
+            location: "./.dive/tools/".to_string(),
         };
         assert!(official.official() && official.read_only());
         assert!(!community.official() && community.read_only());
         assert!(!user.official() && !user.read_only() && !user.is_draft());
         assert!(Source::NotSaved.is_draft() && !Source::NotSaved.read_only());
         assert_eq!(official.label(), "github pack");
-        assert_eq!(user.label(), "User · ./.graph/tools/");
+        assert_eq!(user.label(), "User · ./.dive/tools/");
     }
 }

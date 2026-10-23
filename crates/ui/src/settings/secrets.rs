@@ -265,7 +265,7 @@ pub fn SecretsTab(state: SecretsState) -> impl IntoView {
             }}
         </ul>
         <p class="secret-foot">
-            "Listed from this workspace's config layers, tools and installed packs' requirements. In a terminal: "<code>"graph secret set NAME"</code>"."
+            "Listed from this workspace's config layers, tools and installed packs' requirements. In a terminal: "<code>"dive secret set NAME"</code>"."
         </p>
     }
 }
@@ -653,7 +653,7 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
             move || {
                 let keeps = format!("config keeps ${{{}}}", shown_name());
                 if fresh && scope.get() == SecretScope::Project {
-                    format!("adds a [project] id to .graph/config.toml; {keeps}")
+                    format!("adds a [project] id to .dive/config.toml; {keeps}")
                 } else {
                     format!("none; {keeps}")
                 }
@@ -662,8 +662,8 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
         let command = {
             let shown_name = shown_name.clone();
             move || match scope.get() {
-                SecretScope::Shared => format!("graph secret set {}", shown_name()),
-                SecretScope::Project => format!("graph secret set {} --project", shown_name()),
+                SecretScope::Shared => format!("dive secret set {}", shown_name()),
+                SecretScope::Project => format!("dive secret set {} --project", shown_name()),
             }
         };
         let choice = move |value: SecretScope, title: &'static str, detail: String| {

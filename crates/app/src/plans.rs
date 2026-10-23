@@ -1,12 +1,12 @@
-use graph_runtime::ops::plan::{self, PlanSummary};
-use graph_runtime::runtime::Runtime;
+use dive_runtime::ops::plan::{self, PlanSummary};
+use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{BrokenPlan, Origin, PlanBrowse, PlanItem, PlanView, RecordedShape, StepItem};
 
-pub fn mode(finish: &graph_core::pipeline::Finish) -> &'static str {
+pub fn mode(finish: &dive_core::pipeline::Finish) -> &'static str {
     match finish {
-        graph_core::pipeline::Finish::Silent => "silent",
-        graph_core::pipeline::Finish::Output(_) => "output",
-        graph_core::pipeline::Finish::Solver(_) => "solver",
+        dive_core::pipeline::Finish::Silent => "silent",
+        dive_core::pipeline::Finish::Output(_) => "output",
+        dive_core::pipeline::Finish::Solver(_) => "solver",
     }
 }
 
@@ -38,7 +38,7 @@ pub struct Shape {
     output: serde_json::Value,
 }
 
-pub fn step_items(doc: &graph_core::pipeline::doc::PlanDoc) -> Vec<StepItem> {
+pub fn step_items(doc: &dive_core::pipeline::doc::PlanDoc) -> Vec<StepItem> {
     doc.steps
         .iter()
         .map(|step| StepItem {
@@ -50,17 +50,17 @@ pub fn step_items(doc: &graph_core::pipeline::doc::PlanDoc) -> Vec<StepItem> {
         .collect()
 }
 
-pub fn output_templates(finish: &graph_core::pipeline::Finish) -> serde_json::Value {
+pub fn output_templates(finish: &dive_core::pipeline::Finish) -> serde_json::Value {
     match finish {
-        graph_core::pipeline::Finish::Silent => serde_json::Value::Null,
-        graph_core::pipeline::Finish::Output(map) => serde_json::Value::Object(map.clone()),
-        graph_core::pipeline::Finish::Solver(solver) => {
+        dive_core::pipeline::Finish::Silent => serde_json::Value::Null,
+        dive_core::pipeline::Finish::Output(map) => serde_json::Value::Object(map.clone()),
+        dive_core::pipeline::Finish::Solver(solver) => {
             serde_json::Value::Object(solver.data.clone())
         }
     }
 }
 
-fn doc_shape(doc: &graph_core::pipeline::doc::PlanDoc) -> Shape {
+fn doc_shape(doc: &dive_core::pipeline::doc::PlanDoc) -> Shape {
     Shape {
         mode: mode(&doc.finish).to_string(),
         agent_steps: agent_steps(
@@ -88,7 +88,7 @@ fn shape(runtime: &Runtime, identifier: &str) -> Shape {
 }
 
 fn overrides_builtin(identifier: &str) -> bool {
-    graph_core::pipeline::doc::builtin_plan_docs()
+    dive_core::pipeline::doc::builtin_plan_docs()
         .iter()
         .any(|doc| doc.identifier == identifier)
 }

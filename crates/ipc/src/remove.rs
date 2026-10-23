@@ -22,7 +22,7 @@ mod tests {
                 kind: DraftKind::Tool,
                 name: "user__echo".to_string(),
             },
-            path: "/w/.graph/tools/echo.yaml".to_string(),
+            path: "/w/.dive/tools/echo.yaml".to_string(),
             overrides: false,
             takes_over: None,
             users: vec![EditItem {

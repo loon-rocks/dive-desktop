@@ -1021,7 +1021,7 @@ mod tests {
     #[test]
     fn tools_collect_readers_across_every_plan_that_calls_them() {
         let plan = PlanItem {
-            identifier: "graph_review_core".into(),
+            identifier: "dive_review_core".into(),
             name: String::new(),
             description: String::new(),
             steps: 3,
@@ -1042,7 +1042,7 @@ mod tests {
         assert_eq!(
             count.readers(),
             vec![Reader::Plan {
-                plan: "graph_review_core".into(),
+                plan: "dive_review_core".into(),
                 step: "E5".into()
             }]
         );

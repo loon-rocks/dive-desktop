@@ -1,10 +1,10 @@
-use graph_config::ModelPrice;
-use graph_core::agent::doc::AgentSource;
-use graph_core::trace::Call;
-use graph_core::{EntryBody, ThreadEntry};
-use graph_llm::types::ChatMessage;
-use graph_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
-use graph_runtime::runtime::Runtime;
+use dive_config::ModelPrice;
+use dive_core::agent::doc::AgentSource;
+use dive_core::trace::Call;
+use dive_core::{EntryBody, ThreadEntry};
+use dive_llm::types::ChatMessage;
+use dive_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
+use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
     AgentSummary, AgentUsage, DraftFact, EntryView, FactState, NestedCall, NestedModel,
     ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
@@ -24,7 +24,7 @@ pub fn summary(thread: &RuntimeSummary) -> ThreadSummary {
 }
 
 pub fn roles(runtime: &Runtime) -> BTreeMap<String, String> {
-    graph_runtime::workbench::agents::workbench_only()
+    dive_runtime::workbench::agents::workbench_only()
         .into_iter()
         .chain(runtime.agent_set().iter())
         .map(|doc| (doc.name.clone(), doc.model.clone()))
@@ -41,7 +41,7 @@ pub fn decision_roles(runtime: &Runtime) -> Vec<String> {
                 .resolve(role)
                 .and_then(|choice| config.providers.get(&choice.provider))
                 .is_some_and(|provider| {
-                    provider.kind.model_kind() == graph_config::ModelKind::Decision
+                    provider.kind.model_kind() == dive_config::ModelKind::Decision
                 })
         })
         .collect()
@@ -75,7 +75,7 @@ pub fn view(
 
 pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> Vec<AgentUsage> {
     let mut rows: Vec<(AgentUsage, bool)> = Vec::new();
-    let mut add = |agent: &str, used: &graph_core::EntryUsage| {
+    let mut add = |agent: &str, used: &dive_core::EntryUsage| {
         let index = match rows.iter().position(|(row, _)| row.agent == agent) {
             Some(index) => index,
             None => {
@@ -661,7 +661,7 @@ pub fn thread_folder(data_dir: &std::path::Path, id: &str) -> Result<std::path::
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graph_llm::types::ToolCall;
+    use dive_llm::types::ToolCall;
     use serde_json::json;
 
     fn entry(seq: u64, author: &str, body: EntryBody) -> ThreadEntry {
@@ -855,7 +855,7 @@ mod tests {
                     thinking: Vec::new(),
                 }),
             );
-            entry.usage = Some(graph_core::EntryUsage {
+            entry.usage = Some(dive_core::EntryUsage {
                 model: model.into(),
                 input_tokens: input,
                 output_tokens: output,
@@ -871,7 +871,7 @@ mod tests {
         ];
         let prices = std::collections::BTreeMap::from([(
             "priced".to_string(),
-            graph_config::ModelPrice {
+            dive_config::ModelPrice {
                 input: 3.0,
                 output: 15.0,
                 cache_write: None,
@@ -907,7 +907,7 @@ mod tests {
                     "triage",
                     message(ChatMessage::Assistant {
                         content: None,
-                        tool_calls: vec![graph_llm::types::ToolCall {
+                        tool_calls: vec![dive_llm::types::ToolCall {
                             id: "c1".into(),
                             name: "t".into(),
                             arguments: json!({}),
@@ -936,7 +936,7 @@ mod tests {
         );
         said.at = 5_000;
         said.ms = Some(1400);
-        said.usage = Some(graph_core::EntryUsage {
+        said.usage = Some(dive_core::EntryUsage {
             model: "haiku".into(),
             input_tokens: 2000,
             output_tokens: 100,
@@ -1225,7 +1225,7 @@ mod tests {
 
     #[test]
     fn a_tool_result_s_nested_calls_are_priced_and_counted_for_the_agent_that_made_them() {
-        let used = |model: &str, input: u64| graph_core::EntryUsage {
+        let used = |model: &str, input: u64| dive_core::EntryUsage {
             model: model.into(),
             input_tokens: input,
             output_tokens: 10,

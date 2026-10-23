@@ -1,4 +1,4 @@
-use graph_runtime::cancel::CancelHandle;
+use dive_runtime::cancel::CancelHandle;
 use loon_dive_ipc::{ActivityItem, RunState};
 use std::collections::BTreeMap;
 use std::sync::Mutex;

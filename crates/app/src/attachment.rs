@@ -1,8 +1,8 @@
 use crate::draft;
 use crate::edit;
-use graph_runtime::attachment::AttachmentHost;
-use graph_runtime::evidence::EvidenceAttachment;
-use graph_runtime::workbench::attachment::{NetworkAttachment, NetworkState};
+use dive_runtime::attachment::AttachmentHost;
+use dive_runtime::evidence::EvidenceAttachment;
+use dive_runtime::workbench::attachment::{NetworkAttachment, NetworkState};
 use loon_dive_ipc::{AttachmentState, AttachmentView, NetworkAttachmentView};
 use std::sync::{Arc, OnceLock};
 

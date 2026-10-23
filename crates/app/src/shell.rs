@@ -1,5 +1,5 @@
 use crate::workspace::{self, Loaded, Remembered};
-use graph_runtime::runtime::{Runtime, RuntimeOptions};
+use dive_runtime::runtime::{Runtime, RuntimeOptions};
 use loon_dive_ipc::{WorkspaceState, WorkspaceStatus};
 use std::path::PathBuf;
 use std::sync::Arc;

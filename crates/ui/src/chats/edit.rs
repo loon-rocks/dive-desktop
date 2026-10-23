@@ -63,7 +63,7 @@ pub fn destination(node: &DraftNode) -> (String, Option<&'static str>) {
                 "{} pack copy",
                 node.pack.clone().unwrap_or_else(|| "The".to_string())
             ),
-            Some("graph pack update would replace it"),
+            Some("dive pack update would replace it"),
         ),
         "builtin" => (
             "Built-in \u{b7} saving writes a project override".to_string(),
@@ -436,7 +436,7 @@ mod tests {
             secrets: Vec::new(),
             origin: origin.into(),
             pack: (origin == "pack").then(|| "web".into()),
-            path: (origin != "builtin").then(|| "~/.config/graph/plans/x.yaml".into()),
+            path: (origin != "builtin").then(|| "~/.config/dive/plans/x.yaml".into()),
             base: Some(if changed { "a" } else { "b" }.into()),
             changed,
         }
@@ -523,14 +523,14 @@ mod tests {
         let file = node("scored_search", "file", true, NodeStatus::Drafted);
         assert_eq!(
             destination(&file).0,
-            "Its own file \u{b7} ~/.config/graph/plans/x.yaml"
+            "Its own file \u{b7} ~/.config/dive/plans/x.yaml"
         );
         let pack = node("search", "pack", true, NodeStatus::Drafted);
         assert_eq!(
             destination(&pack),
             (
                 "web pack copy".to_string(),
-                Some("graph pack update would replace it")
+                Some("dive pack update would replace it")
             )
         );
         let builtin = node("infer", "builtin", true, NodeStatus::Drafted);

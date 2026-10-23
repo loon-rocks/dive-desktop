@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Requirements {
-    pub graph: Option<String>,
+    pub dive: Option<String>,
     pub os: Vec<String>,
     pub binaries: Vec<String>,
     pub env: Vec<String>,
@@ -88,7 +88,7 @@ mod tests {
             git: "github.com/tylerdavis/graph-packs".to_string(),
             official: true,
             license: Some("MIT".to_string()),
-            dir: "~/.config/graph/packs/github".to_string(),
+            dir: "~/.config/dive/packs/github".to_string(),
             requires: Requirements {
                 binaries: vec!["gh".to_string()],
                 ..Default::default()

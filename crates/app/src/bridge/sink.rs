@@ -1,7 +1,7 @@
 use super::Emit;
 use crate::attachment::Attached;
-use graph_core::usage::UsageReport;
-use graph_core::{EventSink, RunStart};
+use dive_core::usage::UsageReport;
+use dive_core::{EventSink, RunStart};
 use loon_dive_ipc::RunEvent;
 use serde_json::Value;
 use std::sync::Arc;
@@ -34,11 +34,11 @@ pub fn top_level_agent(site: &str) -> bool {
     site.starts_with("agent:") && !site.contains('/')
 }
 
-pub fn model_call_event(call: &graph_core::usage::ModelCallEvent) -> RunEvent {
+pub fn model_call_event(call: &dive_core::usage::ModelCallEvent) -> RunEvent {
     let nested = !top_level_agent(&call.site);
     RunEvent::ModelCall {
         role: call.role.clone(),
-        decision: call.kind == graph_config::ModelKind::Decision,
+        decision: call.kind == dive_config::ModelKind::Decision,
         model: call.model.clone(),
         input_tokens: call.usage.input_tokens
             + call.usage.cache_creation_input_tokens
@@ -63,7 +63,7 @@ impl EventSink for ChannelSink {
         }
     }
 
-    fn model_call(&self, call: &graph_core::usage::ModelCallEvent) {
+    fn model_call(&self, call: &dive_core::usage::ModelCallEvent) {
         (self.emit)(model_call_event(call));
     }
 

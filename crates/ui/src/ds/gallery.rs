@@ -127,19 +127,19 @@ fn sample(kind: Kind) -> Sample {
             short: "release_notes",
             full: "release_notes",
             description: "Writes release notes from merged PRs.",
-            folder: "./.graph/agents/",
+            folder: "./.dive/agents/",
         },
         Kind::Plan => Sample {
             short: "unreleased_changes",
             full: "plan__unreleased_changes",
             description: "Latest release and the commits since it.",
-            folder: "./.graph/plans/",
+            folder: "./.dive/plans/",
         },
         Kind::Tool => Sample {
             short: "gh_pr_meta",
             full: "github__tool__gh_pr_meta",
             description: "Title, labels and author of a pull request.",
-            folder: "./.graph/tools/",
+            folder: "./.dive/tools/",
         },
     }
 }

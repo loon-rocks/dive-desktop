@@ -13,7 +13,7 @@ pub fn default_path(home: &Path) -> PathBuf {
 pub fn resolve(value: Option<&OsStr>, debug: bool, home: Option<&Path>) -> Option<PathBuf> {
     match value {
         Some(value) if value.is_empty() || value == "off" => None,
-        Some(value) => Some(graph_config::expand_tilde(Path::new(value))),
+        Some(value) => Some(dive_config::expand_tilde(Path::new(value))),
         None if debug => home.map(default_path),
         None => None,
     }

@@ -159,7 +159,7 @@ mod tests {
                 kind,
                 name: name.to_string(),
             },
-            path: "~/w/.graph/x.yaml".to_string(),
+            path: "~/w/.dive/x.yaml".to_string(),
             overrides,
             takes_over: takes_over.map(str::to_string),
             users: vec![
@@ -181,7 +181,7 @@ mod tests {
         assert_eq!(title(&removal), "Delete \u{201c}echo\u{201d}?");
         assert_eq!(
             detail(&removal),
-            "This deletes ~/w/.graph/x.yaml. It can't be undone."
+            "This deletes ~/w/.dive/x.yaml. It can't be undone."
         );
         assert!(users_label(&removal).contains("fail until you update them"));
         assert_eq!(users(&removal), ["plan caller", "agent helper"]);
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(title(&removal), "Delete override of \u{201c}chat\u{201d}?");
         assert_eq!(
             detail(&removal),
-            "This deletes ~/w/.graph/x.yaml and brings back the built-in agent."
+            "This deletes ~/w/.dive/x.yaml and brings back the built-in agent."
         );
         assert!(users_label(&removal).contains("switch to the built-in"));
     }
@@ -204,11 +204,11 @@ mod tests {
             DraftKind::Plan,
             "caller",
             false,
-            Some("~/.config/graph/plans/caller.yaml"),
+            Some("~/.config/dive/plans/caller.yaml"),
         );
         assert_eq!(
             detail(&removal),
-            "This deletes ~/w/.graph/x.yaml. The plan at ~/.config/graph/plans/caller.yaml takes over."
+            "This deletes ~/w/.dive/x.yaml. The plan at ~/.config/dive/plans/caller.yaml takes over."
         );
     }
 }

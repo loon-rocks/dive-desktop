@@ -71,13 +71,13 @@ fn node(name: &str, kind: DraftKind, origin: &str, edited: bool, status: NodeSta
         DraftKind::Tool => (
             TOOL_BASE.to_string(),
             tool_edited(),
-            "~/.config/graph/packs/web/tools/search.yaml",
+            "~/.config/dive/packs/web/tools/search.yaml",
             Some("web".to_string()),
         ),
         _ => (
             PLAN_BASE.to_string(),
             plan_edited(),
-            "~/.config/graph/plans/scored_search.yaml",
+            "~/.config/dive/plans/scored_search.yaml",
             None,
         ),
     };

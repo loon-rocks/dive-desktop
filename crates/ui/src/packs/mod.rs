@@ -189,13 +189,8 @@ pub fn requirement_lines(pack: &PackInfo) -> Vec<Requirement> {
     let failing = |needle: &str| pack.unmet.iter().any(|problem| problem.contains(needle));
     let requires = &pack.requires;
     let mut lines = Vec::new();
-    if let Some(graph) = &requires.graph {
-        lines.push(requirement(
-            !failing("graph"),
-            "graph",
-            graph.clone(),
-            false,
-        ));
+    if let Some(dive) = &requires.dive {
+        lines.push(requirement(!failing("dive"), "dive", dive.clone(), false));
     }
     if !requires.os.is_empty() {
         lines.push(requirement(
@@ -263,7 +258,7 @@ mod tests {
             layer: "global".to_string(),
             official: true,
             requires: Requirements {
-                graph: Some(">=0.16".to_string()),
+                dive: Some(">=0.16".to_string()),
                 binaries: vec!["curl".to_string(), "jq".to_string()],
                 env: vec!["SLACK_BOT_TOKEN".to_string()],
                 ..Default::default()

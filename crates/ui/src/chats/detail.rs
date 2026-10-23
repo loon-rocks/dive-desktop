@@ -129,7 +129,7 @@ fn ThreadUsage(rows: Vec<AgentUsage>, wall: u64) -> impl IntoView {
         <section class="detail-panel thread-usage" aria-labelledby="thread-usage-title">
             <h2 id="thread-usage-title">"Usage"</h2>
             {if rows.is_empty() {
-                view! { <p class="hint">"No usage recorded yet. graph records it for turns from this version on."</p> }.into_any()
+                view! { <p class="hint">"No usage recorded yet. Dive records it for turns from this version on."</p> }.into_any()
             } else {
                 view! {
                     <dl class="usage-facts">
@@ -546,7 +546,7 @@ pub fn ChatDetail(
                 <section class="detail-panel thread-storage">
                     <p class="hint">
                         "Stored as entries.jsonl in the data directory, so "
-                        <code>{format!("graph chat --thread {id}")}</code>
+                        <code>{format!("dive chat --thread {id}")}</code>
                         " resumes it too."
                     </p>
                     <Button on_click=Callback::new(move |_| {

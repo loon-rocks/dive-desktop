@@ -134,7 +134,7 @@ fn shell_quote(text: &str) -> String {
 }
 
 pub fn command(identifier: &str, values: &[(String, String)]) -> String {
-    let mut out = format!("graph plan run {identifier}");
+    let mut out = format!("dive plan run {identifier}");
     for (name, value) in values {
         if !value.trim().is_empty() {
             out.push_str(&format!(
@@ -363,7 +363,7 @@ mod tests {
         ];
         assert_eq!(
             command("changelog_entry", &filled),
-            "graph plan run changelog_entry --input version=v0.17.0 --input 'note=two words'"
+            "dive plan run changelog_entry --input version=v0.17.0 --input 'note=two words'"
         );
     }
 

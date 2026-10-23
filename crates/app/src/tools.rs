@@ -1,8 +1,8 @@
 use anyhow::{bail, Context, Result};
-use graph_core::user_tools::UserToolDoc;
-use graph_core::user_tools::{ExecOutput, ToolKind};
-use graph_core::{NullSink, ToolDef, ToolRegistry};
-use graph_runtime::runtime::{Runtime, Workspace};
+use dive_core::user_tools::UserToolDoc;
+use dive_core::user_tools::{ExecOutput, ToolKind};
+use dive_core::{NullSink, ToolDef, ToolRegistry};
+use dive_runtime::runtime::{Runtime, Workspace};
 use loon_dive_ipc::{
     McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
     ToolSecret, TryResult,
@@ -44,8 +44,8 @@ pub fn secrets(kind: &ToolKind) -> Vec<ToolSecret> {
     };
     let mut found: Vec<ToolSecret> = Vec::new();
     for (key, value) in env {
-        for reference in graph_core::secrets::env_references(value.value()) {
-            if !graph_core::secrets::is_secret_name(reference.name)
+        for reference in dive_core::secrets::env_references(value.value()) {
+            if !dive_core::secrets::is_secret_name(reference.name)
                 || found.iter().any(|secret| secret.name == reference.name)
             {
                 continue;
@@ -121,7 +121,7 @@ fn source_text(doc: &UserToolDoc) -> Option<String> {
     if let Some(path) = &doc.path {
         return std::fs::read_to_string(path).ok();
     }
-    graph_core::user_tools::builtin_tool_sources()
+    dive_core::user_tools::builtin_tool_sources()
         .iter()
         .find(|raw| {
             serde_yaml::from_str::<serde_yaml::Value>(raw)
@@ -146,11 +146,11 @@ pub fn shown(root: &Path, path: &Path) -> String {
 }
 
 pub fn project_config(root: &Path) -> PathBuf {
-    root.join(".graph").join("config.toml")
+    dive_config::legacy::project_dir(root).join("config.toml")
 }
 
 pub fn global_config() -> PathBuf {
-    graph_config::expand_tilde(&graph_config::global_config_path())
+    dive_config::expand_tilde(&dive_config::global_config_path())
 }
 
 fn raw_pairs(layer: &Path, name: &str, key: &str) -> Vec<(String, String)> {
@@ -443,7 +443,7 @@ pub fn defining_layer(root: &Path, name: &str) -> Option<PathBuf> {
         .config_paths()
         .into_iter()
         .map(|path| {
-            let full = graph_config::expand_tilde(&path);
+            let full = dive_config::expand_tilde(&path);
             if full.is_relative() {
                 root.join(full)
             } else {
@@ -484,8 +484,8 @@ mod tests {
     fn project_paths_show_relative_to_the_workspace() {
         let root = Path::new("/work/graph");
         assert_eq!(
-            shown(root, &root.join(".graph/config.toml")),
-            "./.graph/config.toml"
+            shown(root, &root.join(".dive/config.toml")),
+            "./.dive/config.toml"
         );
     }
 

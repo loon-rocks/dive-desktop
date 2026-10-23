@@ -1,6 +1,6 @@
 # Dive
 
-A desktop app for [graph](https://github.com/tylerdavis/graph). It runs graph's engine in-process (`graph-runtime`) over the same files the `graph` CLI reads: a project's `./.graph` layered over `~/.config/graph`.
+A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's engine in-process (`dive-runtime`) over the same files the `graph` CLI reads: a project's `./.graph` layered over `~/.config/graph`.
 
 ## What it does
 
@@ -83,4 +83,4 @@ Debug builds only read `LOON_DIVE_SHOTS`; release builds ignore it. Shots come f
 | `crates/ipc` | serde types shared by core and UI |
 | `CAPABILITY-MAP.md`, `SPEC-*.md`, `tasks/` | the capability map, module specs, plans and task lists |
 
-`graph-runtime` comes from graph's `dev/desktop` branch; `Cargo.lock` pins the commit.
+`dive-runtime` comes from Dive's `dev/desktop` branch; `Cargo.lock` pins the commit.

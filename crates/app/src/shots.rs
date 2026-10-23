@@ -27,7 +27,7 @@ pub fn load(path: &Path) -> Result<ShotScript, String> {
 pub fn parse(text: &str) -> Result<ShotScript, String> {
     let mut script: ShotScript = toml::from_str(text).map_err(|error| error.to_string())?;
     script.workspace = script.workspace.map(|root| {
-        graph_config::expand_tilde(Path::new(&root))
+        dive_config::expand_tilde(Path::new(&root))
             .display()
             .to_string()
     });
@@ -251,11 +251,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = write(
             dir.path(),
-            "workspace = \"~/.config/graph\"\n[[shot]]\nname = \"a\"\nsection = \"chats\"\n",
+            "workspace = \"~/.config/dive\"\n[[shot]]\nname = \"a\"\nsection = \"chats\"\n",
         );
         let workspace = load(&path).unwrap().workspace.unwrap();
         assert!(!workspace.starts_with('~'), "{workspace}");
-        assert!(workspace.ends_with(".config/graph"), "{workspace}");
+        assert!(workspace.ends_with(".config/dive"), "{workspace}");
     }
 
     #[test]

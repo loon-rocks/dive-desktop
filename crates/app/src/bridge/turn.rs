@@ -2,11 +2,11 @@ use super::interlocutor::{Asks, OnWait, UiInterlocutor};
 use super::sink::ChannelSink;
 use super::Emit;
 use crate::attachment::Attached;
-use graph_core::Store;
-use graph_runtime::cancel::CancelHandle;
-use graph_runtime::chat::{ChatSession, ChatStart};
-use graph_runtime::runtime::{PipelineHooks, Runtime};
-use graph_runtime::workbench::agents::Start;
+use dive_core::Store;
+use dive_runtime::cancel::CancelHandle;
+use dive_runtime::chat::{ChatSession, ChatStart};
+use dive_runtime::runtime::{PipelineHooks, Runtime};
+use dive_runtime::workbench::agents::Start;
 use loon_dive_ipc::SendResult;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -51,7 +51,7 @@ pub async fn open(
     if start.attachments().is_empty() {
         return Ok(None);
     }
-    let sink: Arc<dyn graph_core::EventSink> = Arc::new(graph_core::NullSink);
+    let sink: Arc<dyn dive_core::EventSink> = Arc::new(dive_core::NullSink);
     start
         .open(runtime, sink, PipelineHooks::default(), None)
         .await
@@ -132,15 +132,13 @@ pub async fn send(
 mod tests {
     use super::*;
     use async_trait::async_trait;
+    use dive_config::{ModelChoice, ModelRoles};
+    use dive_core::pipeline::{AskOutcome, AskRequest, Interlocutor};
+    use dive_llm::types::{ChatRequest, ChatResponse, EventStream, StopReason, StreamEvent, Usage};
+    use dive_llm::{ChatProvider, LlmError, ModelRouter};
+    use dive_runtime::packs::InstalledPacks;
+    use dive_runtime::runtime::RuntimeOptions;
     use futures::StreamExt;
-    use graph_config::{ModelChoice, ModelRoles};
-    use graph_core::pipeline::{AskOutcome, AskRequest, Interlocutor};
-    use graph_llm::types::{
-        ChatRequest, ChatResponse, EventStream, StopReason, StreamEvent, Usage,
-    };
-    use graph_llm::{ChatProvider, LlmError, ModelRouter};
-    use graph_runtime::packs::InstalledPacks;
-    use graph_runtime::runtime::RuntimeOptions;
     use loon_dive_ipc::RunEvent;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -172,7 +170,7 @@ mod tests {
     }
 
     fn runtime() -> Runtime {
-        let mut config = graph_config::Config::default();
+        let mut config = dive_config::Config::default();
         config.tools.paths = Vec::new();
         config.plans.paths = Vec::new();
         let provider: Arc<dyn ChatProvider> = Arc::new(Streaming);
@@ -309,7 +307,7 @@ mod tests {
             "name: word_count\ndescription: Counts words\nkind: exec\ncommand: wc\nargs: [-l]\n",
         )
         .unwrap();
-        let mut config = graph_config::Config::default();
+        let mut config = dive_config::Config::default();
         config.tools.paths = vec![dir.path().join("tools")];
         config.plans.paths = Vec::new();
         let provider: Arc<dyn ChatProvider> = Arc::new(Streaming);
@@ -335,11 +333,11 @@ mod tests {
             Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();
         let store = runtime.store().unwrap();
         let (emit, events) = collector();
-        let evidence = graph_runtime::evidence::Evidence {
+        let evidence = dive_runtime::evidence::Evidence {
             thread: "source".to_string(),
             call: Some("c1".to_string()),
-            item: graph_runtime::evidence::Item {
-                kind: graph_runtime::workbench::ArtifactKind::Tool,
+            item: dive_runtime::evidence::Item {
+                kind: dive_runtime::workbench::ArtifactKind::Tool,
                 name: "word_count".to_string(),
             },
             input: serde_json::json!({"text": "one two"}),
@@ -434,7 +432,7 @@ mod tests {
     #[tokio::test]
     async fn stopping_a_run_ends_it_during_the_model_call() {
         let provider: Arc<dyn ChatProvider> = Arc::new(Hanging);
-        let mut config = graph_config::Config::default();
+        let mut config = dive_config::Config::default();
         config.tools.paths = Vec::new();
         config.plans.paths = Vec::new();
         let router = ModelRouter::with_providers(
@@ -482,7 +480,7 @@ mod tests {
 
     fn request() -> AskRequest {
         AskRequest {
-            path: graph_core::pipeline::StepPath::top("E0"),
+            path: dive_core::pipeline::StepPath::top("E0"),
             call_stack: Vec::new(),
             prompt: "Which repo?".to_string(),
             schema: serde_json::json!({"type": "object", "properties": {"repo": {"type": "string"}}}),

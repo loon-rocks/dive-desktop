@@ -1,8 +1,8 @@
-use graph_core::{EntryBody, Store, ThreadEntry};
-use graph_llm::types::ChatMessage;
-use graph_runtime::evidence::{Evidence, Item};
-use graph_runtime::runtime::Runtime;
-use graph_runtime::workbench::{ArtifactKind, Start};
+use dive_core::{EntryBody, Store, ThreadEntry};
+use dive_llm::types::ChatMessage;
+use dive_runtime::evidence::{Evidence, Item};
+use dive_runtime::runtime::Runtime;
+use dive_runtime::workbench::{ArtifactKind, Start};
 use loon_dive_ipc::{DraftKind, DraftStart, EditItem, EvidenceView, SaveResult, SavedFile};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,13 +22,13 @@ impl Editable {
                 .iter()
                 .map(|doc| doc.name.clone())
                 .chain(
-                    graph_runtime::workbench::agents::builtin_sources()
+                    dive_runtime::workbench::agents::builtin_sources()
                         .into_iter()
-                        .filter_map(|raw| graph_core::agent::doc::parse_agent_source(raw).ok())
+                        .filter_map(|raw| dive_core::agent::doc::parse_agent_source(raw).ok())
                         .map(|doc| doc.name),
                 )
                 .collect(),
-            plans: graph_runtime::ops::plan::list(runtime)
+            plans: dive_runtime::ops::plan::list(runtime)
                 .plans
                 .iter()
                 .map(|plan| plan.identifier.clone())
@@ -213,7 +213,7 @@ pub async fn start(
     }
     let evidence = match &spec.evidence {
         Some(source) => {
-            let detail = graph_runtime::ops::thread::show(store, &source.thread)
+            let detail = dive_runtime::ops::thread::show(store, &source.thread)
                 .await
                 .map_err(|error| format!("{error:#}"))?;
             Some(evidence(
@@ -285,7 +285,7 @@ pub fn act_message(value: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graph_llm::types::ToolCall;
+    use dive_llm::types::ToolCall;
     use serde_json::json;
 
     fn entry(seq: u64, body: ChatMessage) -> ThreadEntry {

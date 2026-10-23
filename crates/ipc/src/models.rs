@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn models_view_round_trips_and_counts_missing_keys() {
         let view = ModelsView {
-            file: "./.graph/config.toml".to_string(),
+            file: "./.dive/config.toml".to_string(),
             providers: vec![ProviderItem {
                 name: "systemone".to_string(),
                 kind: ProviderType::Systemone,

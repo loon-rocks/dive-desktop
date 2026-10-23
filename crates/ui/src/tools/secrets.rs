@@ -166,7 +166,7 @@ mod tests {
     fn listing(items: Vec<SecretItem>) -> SecretsView {
         SecretsView {
             secrets: items,
-            root: "~/.config/graph".into(),
+            root: "~/.config/dive".into(),
             ..SecretsView::default()
         }
     }

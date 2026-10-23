@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn the_filter_matches_names_and_descriptions_case_blind() {
-        let triage = agent("triage", Origin::User, "./.graph/agents/triage.yaml");
+        let triage = agent("triage", Origin::User, "./.dive/agents/triage.yaml");
         assert!(matches(&triage, "TRI"));
         assert!(matches(&triage, "does"));
         assert!(matches(&triage, "  "));
@@ -149,10 +149,10 @@ mod tests {
 
     #[test]
     fn the_user_group_names_the_folder_its_agents_live_in() {
-        let agents = vec![agent("triage", Origin::User, "./.graph/agents/triage.yaml")];
+        let agents = vec![agent("triage", Origin::User, "./.dive/agents/triage.yaml")];
         assert_eq!(
             group_label(Origin::User, &agents),
-            "User \u{b7} ./.graph/agents"
+            "User \u{b7} ./.dive/agents"
         );
         assert_eq!(group_label(Origin::User, &[]), "User");
         assert_eq!(group_label(Origin::Builtin, &agents), "Built-in");

@@ -229,7 +229,7 @@ struct Started {
     id: u64,
     emit: bridge::Emit,
     on_wait: bridge::interlocutor::OnWait,
-    cancel: graph_runtime::cancel::CancelHandle,
+    cancel: dive_runtime::cancel::CancelHandle,
 }
 
 fn start_run(
@@ -238,7 +238,7 @@ fn start_run(
     label: &str,
     channel: tauri::ipc::Channel<RunEvent>,
 ) -> Started {
-    let cancel = graph_runtime::cancel::CancelHandle::new();
+    let cancel = dive_runtime::cancel::CancelHandle::new();
     let id = runs.start(label, cancel.clone());
     publish_activity(app, runs);
     let _ = channel.send(RunEvent::Accepted { run_id: id });
@@ -272,7 +272,7 @@ fn finish_run(app: &tauri::AppHandle, runs: &Arc<Runs>, id: u64) {
     publish_activity(app, runs);
 }
 
-async fn open_runtime(shell: &Shell) -> Result<Arc<graph_runtime::runtime::Runtime>, String> {
+async fn open_runtime(shell: &Shell) -> Result<Arc<dive_runtime::runtime::Runtime>, String> {
     shell
         .runtime()
         .await
@@ -283,7 +283,7 @@ async fn open_runtime(shell: &Shell) -> Result<Arc<graph_runtime::runtime::Runti
 async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let listed = graph_runtime::ops::thread::list_in(store.as_ref(), runtime.project())
+    let listed = dive_runtime::ops::thread::list_in(store.as_ref(), runtime.project())
         .await
         .map_err(|error| format!("{error:#}"))?;
     Ok(listed.threads.iter().map(chat::summary).collect())
@@ -293,7 +293,7 @@ async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> 
 async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let detail = graph_runtime::ops::thread::show(store.as_ref(), &id)
+    let detail = dive_runtime::ops::thread::show(store.as_ref(), &id)
         .await
         .map_err(|error| format!("{error:#}"))?;
     let mut view = chat::view(
@@ -342,7 +342,7 @@ async fn attachment_act(
 async fn delete_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    graph_runtime::ops::thread::delete(store.as_ref(), &id)
+    dive_runtime::ops::thread::delete(store.as_ref(), &id)
         .await
         .map(|_| ())
         .map_err(|error| format!("{error:#}"))
@@ -418,7 +418,7 @@ async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
 #[tauri::command]
 async fn reveal_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
-    let data_dir = graph_config::expand_tilde(&runtime.config.settings.data_dir);
+    let data_dir = dive_config::expand_tilde(&runtime.config.settings.data_dir);
     let folder = chat::thread_folder(&data_dir, &id)?;
     std::process::Command::new("open")
         .arg(&folder)
@@ -494,7 +494,7 @@ async fn item_removal(
     name: String,
 ) -> Result<ItemRemoval, String> {
     let runtime = open_runtime(&shell).await?;
-    graph_runtime::ops::remove::removal(&runtime, remove::kind(kind), &name)
+    dive_runtime::ops::remove::removal(&runtime, remove::kind(kind), &name)
         .map(|removal| remove::view(&removal))
         .map_err(|error| error.to_string())
 }
@@ -506,7 +506,7 @@ async fn remove_item(
     name: String,
 ) -> Result<ItemRemoval, String> {
     let runtime = open_runtime(&shell).await?;
-    let removed = graph_runtime::ops::remove::remove(&runtime, remove::kind(kind), &name)
+    let removed = dive_runtime::ops::remove::remove(&runtime, remove::kind(kind), &name)
         .map_err(|error| error.to_string())?;
     let root = shell.root().await;
     shell.open(Some(root)).await;

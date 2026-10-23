@@ -1,4 +1,4 @@
-use graph_runtime::runtime::{Runtime, RuntimeOptions, Workspace};
+use dive_runtime::runtime::{Runtime, RuntimeOptions, Workspace};
 use loon_dive_ipc::{RecentWorkspace, WorkspaceState, WorkspaceStatus};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -48,7 +48,7 @@ impl Remembered {
 }
 
 pub fn default_root() -> PathBuf {
-    graph_config::expand_tilde(&graph_config::global_config_path())
+    dive_config::expand_tilde(&dive_config::global_config_path())
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."))
@@ -117,18 +117,19 @@ pub fn create(root: &Path) -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(root)
         .map_err(|error| anyhow::anyhow!("creating {}: {error}", root.display()))?;
-    let config = root.join(".graph").join("config.toml");
+    let dir = dive_config::legacy::project_dir(root);
+    let config = dir.join("config.toml");
     if config.exists() {
         return Ok(());
     }
-    std::fs::create_dir_all(root.join(".graph"))
-        .map_err(|error| anyhow::anyhow!("creating {}: {error}", root.join(".graph").display()))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| anyhow::anyhow!("creating {}: {error}", dir.display()))?;
     std::fs::write(
         &config,
         format!(
             "{} = {}\n",
-            graph_config::FORMAT_KEY,
-            graph_config::CONFIG_FORMAT
+            dive_config::FORMAT_KEY,
+            dive_config::CONFIG_FORMAT
         ),
     )
     .map_err(|error| anyhow::anyhow!("writing {}: {error}", config.display()))?;
@@ -144,10 +145,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("research");
         create(&root).unwrap();
-        let config = root.join(".graph").join("config.toml");
+        let config = root.join(".dive").join("config.toml");
         assert_eq!(
             std::fs::read_to_string(&config).unwrap(),
-            format!("version = {}\n", graph_config::CONFIG_FORMAT)
+            format!("version = {}\n", dive_config::CONFIG_FORMAT)
         );
         std::fs::write(&config, "version = 5\n").unwrap();
         create(&root).unwrap();
@@ -159,7 +160,7 @@ mod tests {
 
     #[test]
     fn opening_moves_a_project_to_the_front_and_caps_the_list() {
-        let default = PathBuf::from("/home/me/.config/graph");
+        let default = PathBuf::from("/home/me/.config/dive");
         let mut remembered = Remembered::default();
         for n in 0..12 {
             remembered.opened(&PathBuf::from(format!("/p/{n}")), &default);
@@ -181,7 +182,7 @@ mod tests {
 
     #[test]
     fn the_default_workspace_is_remembered_as_last_but_never_listed_as_recent() {
-        let default = PathBuf::from("/home/me/.config/graph");
+        let default = PathBuf::from("/home/me/.config/dive");
         let mut remembered = Remembered::default();
         remembered.opened(&PathBuf::from("/p/site"), &default);
         remembered.opened(&default, &default);
@@ -191,7 +192,7 @@ mod tests {
 
     #[test]
     fn first_launch_and_a_vanished_last_folder_open_the_default() {
-        let default = PathBuf::from("/home/me/.config/graph");
+        let default = PathBuf::from("/home/me/.config/dive");
         assert_eq!(Remembered::default().initial_root(&default), default);
         let gone = Remembered {
             last: Some(PathBuf::from("/definitely/not/here")),
@@ -219,13 +220,13 @@ mod tests {
     #[test]
     fn a_broken_project_config_fails_with_the_config_check_text() {
         let root = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(root.path().join(".graph")).unwrap();
+        std::fs::create_dir_all(root.path().join(".dive")).unwrap();
         std::fs::write(
-            root.path().join(".graph/config.toml"),
+            root.path().join(".dive/config.toml"),
             "version = 4\ndata_dir = \"/tmp\"\n",
         )
         .unwrap();
-        let expected = match graph_runtime::runtime::load_config(&Workspace::new(root.path())) {
+        let expected = match dive_runtime::runtime::load_config(&Workspace::new(root.path())) {
             Err(error) => format!("{error:#}"),
             Ok(_) => panic!("the config should not load"),
         };
@@ -248,7 +249,14 @@ mod tests {
         let default = default_root();
         let described = describe(&default, &default);
         assert_eq!(described.name, "Global");
-        assert_eq!(described.display, "~/.config/graph");
+        assert!(
+            matches!(
+                described.display.as_str(),
+                "~/.config/dive" | "~/.config/graph"
+            ),
+            "{}",
+            described.display
+        );
         let site = describe(Path::new("/work/site"), &default);
         assert_eq!(site.name, "site");
         assert_eq!(site.display, "/work/site");

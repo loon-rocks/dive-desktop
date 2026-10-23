@@ -152,7 +152,7 @@ mod tests {
         let drift = plan(
             "format_drift",
             Origin::User,
-            "./.graph/plans/format_drift.yaml",
+            "./.dive/plans/format_drift.yaml",
         );
         assert!(matches(&drift, "DRIFT"));
         assert!(matches(&drift, "gate"));
@@ -165,11 +165,11 @@ mod tests {
         let plans = vec![plan(
             "format_drift",
             Origin::User,
-            "./.graph/plans/format_drift.yaml",
+            "./.dive/plans/format_drift.yaml",
         )];
         assert_eq!(
             group_label(Origin::User, &plans),
-            "User \u{b7} ./.graph/plans"
+            "User \u{b7} ./.dive/plans"
         );
         assert_eq!(group_label(Origin::Builtin, &plans), "Built-in");
     }

@@ -13,11 +13,11 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2"
-graph-runtime = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
-graph-config = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
-graph-core = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
-graph-store = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
-graph-llm = { git = "https://github.com/tylerdavis/graph", branch = "dev/desktop" }
+dive-runtime = { git = "https://github.com/loon-rocks/dive", branch = "dev/desktop" }
+dive-config = { git = "https://github.com/loon-rocks/dive", branch = "dev/desktop" }
+dive-core = { git = "https://github.com/loon-rocks/dive", branch = "dev/desktop" }
+dive-store = { git = "https://github.com/loon-rocks/dive", branch = "dev/desktop" }
+dive-llm = { git = "https://github.com/loon-rocks/dive", branch = "dev/desktop" }
 async-trait = "0.1"
 serde_yaml = "0.9"
 toml_edit = "0.22"

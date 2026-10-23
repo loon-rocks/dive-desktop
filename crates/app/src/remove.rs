@@ -1,4 +1,4 @@
-use graph_runtime::ops::remove::{ItemKind, ItemRef, Removal};
+use dive_runtime::ops::remove::{ItemKind, ItemRef, Removal};
 use loon_dive_ipc::{DraftKind, EditItem, ItemRemoval};
 
 pub fn kind(kind: DraftKind) -> ItemKind {

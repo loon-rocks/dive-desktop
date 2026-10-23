@@ -1,8 +1,8 @@
-use graph_runtime::runtime::{config_notices, load_config, Runtime, Workspace};
+use dive_runtime::runtime::{config_notices, load_config, Runtime, Workspace};
 use loon_dive_ipc::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 use std::path::Path;
 
-pub fn kind_label(kind: &graph_config::ProviderKind) -> String {
+pub fn kind_label(kind: &dive_config::ProviderKind) -> String {
     serde_json::to_value(kind)
         .ok()
         .and_then(|value| value.as_str().map(str::to_string))
@@ -46,7 +46,7 @@ pub fn info(runtime: &Runtime, root: &Path) -> ConfigInfo {
         .config_paths()
         .into_iter()
         .map(|path| {
-            let full = graph_config::expand_tilde(&path);
+            let full = dive_config::expand_tilde(&path);
             let full = if full.is_relative() {
                 root.join(&full)
             } else {
@@ -71,7 +71,7 @@ pub fn info(runtime: &Runtime, root: &Path) -> ConfigInfo {
         providers,
         layers,
         notices: loaded.as_ref().map(config_notices).unwrap_or_default(),
-        data_dir: crate::workspace::abbreviate(&graph_config::expand_tilde(
+        data_dir: crate::workspace::abbreviate(&dive_config::expand_tilde(
             &config.settings.data_dir,
         )),
     }

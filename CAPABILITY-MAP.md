@@ -1,27 +1,27 @@
 # Capability map: Dive v1
 
-Dive, the desktop app for [graph](https://github.com/tylerdavis/graph): everything the workbench does, a chat experience, pack installs and tool management, running the graph engine in-process over the same files the CLI reads.
+Dive, the desktop app for [graph](https://github.com/loon-rocks/dive): everything the workbench does, a chat experience, pack installs and tool management, running the graph engine in-process over the same files the CLI reads.
 
 Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). The UI reference is the "graph desktop v1" design canvas. Each module spec links the boards it implements.
 
 | Module id | Repo | Responsibility | Depends on | Spec | Status |
 |---|---|---|---|---|---|
-| `graph-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-graph-runtime.md](SPEC-graph-runtime.md) | done (graph #177–#192) |
+| `dive-runtime` | graph | Library crate extracted from graph-cli: runtime wiring, conversations, workbench agents and drafting, plans, catalog, packs, config, events, as an API an embedding app calls | — | [SPEC-dive-runtime.md](SPEC-dive-runtime.md) | done (graph #177–#192) |
 | `secret-resolver` | graph | Resolve `${VAR}` from the environment, then the OS credential store; `graph secret` commands; pack env checks use the resolver | — | [SPEC-secret-resolver.md](SPEC-secret-resolver.md) | done (graph #184, #188, #190) |
-| `drafting-engine` | graph | network_drafter architect (interview, sketch, push back), kind drafters as subagent builders, a network draft in the pane, test runs of unsaved networks, forward references | `graph-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) | built (graph #197, #199, #200); 3 decisions open |
-| `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `graph-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) | done |
+| `drafting-engine` | graph | network_drafter architect (interview, sketch, push back), kind drafters as subagent builders, a network draft in the pane, test runs of unsaved networks, forward references | `dive-runtime` | [SPEC-drafting-engine.md](SPEC-drafting-engine.md) | built (graph #197, #199, #200); 3 decisions open |
+| `app-shell` | desktop | Tauri 2 + Leptos app: window, nav, panes, keyboard shortcuts, theme switching, local builds | `dive-runtime` | [SPEC-app-shell.md](SPEC-app-shell.md) | done |
 | `design-system` | desktop | Leptos components for agent/plan/tool: chip, row, card, node, header, status labels, light and Dimmed dark tokens | `app-shell` | [SPEC-design-system.md](SPEC-design-system.md) | done; gallery awaiting Tyler's review |
-| `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat, one transcript for chats and drafts | `design-system`, `graph-runtime` | [SPEC-chats.md](SPEC-chats.md), [SPEC-transcript.md](SPEC-transcript.md), [SPEC-chat-attachments.md](SPEC-chat-attachments.md) | v1 done, incl. single-item drafting; drafts share the chat transcript; one chat with attachments in progress |
-| `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `graph-runtime` | [SPEC-tools.md](SPEC-tools.md) | v1 done |
+| `chats` | desktop | Threads, handoffs, subagent runs, tool-call and plan-run blocks, drafting inside chat, one transcript for chats and drafts | `design-system`, `dive-runtime` | [SPEC-chats.md](SPEC-chats.md), [SPEC-transcript.md](SPEC-transcript.md), [SPEC-chat-attachments.md](SPEC-chat-attachments.md) | v1 done, incl. single-item drafting; drafts share the chat transcript; one chat with attachments in progress |
+| `tools` | desktop | Catalog grouped User / Packs / MCP / Built-in, try form, MCP server management, "used by" | `design-system`, `dive-runtime` | [SPEC-tools.md](SPEC-tools.md) | v1 done |
 | `packs` | desktop | Install and update from the graph-packs registry (gix), official badge, pack contents, setting a missing secret | `design-system`, `secret-resolver` | [SPEC-packs.md](SPEC-packs.md) | v1 done |
 | `settings` | desktop | Settings, including Secrets (environment overriding the credential store), built-in and custom themes | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
 | `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting in the Chats draft pane |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
-| `image-generation` | graph, desktop | Image models as a role type, the Gemini provider, file storage (file, memory, S3), images from MCP tools, the `generate_image` tool, images in chats, image cost in usage | `graph-runtime`, `chats`, `settings` | [Image generation spec](https://claude.ai/artifact/4ac92YXdkK3SyrrbGmduUM) | spec agreed; slice 1 next. Post-v1 |
+| `image-generation` | graph, desktop | Image models as a role type, the Gemini provider, file storage (file, memory, S3), images from MCP tools, the `generate_image` tool, images in chats, image cost in usage | `dive-runtime`, `chats`, `settings` | [Image generation spec](https://claude.ai/artifact/4ac92YXdkK3SyrrbGmduUM) | spec agreed; slice 1 next. Post-v1 |
 
-Build order: `graph-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
+Build order: `dive-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
 
-The 8-day spike from the DACI is the first slice of `graph-runtime` (days 1–3) and `app-shell` (days 4–7). Day 8 (signing, updater, AppImage) is dropped: v1 is built and run locally.
+The 8-day spike from the DACI is the first slice of `dive-runtime` (days 1–3) and `app-shell` (days 4–7). Day 8 (signing, updater, AppImage) is dropped: v1 is built and run locally.
 
 ## Out of v1
 
