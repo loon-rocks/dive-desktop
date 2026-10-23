@@ -17,6 +17,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `settings` | desktop | Settings, including Secrets (environment overriding the credential store), built-in and custom themes | `app-shell`, `secret-resolver` | [SPEC-settings.md](SPEC-settings.md) | v1 done, incl. Secrets |
 | `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting in the Chats draft pane |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
+| `image-generation` | graph, desktop | Image models as a role type, the Gemini provider, file storage (file, memory, S3), images from MCP tools, the `generate_image` tool, images in chats, image cost in usage | `graph-runtime`, `chats`, `settings` | [Image generation spec](https://claude.ai/artifact/4ac92YXdkK3SyrrbGmduUM) | spec agreed; slice 1 next. Post-v1 |
 
 Build order: `graph-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
 
@@ -28,4 +29,4 @@ Plan graph rendering and debugger, workflow daemon, eval agents, web deployment,
 
 ## Where specs live
 
-Every module spec lives in this repo, named `SPEC-<module id>.md`, including the three modules implemented in the graph repo. graph's `docs/` is the public documentation site, so specs stay out of it; graph-side behavior changes still update graph's docs in the PR that implements them.
+From 2026-10-22, new specs are claude.ai artifacts, and this map links to each one. Specs written before then stay in this repo as `SPEC-<module id>.md`, including the three modules implemented in the graph repo. graph's `docs/` is the public documentation site, so specs stay out of it; graph-side behavior changes still update graph's docs in the PR that implements them.
