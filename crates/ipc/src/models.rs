@@ -219,9 +219,15 @@ pub struct ModelsView {
     pub pricing: Vec<PriceItem>,
     pub unpriced: Vec<String>,
     pub problems: Vec<String>,
+    #[serde(default)]
+    pub builtin_descriptions: std::collections::BTreeMap<String, String>,
 }
 
 impl ModelsView {
+    pub fn builtin_description(&self, role: &str) -> Option<&str> {
+        self.builtin_descriptions.get(role).map(String::as_str)
+    }
+
     pub fn missing_keys(&self) -> usize {
         self.providers
             .iter()

@@ -1376,16 +1376,37 @@ fn RoleForm(
         }
         ModelType::Image => "Draws and edits images for builtin__generate_image.",
     };
-    let description_placeholder = move || match model_type() {
-        ModelType::Chat => "Fast and cheap, for short self-contained tasks",
-        ModelType::Decision => "Strict yes or no checks on code changes",
-        ModelType::Image => "Final artwork at 4K, slower and pricier than the default",
+    let builtin_now = {
+        let view_now = view_now.clone();
+        move || {
+            view_now
+                .builtin_description(role_name.get().trim())
+                .map(str::to_string)
+        }
+    };
+    let description_placeholder = {
+        let builtin_now = builtin_now.clone();
+        move || {
+            builtin_now().unwrap_or_else(|| {
+                match model_type() {
+                    ModelType::Chat => "Fast and cheap, for short self-contained tasks",
+                    ModelType::Decision => "Strict yes or no checks on code changes",
+                    ModelType::Image => "Final artwork at 4K, slower and pricier than the default",
+                }
+                .to_string()
+            })
+        }
     };
     let description_help = move || {
-        match model_type() {
-        ModelType::Image => "What this model is good for. Agents read it to pick this role through builtin__generate_image's model input; without one, agents can't choose it.",
-        _ => "What this model is good for. The plan drafter reads it to pick a model for each step; without one, the role is used only where a file names it.",
-    }
+        let what = match model_type() {
+            ModelType::Image => "What this model is good for. Drafters see it beside the role's name, and agents choose between image roles by it in builtin__generate_image's model input.",
+            _ => "What this model is good for. Drafters see it beside the role's name when they pick a model, and agents choose between roles by it in a prompt tool's model input.",
+        };
+        if builtin_now().is_some() {
+            format!("{what} Leave it empty to use the built-in description shown.")
+        } else {
+            what.to_string()
+        }
     };
     let options_now = {
         let serving = serving.clone();
@@ -1967,6 +1988,7 @@ fn GlobalRole(
     workspace: RwSignal<Option<WorkspaceState>>,
     state: ModelsState,
 ) -> impl IntoView {
+    let builtin = view.builtin_description(&role.role).map(str::to_string);
     let sub = match standard_role_note(&role.role) {
         Some(note) => format!("Standard role · {note}"),
         None => "Custom role".to_string(),
@@ -1993,7 +2015,11 @@ fn GlobalRole(
                 <dt>"Provider"</dt><dd><code class="secret-chip">{role.provider.clone()}</code></dd>
                 <dt>"Model"</dt><dd><code class="secret-chip">{role.model.clone()}</code></dd>
                 <dt>"Temperature"</dt><dd>{role.temperature.map(|t| t.to_string()).unwrap_or_else(|| "default".to_string())}</dd>
-                <dt>"Description"</dt><dd>{role.description.clone().map(|d| view! { <span>{d}</span> }.into_any()).unwrap_or_else(|| view! { <span class="muted">"none"</span> }.into_any())}</dd>
+                <dt>"Description"</dt><dd>{match (role.description.clone(), builtin.clone()) {
+                    (Some(own), _) => view! { <span>{own}</span> }.into_any(),
+                    (None, Some(builtin)) => view! { <span>{builtin}<span class="muted">" · built-in"</span></span> }.into_any(),
+                    (None, None) => view! { <span class="muted">"none"</span> }.into_any(),
+                }}</dd>
                 <dt>"Fallbacks"</dt><dd>{fallbacks}</dd>
             </dl>
         </section>

@@ -6,6 +6,7 @@ use dive_runtime::secrets::{self, Secrets};
 use loon_dive_ipc::{
     EntryOrigin, FallbackItem, KeyState, ModelType, ModelsView, PriceEdit, PriceItem,
     PriceTierItem, ProviderEdit, ProviderItem, ProviderProbe, ProviderType, RoleEdit, RoleItem,
+    STANDARD_ROLES,
 };
 use std::path::Path;
 
@@ -145,6 +146,13 @@ pub fn view(root: &Path) -> ModelsView {
             .collect(),
         unpriced: view.unpriced,
         problems: view.problems,
+        builtin_descriptions: STANDARD_ROLES
+            .iter()
+            .filter_map(|role| {
+                dive_config::builtin_description(role)
+                    .map(|text| (role.to_string(), text.to_string()))
+            })
+            .collect(),
     }
 }
 
