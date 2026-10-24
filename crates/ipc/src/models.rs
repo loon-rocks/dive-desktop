@@ -263,6 +263,8 @@ pub struct RoleEdit {
     pub provider: String,
     pub model: String,
     pub temperature: Option<f32>,
+    #[serde(default)]
+    pub description: Option<String>,
     pub fallbacks: Vec<FallbackItem>,
 }
 

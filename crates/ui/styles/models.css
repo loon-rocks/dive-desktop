@@ -335,6 +335,12 @@
   font-size: 13px;
 }
 
+textarea.pm-input {
+  padding: 8px 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
 .pm-input.narrow {
   width: 96px;
 }

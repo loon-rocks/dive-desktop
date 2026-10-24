@@ -267,6 +267,10 @@ fn SetupStep(
             provider: edit.name.clone(),
             model: model.get_untracked().trim().to_string(),
             temperature: None,
+            description: models.view.with_untracked(|view| {
+                view.role("default")
+                    .and_then(|role| role.description.clone())
+            }),
             fallbacks: Vec::new(),
         };
         let had_default = models

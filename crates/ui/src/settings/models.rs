@@ -1212,6 +1212,13 @@ fn RoleForm(
             .map(|t| t.to_string())
             .unwrap_or_default(),
     );
+    let description = RwSignal::new(
+        existing
+            .as_ref()
+            .and_then(|r| r.description.clone())
+            .or(draft.as_ref().and_then(|d| d.description.clone()))
+            .unwrap_or_default(),
+    );
     let fallbacks = RwSignal::new(
         existing
             .as_ref()
@@ -1283,6 +1290,8 @@ fn RoleForm(
             provider: provider.get_untracked(),
             model: model.get_untracked(),
             temperature,
+            description: Some(description.get_untracked().trim().to_string())
+                .filter(|text| !text.is_empty()),
             fallbacks: fallbacks
                 .get_untracked()
                 .into_iter()
@@ -1326,6 +1335,7 @@ fn RoleForm(
             provider: String::new(),
             model: String::new(),
             temperature: None,
+            description: None,
             fallbacks: Vec::new(),
         });
         draft.kind = Some(kind);
@@ -1365,6 +1375,17 @@ fn RoleForm(
             "decide gates and decision tools. Answers come back with a probability."
         }
         ModelType::Image => "Draws and edits images for builtin__generate_image.",
+    };
+    let description_placeholder = move || match model_type() {
+        ModelType::Chat => "Fast and cheap, for short self-contained tasks",
+        ModelType::Decision => "Strict yes or no checks on code changes",
+        ModelType::Image => "Final artwork at 4K, slower and pricier than the default",
+    };
+    let description_help = move || {
+        match model_type() {
+        ModelType::Image => "What this model is good for. Agents read it to pick this role through builtin__generate_image's model input; without one, agents can't choose it.",
+        _ => "What this model is good for. The plan drafter reads it to pick a model for each step; without one, the role is used only where a file names it.",
+    }
     };
     let options_now = {
         let serving = serving.clone();
@@ -1426,6 +1447,10 @@ fn RoleForm(
                 }}
                 <span class="pm-field-note">{type_help}</span>
             </div>
+            <Field label="Description" hint="optional">
+                <textarea class="pm-input" rows="2" placeholder=description_placeholder prop:value=move || description.get() on:input=move |ev| description.set(event_target_value(&ev))></textarea>
+                <span class="pm-field-note">{description_help}</span>
+            </Field>
         </section>
         <section class="pm-pane-section">
             <h3>"Model"</h3>
@@ -1968,6 +1993,7 @@ fn GlobalRole(
                 <dt>"Provider"</dt><dd><code class="secret-chip">{role.provider.clone()}</code></dd>
                 <dt>"Model"</dt><dd><code class="secret-chip">{role.model.clone()}</code></dd>
                 <dt>"Temperature"</dt><dd>{role.temperature.map(|t| t.to_string()).unwrap_or_else(|| "default".to_string())}</dd>
+                <dt>"Description"</dt><dd>{role.description.clone().map(|d| view! { <span>{d}</span> }.into_any()).unwrap_or_else(|| view! { <span class="muted">"none"</span> }.into_any())}</dd>
                 <dt>"Fallbacks"</dt><dd>{fallbacks}</dd>
             </dl>
         </section>

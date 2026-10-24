@@ -270,6 +270,7 @@ pub fn save_role(root: &Path, original: Option<&str>, edit: &RoleEdit) -> Result
             provider: edit.provider.clone(),
             model: edit.model.clone(),
             temperature: edit.temperature,
+            description: edit.description.clone(),
             fallbacks: edit.fallbacks.iter().map(fallback).collect(),
         },
     )
