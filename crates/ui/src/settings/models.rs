@@ -119,7 +119,7 @@ fn GlobeIcon() -> impl IntoView {
 }
 
 #[component]
-fn OriginPill(origin: EntryOrigin, global_workspace: bool) -> impl IntoView {
+pub fn OriginPill(origin: EntryOrigin, global_workspace: bool) -> impl IntoView {
     match (origin, global_workspace) {
         (_, true) => ().into_any(),
         (EntryOrigin::Workspace, false) => {

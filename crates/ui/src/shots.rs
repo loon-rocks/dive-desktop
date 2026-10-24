@@ -54,6 +54,7 @@ pub fn tab(tab: ShotTab) -> Tab {
         ShotTab::Models => Tab::Models,
         ShotTab::Secrets => Tab::Secrets,
         ShotTab::Providers => Tab::Models,
+        ShotTab::Storage => Tab::Storage,
         ShotTab::Config => Tab::Config,
     }
 }

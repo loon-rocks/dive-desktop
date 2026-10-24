@@ -22,6 +22,7 @@ mod settings;
 mod shell;
 mod shots;
 mod snapshot;
+mod storage;
 mod themes;
 mod tools;
 mod workspace;
@@ -32,8 +33,8 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, DraftStart, ItemRemoval,
     McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
     PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope,
-    SecretsView, SendResult, Settings, ThreadSummary, ThreadView, ToolCatalog, TryResult,
-    WorkspaceState,
+    SecretsView, SendResult, Settings, StorageEdit, StorageProbe, StorageView, ThreadSummary,
+    ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -617,6 +618,62 @@ async fn remove_price(shell: State<'_, Shell>, model: String) -> Result<ModelsVi
     Ok(models_changed(&shell, root).await)
 }
 
+async fn dive_data_dir(shell: &Shell) -> PathBuf {
+    let dir = match shell.runtime().await {
+        Some(runtime) => runtime.config.settings.data_dir.clone(),
+        None => dive_config::Settings::default().data_dir,
+    };
+    dive_config::expand_tilde(&dir)
+}
+
+#[tauri::command]
+async fn storage_view(shell: State<'_, Shell>) -> Result<StorageView, String> {
+    let root = shell.root().await;
+    Ok(storage::view(&root, &dive_data_dir(&shell).await))
+}
+
+#[tauri::command]
+async fn save_storage(shell: State<'_, Shell>, edit: StorageEdit) -> Result<StorageView, String> {
+    let root = shell.root().await;
+    storage::save(&root, &dive_data_dir(&shell).await, &edit)
+        .map_err(|error| format!("{error:#}"))?;
+    shell.open(Some(root.clone())).await;
+    Ok(storage::view(&root, &dive_data_dir(&shell).await))
+}
+
+#[tauri::command]
+async fn probe_storage(shell: State<'_, Shell>, edit: StorageEdit) -> Result<StorageProbe, String> {
+    Ok(storage::probe(&shell.root().await, &edit).await)
+}
+
+#[tauri::command]
+async fn reveal_data_dir(shell: State<'_, Shell>) -> Result<(), String> {
+    let folder = dive_data_dir(&shell).await;
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("creating {}: {error}", folder.display()))?;
+    std::process::Command::new("open")
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("opening {}: {error}", folder.display()))
+}
+
+#[tauri::command]
+async fn pick_data_dir(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Choose a data folder")
+        .pick_folder(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Some(picked) = rx.await.map_err(|error| error.to_string())? else {
+        return Ok(None);
+    };
+    let folder = picked.into_path().map_err(|error| error.to_string())?;
+    Ok(Some(workspace::abbreviate(&folder)))
+}
+
 #[tauri::command]
 async fn probe_provider(
     shell: State<'_, Shell>,
@@ -907,6 +964,11 @@ fn main() {
             fetch_prices,
             remove_price,
             probe_provider,
+            storage_view,
+            save_storage,
+            probe_storage,
+            reveal_data_dir,
+            pick_data_dir,
             provider_models,
             reveal_thread,
             files::file_data,

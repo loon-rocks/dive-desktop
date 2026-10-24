@@ -332,7 +332,9 @@ pub fn App() -> impl IntoView {
             {
                 Vec::new()
             }
-            Section::Settings if matches!(settings_tab.get(), Tab::Config) => Vec::new(),
+            Section::Settings if matches!(settings_tab.get(), Tab::Config | Tab::Storage) => {
+                Vec::new()
+            }
             Section::Settings
                 if settings_tab.get() == Tab::Models
                     && models

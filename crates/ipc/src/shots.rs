@@ -102,6 +102,7 @@ pub enum ShotTab {
     Models,
     Secrets,
     Providers,
+    Storage,
     Config,
 }
 

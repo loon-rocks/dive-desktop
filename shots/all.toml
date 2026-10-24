@@ -61,6 +61,11 @@ section = "settings"
 tab = "secrets"
 
 [[shot]]
+name = "settings-storage"
+section = "settings"
+tab = "storage"
+
+[[shot]]
 name = "settings-providers"
 section = "settings"
 tab = "providers"

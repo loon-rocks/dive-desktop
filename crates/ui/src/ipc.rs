@@ -2,8 +2,8 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
     ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, PricesFetched,
     ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, Settings, ShotScript, ShotTheme, Theme, ThreadSummary, ThreadView, ToolCatalog,
-    TryResult, WorkspaceState,
+    SendResult, Settings, ShotScript, ShotTheme, StorageEdit, StorageProbe, StorageView, Theme,
+    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -551,6 +551,31 @@ struct RoleNameArgs<'a> {
 #[derive(Serialize)]
 struct ModelArgs<'a> {
     model: &'a str,
+}
+
+#[derive(Serialize)]
+struct StorageArgs<'a> {
+    edit: &'a StorageEdit,
+}
+
+pub async fn storage_view() -> Result<StorageView, String> {
+    invoke("storage_view", &NoArgs {}).await
+}
+
+pub async fn save_storage(edit: &StorageEdit) -> Result<StorageView, String> {
+    invoke("save_storage", &StorageArgs { edit }).await
+}
+
+pub async fn probe_storage(edit: &StorageEdit) -> Result<StorageProbe, String> {
+    invoke("probe_storage", &StorageArgs { edit }).await
+}
+
+pub async fn reveal_data_dir() -> Result<(), String> {
+    invoke("reveal_data_dir", &NoArgs {}).await
+}
+
+pub async fn pick_data_dir() -> Result<Option<String>, String> {
+    invoke("pick_data_dir", &NoArgs {}).await
 }
 
 pub async fn models_view() -> Result<ModelsView, String> {

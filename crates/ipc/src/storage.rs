@@ -1,0 +1,195 @@
+use crate::models::{EntryOrigin, KeyState};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StateBackend {
+    #[default]
+    File,
+    Memory,
+}
+
+impl StateBackend {
+    pub const CHOICES: [StateBackend; 2] = [StateBackend::File, StateBackend::Memory];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            StateBackend::File => "On disk",
+            StateBackend::Memory => "In memory",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesChoice {
+    #[default]
+    Follow,
+    File,
+    Memory,
+    S3,
+}
+
+impl FilesChoice {
+    pub const CHOICES: [FilesChoice; 4] = [
+        FilesChoice::Follow,
+        FilesChoice::File,
+        FilesChoice::Memory,
+        FilesChoice::S3,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FilesChoice::Follow => "With conversations",
+            FilesChoice::File => "On disk",
+            FilesChoice::Memory => "In memory",
+            FilesChoice::S3 => "S3 bucket",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Credentials {
+    #[default]
+    Keychain,
+    Environment,
+}
+
+impl Credentials {
+    pub const CHOICES: [Credentials; 2] = [Credentials::Keychain, Credentials::Environment];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Credentials::Keychain => "Keychain",
+            Credentials::Environment => "AWS environment",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageKey {
+    pub name: Option<String>,
+    pub state: Option<KeyState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageUsage {
+    pub threads: u64,
+    pub thread_bytes: u64,
+    pub files: u64,
+    pub file_bytes: u64,
+    pub cache_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageView {
+    pub file: String,
+    pub global_workspace: bool,
+    pub blocked: Option<String>,
+    pub state: StateBackend,
+    pub state_origin: Option<EntryOrigin>,
+    pub env_override: Option<String>,
+    pub data_dir: String,
+    pub data_dir_origin: Option<EntryOrigin>,
+    pub files: FilesChoice,
+    pub files_origin: Option<EntryOrigin>,
+    pub endpoint: Option<String>,
+    pub bucket: Option<String>,
+    pub region: Option<String>,
+    pub prefix: Option<String>,
+    pub credentials: Credentials,
+    pub access_key: StorageKey,
+    pub secret_key: StorageKey,
+    pub usage: StorageUsage,
+    pub problems: Vec<String>,
+}
+
+impl StorageView {
+    pub fn missing_keys(&self) -> usize {
+        if self.files != FilesChoice::S3 || self.credentials != Credentials::Keychain {
+            return 0;
+        }
+        [&self.access_key, &self.secret_key]
+            .into_iter()
+            .filter(|key| key.state == Some(KeyState::Missing))
+            .count()
+    }
+
+    pub fn edit(&self) -> StorageEdit {
+        StorageEdit {
+            state: self.state,
+            data_dir: self.data_dir.clone(),
+            files: self.files,
+            endpoint: self.endpoint.clone(),
+            bucket: self.bucket.clone(),
+            region: self.region.clone(),
+            prefix: self.prefix.clone(),
+            credentials: self.credentials,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageEdit {
+    pub state: StateBackend,
+    pub data_dir: String,
+    pub files: FilesChoice,
+    pub endpoint: Option<String>,
+    pub bucket: Option<String>,
+    pub region: Option<String>,
+    pub prefix: Option<String>,
+    pub credentials: Credentials,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct StorageProbe {
+    pub ok: bool,
+    pub millis: u64,
+    pub error: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s3(credentials: Credentials) -> StorageView {
+        StorageView {
+            files: FilesChoice::S3,
+            credentials,
+            access_key: StorageKey {
+                name: Some("DIVE_S3_ACCESS_KEY_ID".into()),
+                state: Some(KeyState::Set),
+            },
+            secret_key: StorageKey {
+                name: Some("DIVE_S3_SECRET_ACCESS_KEY".into()),
+                state: Some(KeyState::Missing),
+            },
+            ..StorageView::default()
+        }
+    }
+
+    #[test]
+    fn only_keychain_s3_keys_count_as_missing() {
+        assert_eq!(s3(Credentials::Keychain).missing_keys(), 1);
+        assert_eq!(s3(Credentials::Environment).missing_keys(), 0);
+        let local = StorageView {
+            files: FilesChoice::File,
+            ..s3(Credentials::Keychain)
+        };
+        assert_eq!(local.missing_keys(), 0);
+    }
+
+    #[test]
+    fn a_view_round_trips_and_starts_an_unchanged_edit() {
+        let view = s3(Credentials::Keychain);
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(text.contains(r#""files":"s3""#), "{text}");
+        assert_eq!(serde_json::from_str::<StorageView>(&text).unwrap(), view);
+        assert_eq!(view.edit().files, FilesChoice::S3);
+    }
+}

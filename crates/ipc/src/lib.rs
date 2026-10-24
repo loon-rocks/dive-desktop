@@ -11,6 +11,7 @@ mod run;
 mod secrets;
 mod settings;
 mod shots;
+mod storage;
 mod themes;
 mod tools;
 mod workspace;
@@ -45,6 +46,10 @@ pub use run::{ActivityItem, RunEvent, RunState};
 pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, SecretsView};
 pub use settings::{Onboarding, Settings, ThemeChoice};
 pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};
+pub use storage::{
+    Credentials, FilesChoice, StateBackend, StorageEdit, StorageKey, StorageProbe, StorageUsage,
+    StorageView,
+};
 pub use themes::{
     builtin_themes, hex_from_css, is_builtin_theme, is_hex, Theme, ThemeColors, ThemeMode,
     DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME,

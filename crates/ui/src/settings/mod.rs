@@ -1,5 +1,6 @@
 pub mod models;
 pub mod secrets;
+pub mod storage;
 pub mod themes;
 
 use crate::ipc;
@@ -9,6 +10,7 @@ use leptos::task::spawn_local;
 use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice, ThemeMode};
 use models::{ModelsState, ModelsTab};
 use secrets::{SecretsState, SecretsTab};
+use storage::{StorageState, StorageTab};
 use themes::ThemePicker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,17 +18,25 @@ pub enum Tab {
     General,
     Models,
     Secrets,
+    Storage,
     Config,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::General, Tab::Models, Tab::Secrets, Tab::Config];
+    pub const ALL: [Tab; 5] = [
+        Tab::General,
+        Tab::Models,
+        Tab::Secrets,
+        Tab::Storage,
+        Tab::Config,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Tab::General => "General",
             Tab::Models => "Providers & Models",
             Tab::Secrets => "Secrets",
+            Tab::Storage => "Storage",
             Tab::Config => "Config layers",
         }
     }
@@ -45,6 +55,8 @@ pub fn SettingsPage(
     let info = RwSignal::new(ConfigInfo::default());
     secrets.reload();
     models.reload();
+    let storage = StorageState::new();
+    storage.reload();
     spawn_local(async move {
         if let Ok(loaded) = ipc::config_info().await {
             info.set(loaded);
@@ -53,6 +65,7 @@ pub fn SettingsPage(
     let missing = move |t: Tab| match t {
         Tab::Secrets => secrets::missing(&secrets.view.get()),
         Tab::Models => models.view.get().missing_keys(),
+        Tab::Storage => storage.view.get().missing_keys(),
         _ => 0,
     };
     let setup =
@@ -95,6 +108,7 @@ pub fn SettingsPage(
                     Tab::General => view! { <General settings save themes /> }.into_any(),
                     Tab::Models => view! { <ModelsTab state=models /> }.into_any(),
                     Tab::Secrets => view! { <SecretsTab state=secrets /> }.into_any(),
+                    Tab::Storage => view! { <StorageTab state=storage secrets /> }.into_any(),
                     Tab::Config => view! { <Layers info /> }.into_any(),
                 }}
             </div>
@@ -176,6 +190,7 @@ mod tests {
     fn providers_and_models_share_one_tab() {
         assert_eq!(Tab::ALL[0], Tab::General);
         assert_eq!(Tab::Models.label(), "Providers & Models");
-        assert_eq!(Tab::ALL.len(), 4);
+        assert_eq!(Tab::ALL.len(), 5);
+        assert_eq!(Tab::ALL[3], Tab::Storage);
     }
 }
