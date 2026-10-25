@@ -58,6 +58,7 @@ pub struct Question {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Transcript {
     pub run_id: Option<u64>,
+    pub thread: Option<String>,
     pub lines: Vec<Line>,
     pub question: Option<Question>,
     pub finished: bool,
@@ -291,8 +292,12 @@ impl Transcript {
                     *seconds = Some(took);
                 }
             }
-            RunEvent::Started { .. }
-            | RunEvent::StepStarted { .. }
+            RunEvent::Started { session_id, .. } => {
+                if self.thread.is_none() {
+                    self.thread = session_id;
+                }
+            }
+            RunEvent::StepStarted { .. }
             | RunEvent::StepFinished { .. }
             | RunEvent::Planning
             | RunEvent::Synthesizing => {}
@@ -437,6 +442,20 @@ mod tests {
                 seconds: Some(2.5),
             }]
         );
+    }
+
+    #[test]
+    fn the_thread_comes_from_the_first_started_event() {
+        let mut transcript = Transcript::default();
+        transcript.apply(RunEvent::Started {
+            name: "chat".into(),
+            session_id: Some("t1".into()),
+        });
+        transcript.apply(RunEvent::Started {
+            name: "chat".into(),
+            session_id: Some("t2".into()),
+        });
+        assert_eq!(transcript.thread.as_deref(), Some("t1"));
     }
 
     #[test]

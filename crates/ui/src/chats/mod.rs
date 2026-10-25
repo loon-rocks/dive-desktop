@@ -85,6 +85,18 @@ pub struct ChatState {
     pub next_test: RwSignal<Vec<Option<String>>>,
     pub skipped: RwSignal<Option<String>>,
     pub saved: RwSignal<Option<SaveResult>>,
+    pub shown: RwSignal<Option<u64>>,
+    runs: StoredValue<u64>,
+    parked: StoredValue<Vec<Parked>>,
+}
+
+#[derive(Debug, Clone)]
+struct Parked {
+    run: u64,
+    thread: Option<String>,
+    live: Option<Transcript>,
+    pending: Option<String>,
+    images: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +160,9 @@ impl ChatState {
             next_test: RwSignal::new(Vec::new()),
             skipped: RwSignal::new(None),
             saved: RwSignal::new(None),
+            shown: RwSignal::new(None),
+            runs: StoredValue::new(0),
+            parked: StoredValue::new(Vec::new()),
         }
     }
 
@@ -191,7 +206,53 @@ impl ChatState {
         });
     }
 
+    fn park(self) {
+        let Some(run) = self.shown.get_untracked() else {
+            return;
+        };
+        let live = self.live.get_untracked();
+        let thread = live
+            .as_ref()
+            .and_then(|live| live.thread.clone())
+            .or_else(|| self.selected.get_untracked());
+        self.parked.update_value(|parked| {
+            parked.push(Parked {
+                run,
+                thread,
+                live,
+                pending: self.pending.get_untracked(),
+                images: self.pending_images.get_untracked(),
+            })
+        });
+        self.shown.set(None);
+        self.live.set(None);
+        self.pending.set(None);
+        self.pending_images.set(Vec::new());
+        self.sending.set(false);
+        self.refresh_threads();
+    }
+
+    fn resume(self, thread: &str) {
+        let mut found = None;
+        self.parked.update_value(|parked| {
+            if let Some(at) = parked
+                .iter()
+                .position(|run| run.thread.as_deref() == Some(thread))
+            {
+                found = Some(parked.remove(at));
+            }
+        });
+        if let Some(run) = found {
+            self.live.set(run.live);
+            self.pending.set(run.pending);
+            self.pending_images.set(run.images);
+            self.sending.set(true);
+            self.shown.set(Some(run.run));
+        }
+    }
+
     fn reset(self) {
+        self.park();
         self.call.set(None);
         self.seed.set(None);
         self.node.set(None);
@@ -316,9 +377,6 @@ impl ChatState {
     }
 
     pub fn begin_edit(self, start: DraftStart) {
-        if self.sending.get_untracked() {
-            return;
-        }
         let waits = start.evidence.is_none();
         self.new_chat();
         self.seed.set(Some(start));
@@ -411,6 +469,7 @@ impl ChatState {
         self.picked.update(|n| *n += 1);
         self.selected.set(Some(id.clone()));
         self.error.set(None);
+        self.resume(&id);
         spawn_local(async move {
             match ipc::thread(&id).await {
                 Ok(view) => self.view.set(Some(view)),
@@ -566,6 +625,9 @@ impl ChatState {
             .then(|| self.seed.get_untracked())
             .flatten();
         let agent = (thread.is_none() && seed.is_none()).then(|| self.agent.get_untracked());
+        let run = self.runs.get_value() + 1;
+        self.runs.set_value(run);
+        self.shown.set(Some(run));
         self.sending.set(true);
         self.error.set(None);
         self.pending
@@ -603,14 +665,40 @@ impl ChatState {
                             return;
                         }
                     }
-                    live.update(|live| {
-                        if let Some(live) = live {
-                            live.apply_at(event, js_sys::Date::now());
+                    if self.shown.get_untracked() == Some(run) {
+                        live.update(|live| {
+                            if let Some(live) = live {
+                                live.apply_at(event, js_sys::Date::now());
+                            }
+                        });
+                        return;
+                    }
+                    self.parked.update_value(|parked| {
+                        if let Some(parked) = parked.iter_mut().find(|parked| parked.run == run) {
+                            if let Some(live) = &mut parked.live {
+                                live.apply_at(event, js_sys::Date::now());
+                                if parked.thread.is_none() {
+                                    parked.thread = live.thread.clone();
+                                }
+                            }
                         }
-                    })
+                    });
                 },
             )
             .await;
+            if self.shown.get_untracked() != Some(run) {
+                self.parked
+                    .update_value(|parked| parked.retain(|parked| parked.run != run));
+                self.next_test
+                    .update(|next| next.retain(|key| *key != thread));
+                self.refresh_threads();
+                if let Ok(sent) = &result {
+                    if sent.thread_id.is_some() && sent.thread_id == self.selected.get_untracked() {
+                        self.refresh_view();
+                    }
+                }
+                return;
+            }
             let reopen = match &result {
                 Ok(sent) => sent.thread_id.clone(),
                 Err(_) => thread.clone(),
@@ -641,6 +729,7 @@ impl ChatState {
             self.pending.set(None);
             self.pending_images.set(Vec::new());
             self.sending.set(false);
+            self.shown.set(None);
         });
     }
 
