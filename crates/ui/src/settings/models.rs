@@ -269,7 +269,12 @@ fn RoleSection(state: ModelsState) -> impl IntoView {
                 {move || {
                     let view = state.view.get();
                     let mut names: Vec<String> = STANDARD_ROLES.iter().map(|r| r.to_string()).collect();
-                    names.extend(view.roles.iter().filter(|r| !r.standard).map(|r| r.role.clone()));
+                    names.extend(
+                        view.roles
+                            .iter()
+                            .filter(|r| !STANDARD_ROLES.contains(&r.role.as_str()))
+                            .map(|r| r.role.clone()),
+                    );
                     names.into_iter().map(|name| {
                         let role = view.role(&name).cloned();
                         let selected = match &role {
