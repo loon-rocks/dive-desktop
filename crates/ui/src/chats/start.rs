@@ -131,6 +131,10 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
             }
         }
     };
+    Effect::new(move |_| {
+        state.picked.track();
+        request_animation_frame(focus);
+    });
     let building = move || state.seed.get().is_some();
     let choose = move |pick: Quick| match pick {
         Quick::Agent { name, .. } => {
