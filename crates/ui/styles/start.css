@@ -102,16 +102,7 @@
 }
 
 .start.start-new {
-  align-items: flex-start;
-  padding-top: 72px;
   background: var(--start-ground);
-}
-
-.start-new h1 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 24px;
-  text-align: left;
 }
 
 .start-field.composer {

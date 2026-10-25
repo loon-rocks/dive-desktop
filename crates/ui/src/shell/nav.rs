@@ -36,7 +36,7 @@ pub fn NavRail(
                 class="rail-item"
                 disabled=move || !enabled.get()
                 aria-label=move || if open.get() { "Hide left sidebar" } else { "Show left sidebar" }
-                title=move || if open.get() { "Hide left sidebar (\u{2318}B)" } else { "Show left sidebar (\u{2318}B)" }
+                title=move || if open.get() { "Hide left sidebar (\u{2318}[)" } else { "Show left sidebar (\u{2318}[)" }
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| toggle.run(())
             >

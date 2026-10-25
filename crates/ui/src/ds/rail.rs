@@ -90,7 +90,7 @@ pub fn ViewRail(
                 class="view-rail-button"
                 disabled=move || !enabled.get()
                 aria-label=move || if open.get() { "Hide detail panel" } else { "Show detail panel" }
-                title=move || if open.get() { "Hide detail panel (\u{2325}\u{2318}B)" } else { "Show detail panel (\u{2325}\u{2318}B)" }
+                title=move || if open.get() { "Hide detail panel (\u{2318}])" } else { "Show detail panel (\u{2318}])" }
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| toggle.run(())
             >

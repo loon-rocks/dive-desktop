@@ -81,6 +81,10 @@ pub fn start_list(agents: &[AgentSummary], plans: &[PlanItem]) -> Vec<Quick> {
     list
 }
 
+pub fn command_key(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<&str> {
+    (meta && !alt && !shift && !ctrl).then_some(code)
+}
+
 pub fn shortcut_index(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<usize> {
     if !meta || alt || shift || ctrl {
         return None;
@@ -141,21 +145,32 @@ pub fn ChatStart(
         Quick::Draft => start_draft.run(DraftStart::default()),
     };
     let keys = window_event_listener(leptos::ev::keydown, move |event| {
-        let index = shortcut_index(
+        let code = event.code();
+        let (meta, alt, shift, ctrl) = (
             event.meta_key(),
             event.alt_key(),
             event.shift_key(),
             event.ctrl_key(),
-            &event.code(),
         );
-        if let Some(pick) = index.and_then(|index| list.get_untracked().get(index).cloned()) {
+        if command_key(meta, alt, shift, ctrl, &code) == Some("KeyB") {
+            event.prevent_default();
+            choose(Quick::Draft);
+            return;
+        }
+        let pick = shortcut_index(meta, alt, shift, ctrl, &code)
+            .and_then(|index| list.get_untracked().get(index).cloned())
+            .filter(|pick| *pick != Quick::Draft);
+        if let Some(pick) = pick {
             event.prevent_default();
             choose(pick);
         }
     });
     on_cleanup(move || keys.remove());
     let row = move |index: usize, pick: Quick| {
-        let key = (index < 9).then(|| format!("\u{2318}{}", index + 1));
+        let key = match pick {
+            Quick::Draft => Some("\u{2318}B".to_string()),
+            _ => (index < 9).then(|| format!("\u{2318}{}", index + 1)),
+        };
         let (icon, label, detail, pressed) = match &pick {
             Quick::Agent { name, detail } => {
                 let chosen = name.clone();
@@ -208,7 +223,6 @@ pub fn ChatStart(
     view! {
         <section class="start start-new" aria-label="New chat">
             <div class="start-inner">
-                <h1>"New chat"</h1>
                 <ComposerField
                     state
                     placeholder=Signal::derive(move || format!("Message {}", state.agent.get()))
@@ -357,6 +371,13 @@ mod tests {
             &["p", "q", "r", "s"].map(|name| plan(name, Origin::User)),
         );
         assert_eq!(crowded.len(), 4 + 3 + 1);
+    }
+
+    #[test]
+    fn only_a_bare_command_chord_counts() {
+        assert_eq!(command_key(true, false, false, false, "KeyB"), Some("KeyB"));
+        assert_eq!(command_key(true, false, true, false, "KeyB"), None);
+        assert_eq!(command_key(false, false, false, false, "KeyB"), None);
     }
 
     #[test]

@@ -37,10 +37,14 @@ pub fn reveals(before: Option<&Detail>, now: &Detail, from_nothing: bool) -> boo
 }
 
 pub fn shortcut(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<Pane> {
-    if !meta || shift || ctrl || code != "KeyB" {
+    if !meta || alt || shift || ctrl {
         return None;
     }
-    Some(if alt { Pane::Right } else { Pane::Left })
+    match code {
+        "BracketLeft" => Some(Pane::Left),
+        "BracketRight" => Some(Pane::Right),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -48,18 +52,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn command_b_toggles_the_left_pane_and_option_command_b_the_right() {
+    fn command_brackets_toggle_the_left_and_right_panes() {
         assert_eq!(
-            shortcut(true, false, false, false, "KeyB"),
+            shortcut(true, false, false, false, "BracketLeft"),
             Some(Pane::Left)
         );
         assert_eq!(
-            shortcut(true, true, false, false, "KeyB"),
+            shortcut(true, false, false, false, "BracketRight"),
             Some(Pane::Right)
         );
-        assert_eq!(shortcut(false, false, false, false, "KeyB"), None);
-        assert_eq!(shortcut(true, false, true, false, "KeyB"), None);
-        assert_eq!(shortcut(true, false, false, false, "KeyN"), None);
+        assert_eq!(shortcut(false, false, false, false, "BracketLeft"), None);
+        assert_eq!(shortcut(true, true, false, false, "BracketLeft"), None);
+        assert_eq!(shortcut(true, false, false, false, "KeyB"), None);
     }
 
     #[test]

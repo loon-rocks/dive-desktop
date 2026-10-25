@@ -434,6 +434,19 @@ pub fn App() -> impl IntoView {
             palette.open.update(|open| *open = !*open);
             return;
         }
+        if crate::chats::start::command_key(
+            event.meta_key(),
+            event.alt_key(),
+            event.shift_key(),
+            event.ctrl_key(),
+            &event.code(),
+        ) == Some("KeyN")
+        {
+            event.prevent_default();
+            chats.new_chat();
+            current.set(Section::Chats);
+            return;
+        }
         if let Some(pane) = panes::shortcut(
             event.meta_key(),
             event.alt_key(),
