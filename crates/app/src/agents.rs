@@ -40,7 +40,7 @@ pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
         name: doc.name.clone(),
         description: doc.description.clone(),
         model: doc.model.clone(),
-        tools: doc.tools.clone(),
+        tools: doc.tool_names(),
         subagents: doc.subagents.clone(),
         handoffs: doc.handoffs.clone(),
         origin,

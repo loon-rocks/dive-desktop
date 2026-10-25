@@ -35,7 +35,7 @@ fn agent_item(doc: &AgentDoc) -> PackItem {
         PackFact::Text("model".to_string()),
         PackFact::Code(doc.model.clone()),
     ];
-    chips(&mut facts, "uses", &doc.tools, PackFact::Tool);
+    chips(&mut facts, "uses", &doc.tool_names(), PackFact::Tool);
     chips(&mut facts, "hands off to", &doc.handoffs, PackFact::Agent);
     let label = if doc.subagents.len() == 1 {
         "subagent"
