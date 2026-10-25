@@ -247,23 +247,6 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
                             {group("Agents", of(|pick| matches!(pick, Quick::Agent { .. })))}
                             {group("Plans", of(|pick| matches!(pick, Quick::Plan { .. })))}
                             {group("Build", of(|pick| matches!(pick, Quick::Draft)))}
-                            <Show when=building>
-                                <div class="start-starters">
-                                    {STARTERS.iter().map(|starter| view! {
-                                        <button
-                                            type="button"
-                                            class="start-starter"
-                                            title=starter.detail
-                                            on:click=move |_| state.draft.set(starter.prompt.to_string())
-                                        >
-                                            <span class="start-starter-title">{starter.title}</span>
-                                            <span class="start-starter-kinds">
-                                                {starter.kinds.iter().map(|kind| view! { <TypeIcon kind=*kind size=13 /> }).collect_view()}
-                                            </span>
-                                        </button>
-                                    }).collect_view()}
-                                </div>
-                            </Show>
                         }
                     }}
                 </div>
