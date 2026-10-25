@@ -121,28 +121,34 @@ fn StartComposer(
 }
 
 #[component]
-pub fn ChatStart(
-    state: ChatState,
-    plans: PlansState,
-    start_draft: Callback<DraftStart>,
-) -> impl IntoView {
+pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
     let opener = use_context::<Opener>();
     let list = Memo::new(move |_| start_list(&state.agents.get(), &plans.browse.get().plans));
+    let focus = || {
+        if let Some(input) = document().get_element_by_id("start-composer") {
+            if let Ok(input) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(input) {
+                let _ = input.focus();
+            }
+        }
+    };
+    let building = move || state.seed.get().is_some();
     let choose = move |pick: Quick| match pick {
         Quick::Agent { name, .. } => {
+            state.seed.set(None);
             state.agent.set(name);
-            if let Some(input) = document().get_element_by_id("start-composer") {
-                if let Ok(input) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(input) {
-                    let _ = input.focus();
-                }
-            }
+            focus();
         }
         Quick::Plan { identifier, .. } => {
             if let Some(Opener(open)) = opener {
                 open.run((Kind::Plan, identifier));
             }
         }
-        Quick::Draft => start_draft.run(DraftStart::default()),
+        Quick::Draft => {
+            if !building() {
+                state.seed.set(Some(DraftStart::default()));
+            }
+            focus();
+        }
     };
     let keys = window_event_listener(leptos::ev::keydown, move |event| {
         let code = event.code();
@@ -178,7 +184,7 @@ pub fn ChatStart(
                     Kind::Agent,
                     view! { <span class="start-command-name">{name.clone()}</span> }.into_any(),
                     detail.clone(),
-                    Some(Signal::derive(move || state.agent.get() == chosen)),
+                    Some(Signal::derive(move || !building() && state.agent.get() == chosen)),
                 )
             }
             Quick::Plan { identifier, detail } => (
@@ -191,7 +197,7 @@ pub fn ChatStart(
                 Kind::Agent,
                 view! { <span>"Build something new"</span> }.into_any(),
                 "Start a draft with the drafter".to_string(),
-                None,
+                Some(Signal::derive(building)),
             ),
         };
         view! {
@@ -225,7 +231,11 @@ pub fn ChatStart(
             <div class="start-inner">
                 <ComposerField
                     state
-                    placeholder=Signal::derive(move || format!("Message {}", state.agent.get()))
+                    placeholder=Signal::derive(move || if building() {
+                        "Describe what you want to build, in your own words".to_string()
+                    } else {
+                        format!("Message {}", state.agent.get())
+                    })
                     input_id="start-composer"
                     class="start-field"
                 />
@@ -237,6 +247,23 @@ pub fn ChatStart(
                             {group("Agents", of(|pick| matches!(pick, Quick::Agent { .. })))}
                             {group("Plans", of(|pick| matches!(pick, Quick::Plan { .. })))}
                             {group("Build", of(|pick| matches!(pick, Quick::Draft)))}
+                            <Show when=building>
+                                <div class="start-starters">
+                                    {STARTERS.iter().map(|starter| view! {
+                                        <button
+                                            type="button"
+                                            class="start-starter"
+                                            title=starter.detail
+                                            on:click=move |_| state.draft.set(starter.prompt.to_string())
+                                        >
+                                            <span class="start-starter-title">{starter.title}</span>
+                                            <span class="start-starter-kinds">
+                                                {starter.kinds.iter().map(|kind| view! { <TypeIcon kind=*kind size=13 /> }).collect_view()}
+                                            </span>
+                                        </button>
+                                    }).collect_view()}
+                                </div>
+                            </Show>
                         }
                     }}
                 </div>

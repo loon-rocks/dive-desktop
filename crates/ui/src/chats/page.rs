@@ -10,7 +10,6 @@ use leptos::task::spawn_local;
 pub fn ChatPage(
     state: ChatState,
     plans: crate::plans::PlansState,
-    start_draft: Callback<loon_dive_ipc::DraftStart>,
     show_detail: Callback<()>,
 ) -> impl IntoView {
     provide_context(crate::shell::activity::TestApprovals(Callback::new(
@@ -71,10 +70,10 @@ pub fn ChatPage(
     view! {
         <Show
             when=move || !super::start::chat_blank(state)
-            fallback=move || if state.seed.get().is_some() {
+            fallback=move || if state.seed.get().is_some_and(|start| start.is_edit()) {
                 view! { <super::start::DraftStartPage state /> }.into_any()
             } else {
-                view! { <super::start::ChatStart state plans start_draft /> }.into_any()
+                view! { <super::start::ChatStart state plans /> }.into_any()
             }
         >
         <section class="chat" aria-label="Chat">

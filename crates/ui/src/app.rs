@@ -541,7 +541,6 @@ pub fn App() -> impl IntoView {
                             <ChatPage
                                 state=chats
                                 plans
-                                start_draft
                                 show_detail=Callback::new(move |_| {
                                     reveal();
                                 })
