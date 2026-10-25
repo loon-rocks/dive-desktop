@@ -60,12 +60,6 @@ pub fn infos(runtime: &Runtime) -> Vec<AgentInfo> {
         .iter()
         .map(|doc| info(runtime, &doc))
         .collect();
-    let extra: Vec<AgentInfo> = dive_runtime::workbench::agents::workbench_only()
-        .iter()
-        .filter(|doc| !infos.iter().any(|known| known.name == doc.name))
-        .map(|doc| info(runtime, doc))
-        .collect();
-    infos.extend(extra);
     infos.sort_by(|a, b| a.name.cmp(&b.name));
     infos
 }

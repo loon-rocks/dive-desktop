@@ -9,6 +9,8 @@ use loon_dive_ipc::{AgentSummary, DraftStart, Origin, PlanItem};
 
 const BUILT_IN: &str = "Built-in";
 
+pub const BUILDER: &str = "front_desk";
+
 pub struct Starter {
     pub title: &'static str,
     pub detail: &'static str,
@@ -135,7 +137,7 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
         state.picked.track();
         request_animation_frame(focus);
     });
-    let building = move || state.seed.get().is_some();
+    let building = move || state.seed.get().is_some() || state.agent.get() == BUILDER;
     let choose = move |pick: Quick| match pick {
         Quick::Agent { name, .. } => {
             state.seed.set(None);
@@ -148,9 +150,8 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
             }
         }
         Quick::Draft => {
-            if !building() {
-                state.seed.set(Some(DraftStart::default()));
-            }
+            state.seed.set(None);
+            state.agent.set(BUILDER.to_string());
             focus();
         }
     };

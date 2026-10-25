@@ -23,12 +23,16 @@ pub fn network_view(network: &NetworkAttachment) -> AttachmentView {
 }
 
 pub fn view(host: &Arc<dyn AttachmentHost>) -> Option<AttachmentView> {
+    if !host.loaded() {
+        return None;
+    }
     let any = host.as_any();
     any.downcast_ref::<NetworkAttachment>()
         .map(network_view)
         .or_else(|| {
             any.downcast_ref::<EvidenceAttachment>()
-                .map(|evidence| AttachmentView::Evidence(edit::evidence_view(evidence.evidence())))
+                .and_then(EvidenceAttachment::evidence)
+                .map(|evidence| AttachmentView::Evidence(edit::evidence_view(&evidence)))
         })
 }
 

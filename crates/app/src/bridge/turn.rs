@@ -113,8 +113,8 @@ pub async fn send(
         .open(runtime, sink, hooks, Some("chat".to_string()))
         .await
         .map_err(|error| format!("{error:#}"))?;
-    attached.hold(chat.attachments());
-    for attachment in crate::attachment::views(chat.attachments()) {
+    attached.hold(chat.hosts());
+    for attachment in crate::attachment::views(&chat.attachments()) {
         emit(loon_dive_ipc::RunEvent::Attachment {
             attachment: Box::new(attachment),
         });
@@ -295,7 +295,7 @@ mod tests {
             .await
             .unwrap()
             .expect("the thread has a network attachment");
-        let views = crate::attachment::views(session.attachments());
+        let views = crate::attachment::views(&session.attachments());
         assert!(matches!(
             views.as_slice(),
             [loon_dive_ipc::AttachmentView::Network(view)] if view.state == loon_dive_ipc::AttachmentState::Open
@@ -392,7 +392,7 @@ mod tests {
             .await
             .unwrap()
             .expect("an edit thread has attachments");
-        let views = crate::attachment::views(session.attachments());
+        let views = crate::attachment::views(&session.attachments());
         match views.as_slice() {
             [loon_dive_ipc::AttachmentView::Network(network), loon_dive_ipc::AttachmentView::Evidence(evidence)] =>
             {

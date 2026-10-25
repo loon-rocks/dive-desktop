@@ -725,9 +725,8 @@ pub fn App() -> impl IntoView {
                 models
                 save=Callback::new(save)
                 start_draft=Callback::new(move |prompt: String| {
-                    chats.start_draft(loon_dive_ipc::DraftStart {
-                        ..Default::default()
-                    });
+                    chats.new_chat();
+                    chats.agent.set(crate::chats::start::BUILDER.to_string());
                     chats.draft.set(prompt);
                     current.set(Section::Chats);
                 })
