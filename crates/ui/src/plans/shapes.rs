@@ -1034,6 +1034,7 @@ mod tests {
             output_schema: None,
             step_items: review_steps(),
             output: Value::Null,
+            calls: Vec::new(),
         };
         let recorded = [changed_files()];
         let plans = [plan];

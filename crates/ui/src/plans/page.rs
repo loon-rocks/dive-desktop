@@ -13,10 +13,13 @@ use crate::ds::identity::TypeTile;
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::{classes, ItemState, Status};
 use crate::ds::status::StatusLabel;
+use crate::ds::used_by::UsedBySection;
 use crate::ds::yaml;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{DraftKind, DraftStart, EditItem, Origin, PlanItem, PlanView, StepItem};
+use loon_dive_ipc::{
+    used_by, DraftKind, DraftStart, EditItem, Origin, PlanItem, PlanView, Referenced, StepItem,
+};
 use wasm_bindgen::JsCast;
 
 pub fn origin_label(item: &PlanItem) -> String {
@@ -25,15 +28,6 @@ pub fn origin_label(item: &PlanItem) -> String {
         Origin::Pack => format!("Plan \u{b7} {}", item.source),
         Origin::Builtin => "Plan \u{b7} Built-in".to_string(),
     }
-}
-
-pub fn used_by(plan: &str, agents: &[loon_dive_ipc::AgentInfo]) -> Vec<String> {
-    let tool = format!("plan__{plan}");
-    agents
-        .iter()
-        .filter(|agent| agent.tools.contains(&tool))
-        .map(|agent| agent.name.clone())
-        .collect()
 }
 
 fn reveal(first: usize, last: usize) {
@@ -76,6 +70,7 @@ fn StepTool(tool: String) -> impl IntoView {
 #[component]
 pub fn PlanPage(
     state: PlansState,
+    agents: AgentsState,
     start_draft: Callback<DraftStart>,
     tools: crate::tools::ToolsState,
     removing: crate::remove::Removing,
@@ -92,7 +87,7 @@ pub fn PlanPage(
                     </div>
                 }
                 .into_any(),
-                Some(view) => plan_view(state, view, validated, start_draft, tools, removing).into_any(),
+                Some(view) => plan_view(state, agents, view, validated, start_draft, tools, removing).into_any(),
             }}
         </section>
     }
@@ -100,6 +95,7 @@ pub fn PlanPage(
 
 fn plan_view(
     state: PlansState,
+    agents: AgentsState,
     view: PlanView,
     validated: RwSignal<Option<String>>,
     start_draft: Callback<DraftStart>,
@@ -160,7 +156,7 @@ fn plan_view(
             </ul>
         })}
         {move || match state.tab.get() {
-            PlanTab::Overview => view! { <Overview state tools view=body.clone() /> }.into_any(),
+            PlanTab::Overview => view! { <Overview state agents tools view=body.clone() /> }.into_any(),
             PlanTab::Yaml => yaml_tab(state, body.clone()).into_any(),
         }}
     }
@@ -370,7 +366,13 @@ fn yaml_tab(state: PlansState, view: PlanView) -> impl IntoView {
 }
 
 #[component]
-fn Overview(state: PlansState, tools: crate::tools::ToolsState, view: PlanView) -> impl IntoView {
+fn Overview(
+    state: PlansState,
+    agents: AgentsState,
+    tools: crate::tools::ToolsState,
+    view: PlanView,
+) -> impl IntoView {
+    let identifier = view.item.identifier.clone();
     let inputs = shapes::input_shape(view.input_schema.as_ref(), &view.steps, &view.item.output);
     let mode = view.item.mode.clone();
     let description = view.item.description.clone();
@@ -405,6 +407,10 @@ fn Overview(state: PlansState, tools: crate::tools::ToolsState, view: PlanView) 
                         <OutputMap rows=rows() mode=mode.clone() on_ref=Callback::new(move |reference: String| open_ref(state, &reference)) />
                     }}
                 </section>
+                {move || {
+                    let used = used_by(Referenced::Plan(&identifier), &agents.agents.get(), &state.browse.get().plans);
+                    view! { <UsedBySection used /> }
+                }}
                 <section class="overview-section">
                     <h2 class="page-section">"About"</h2>
                     <dl class="detail-facts">
@@ -423,30 +429,12 @@ fn Overview(state: PlansState, tools: crate::tools::ToolsState, view: PlanView) 
     }
 }
 
-pub fn plans_calling(plan: &str, plans: &[loon_dive_ipc::PlanItem]) -> Vec<String> {
-    let tool = format!("plan__{plan}");
-    plans
-        .iter()
-        .filter(|p| p.step_items.iter().any(|s| s.tool == tool))
-        .map(|p| p.identifier.clone())
-        .collect()
-}
-
 #[component]
-pub fn PlanDetail(
-    state: PlansState,
-    agents: AgentsState,
-    tools: crate::tools::ToolsState,
-) -> impl IntoView {
+pub fn PlanDetail(state: PlansState, tools: crate::tools::ToolsState) -> impl IntoView {
     view! {
         {move || state.view.get().map(|view| {
             if state.run.open.get() {
                 return view! { <RunPane run=state.run view /> }.into_any();
-            }
-            let users = used_by(&view.item.identifier, &agents.agents.get());
-            let callers = plans_calling(&view.item.identifier, &state.browse.get().plans);
-            if state.tab.get() == PlanTab::Overview {
-                return usage_detail(&view, &users, &callers).into_any();
             }
             let catalog = tools.catalog.get();
             let recorded = state.recorded.get();
@@ -489,45 +477,16 @@ pub fn PlanDetail(
                             let shape = shapes::step_shape(&group, index, &serde_json::Value::Null, &catalog);
                             step_detail(state, &group, index, shape).into_any()
                         }
-                        None => plan_detail(&view, &users).into_any(),
+                        None => plan_detail(&view).into_any(),
                     },
                 },
-                None => plan_detail(&view, &users).into_any(),
+                None => plan_detail(&view).into_any(),
             }
         })}
     }
 }
 
-fn usage_detail(view: &PlanView, users: &[String], callers: &[String]) -> impl IntoView {
-    view! {
-        <section class="detail-panel agent-detail" aria-label="Plan usage">
-            <div class="step-detail-head">
-                <span class="detail-sub">"Used by"</span>
-                <h2 class="detail-title">{view.item.identifier.clone()}</h2>
-            </div>
-            <dl class="detail-facts">
-                <dt>"agents"</dt>
-                <dd class="chips">
-                    {if users.is_empty() {
-                        view! { <span class="muted">"none"</span> }.into_any()
-                    } else {
-                        users.iter().map(|name| view! { <Chip kind=Kind::Agent name=name.clone() /> }).collect_view().into_any()
-                    }}
-                </dd>
-                <dt>"plans"</dt>
-                <dd class="chips">
-                    {if callers.is_empty() {
-                        view! { <span class="muted">"none"</span> }.into_any()
-                    } else {
-                        callers.iter().map(|name| view! { <Chip kind=Kind::Plan name=name.clone() /> }).collect_view().into_any()
-                    }}
-                </dd>
-            </dl>
-        </section>
-    }
-}
-
-fn plan_detail(view: &PlanView, users: &[String]) -> impl IntoView {
+fn plan_detail(view: &PlanView) -> impl IntoView {
     view! {
         <section class="detail-panel agent-detail" aria-label="Plan detail">
             <div class="detail-head">
@@ -547,14 +506,6 @@ fn plan_detail(view: &PlanView, users: &[String]) -> impl IntoView {
                 <dd class="mono">{if view.item.mode.is_empty() { "solver".to_string() } else { view.item.mode.clone() }}</dd>
                 <dt>"steps"</dt>
                 <dd>{outline::shape(&view.steps)}</dd>
-                <dt>"used by"</dt>
-                <dd class="chips">
-                    {if users.is_empty() {
-                        view! { <span class="muted">"no agent"</span> }.into_any()
-                    } else {
-                        users.iter().map(|name| view! { <Chip kind=Kind::Agent name=name.clone() /> }).collect_view().into_any()
-                    }}
-                </dd>
             </dl>
             <p class="detail-hint">"Pick a step to see what it reads and does."</p>
         </section>
@@ -621,42 +572,5 @@ fn step_detail(
                 })
             />
         </section>
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use loon_dive_ipc::AgentInfo;
-
-    fn agent(name: &str, tools: &[&str]) -> AgentInfo {
-        AgentInfo {
-            name: name.to_string(),
-            description: String::new(),
-            model: "chat".to_string(),
-            tools: tools.iter().map(|t| t.to_string()).collect(),
-            subagents: Vec::new(),
-            handoffs: Vec::new(),
-            origin: Origin::User,
-            source: String::new(),
-            official: false,
-            overrides: false,
-            path: None,
-            yaml: String::new(),
-            system_prompt: String::new(),
-        }
-    }
-
-    #[test]
-    fn a_plan_is_used_by_agents_whose_tools_name_it() {
-        let agents = vec![
-            agent("triage", &["plan__unreleased_changes"]),
-            agent("chat", &["github__tool__git_log"]),
-        ];
-        assert_eq!(
-            used_by("unreleased_changes", &agents),
-            vec!["triage".to_string()]
-        );
-        assert!(used_by("other", &agents).is_empty());
     }
 }

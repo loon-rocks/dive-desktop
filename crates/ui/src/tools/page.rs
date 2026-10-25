@@ -1,15 +1,14 @@
 use super::{
-    count, secret_refs, split_command, terminal, toml_preview, used_by, Selection, ToolTab,
-    ToolsState,
+    count, secret_refs, split_command, terminal, toml_preview, Selection, ToolTab, ToolsState,
 };
 use crate::agents::AgentsState;
 use crate::ds::button::Button;
-use crate::ds::chip::Chip;
 use crate::ds::fields::{FieldList, FieldRow};
 use crate::ds::icons::{PackName, TypeIcon};
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
+use crate::ds::used_by::{UsedByChips, UsedBySection};
 use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use crate::ipc;
@@ -20,6 +19,7 @@ use crate::settings::secrets::{badges, SecretsState};
 use crate::shell::ask;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use loon_dive_ipc::{used_by, Referenced};
 use loon_dive_ipc::{
     DraftKind, DraftStart, EditItem, McpServerInfo, NewMcpServer, ToolGroup, ToolInfo, TryResult,
 };
@@ -36,14 +36,6 @@ pub fn limits(tool: &ToolInfo) -> String {
         parts.push(format!("{secs} s timeout"));
     }
     parts.join(" \u{b7} ")
-}
-
-pub fn plans_using(tool: &str, plans: &[loon_dive_ipc::PlanItem]) -> Vec<String> {
-    plans
-        .iter()
-        .filter(|plan| plan.step_items.iter().any(|step| step.tool == tool))
-        .map(|plan| plan.identifier.clone())
-        .collect()
 }
 
 pub fn duration(millis: u64) -> String {
@@ -174,7 +166,6 @@ fn ToolOverview(
     let runs = tool.runs.clone();
     let mcp = tool.group == ToolGroup::Mcp;
     let name = tool.name.clone();
-    let users_tool = tool.clone();
     let about = tool.clone();
     view! {
         <div class="item-overview-body">
@@ -248,24 +239,10 @@ fn ToolOverview(
                     <dd>{limits(&tool)}</dd>
                 </dl>
             </section>
-            <section class="overview-section">
-                <h2 class="page-section">"Used by"</h2>
-                {move || {
-                    let agents_using = used_by(&name, &agents.agents.get());
-                    let plans_using = plans_using(&users_tool.name, &plans.browse.get().plans);
-                    if agents_using.is_empty() && plans_using.is_empty() {
-                        view! { <p class="tool-none">"No agent or plan uses it yet."</p> }.into_any()
-                    } else {
-                        view! {
-                            <div class="chips">
-                                {agents_using.into_iter().map(|name| view! { <Chip kind=Kind::Agent name /> }).collect_view()}
-                                {plans_using.into_iter().map(|name| view! { <Chip kind=Kind::Plan name /> }).collect_view()}
-                            </div>
-                        }
-                        .into_any()
-                    }
-                }}
-            </section>
+            {move || {
+                let used = used_by(Referenced::Tool(&name), &agents.agents.get(), &plans.browse.get().plans);
+                view! { <UsedBySection used /> }
+            }}
             <section class="overview-section">
                 <h2 class="page-section">"About"</h2>
                 <dl class="detail-facts">
@@ -511,8 +488,7 @@ fn ServerView(
                                             </tr></thead>
                                             <tbody>
                                                 {shown.into_iter().map(|tool| {
-                                                    let users = used_by(&tool.name, &agents.agents.get_untracked());
-                                                    let using = plans_using(&tool.name, &plans.browse.get_untracked().plans);
+                                                    let used = used_by(Referenced::Tool(&tool.name), &agents.agents.get_untracked(), &plans.browse.get_untracked().plans);
                                                     let target = tool.name.clone();
                                                     let open = Selection::Tool(tool.name.clone());
                                                     view! {
@@ -526,17 +502,7 @@ fn ServerView(
                                                             <td><span class="clamp" title=tool.description.clone()>{tool.description.clone()}</span></td>
                                                             <td class="nowrap">{match tool.read_only { Some(true) => "read-only", Some(false) => "writes", None => "" }}</td>
                                                             <td>
-                                                                {if users.is_empty() && using.is_empty() {
-                                                                    view! { <span class="tool-none">"\u{2014}"</span> }.into_any()
-                                                                } else {
-                                                                    view! {
-                                                                        <span class="chips">
-                                                                            {users.into_iter().map(|name| view! { <Chip kind=Kind::Agent name /> }).collect_view()}
-                                                                            {using.into_iter().map(|name| view! { <Chip kind=Kind::Plan name /> }).collect_view()}
-                                                                        </span>
-                                                                    }
-                                                                    .into_any()
-                                                                }}
+                                                                <UsedByChips used />
                                                             </td>
                                                             <td>
                                                                 <button type="button" class="ds-button secondary small" on:click=move |_| state.trial.set(Some(target.clone()))>"Try"</button>

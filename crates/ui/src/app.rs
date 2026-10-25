@@ -548,7 +548,7 @@ pub fn App() -> impl IntoView {
                         }
                         .into_any()
                     },
-                    (None, Section::Plans) => view! { <PlanPage state=plans start_draft tools removing /> }.into_any(),
+                    (None, Section::Plans) => view! { <PlanPage state=plans agents start_draft tools removing /> }.into_any(),
                     (None, Section::Tools) => view! {
                         <ToolPage
                             state=tools
@@ -631,7 +631,6 @@ pub fn App() -> impl IntoView {
                         Section::Agents => view! {
                             <AgentDetail
                                 state=agents
-                                plans
                                 chats
                                 open_thread=Callback::new(move |id: String| {
                                     chats.open(id);
@@ -640,7 +639,7 @@ pub fn App() -> impl IntoView {
                             />
                         }
                         .into_any(),
-                        Section::Plans => view! { <PlanDetail state=plans agents tools /> }.into_any(),
+                        Section::Plans => view! { <PlanDetail state=plans tools /> }.into_any(),
                         Section::Tools => view! { <ToolDetail state=tools /> }.into_any(),
                         Section::Packs => view! {
                             <PackDetail

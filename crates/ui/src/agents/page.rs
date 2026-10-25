@@ -5,10 +5,11 @@ use crate::ds::button::{Button, Variant};
 use crate::ds::fields::{FieldItem, FieldList, FieldRow};
 use crate::ds::icons::{OfficialBadge, TypeIcon};
 use crate::ds::page::{ItemHead, Tab};
+use crate::ds::used_by::UsedBySection;
 use crate::ds::yaml::Yaml;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentInfo, DraftKind, DraftStart, EditItem, Origin};
+use loon_dive_ipc::{used_by, AgentInfo, DraftKind, DraftStart, EditItem, Origin, Referenced};
 
 pub fn describe(
     name: &str,
@@ -175,6 +176,7 @@ fn AgentOverview(
         }
     };
     let about = agent.clone();
+    let used_name = agent.name.clone();
     view! {
         <div class="item-overview">
             <div class="item-overview-body">
@@ -191,6 +193,10 @@ fn AgentOverview(
                     <h2 class="page-section">"Handoffs"</h2>
                     {list(agent.handoffs.clone(), "No handoffs.")}
                 </section>
+                {move || {
+                    let used = used_by(Referenced::Agent(&used_name), &state.agents.get(), &plans.browse.get().plans);
+                    view! { <UsedBySection used /> }
+                }}
                 {(!agent.system_prompt.trim().is_empty()).then(|| view! {
                     <section class="overview-section">
                         <h2 class="page-section">"System prompt"</h2>
@@ -249,6 +255,7 @@ mod tests {
             output_schema: None,
             step_items: Vec::new(),
             output: serde_json::Value::Null,
+            calls: Vec::new(),
         };
         assert_eq!(
             describe("plan__release", &[], &[plan], &[]),

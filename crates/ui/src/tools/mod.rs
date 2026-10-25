@@ -121,14 +121,6 @@ impl ToolsState {
     }
 }
 
-pub fn used_by(tool: &str, agents: &[loon_dive_ipc::AgentInfo]) -> Vec<String> {
-    agents
-        .iter()
-        .filter(|agent| agent.tools.iter().any(|t| t == tool))
-        .map(|agent| agent.name.clone())
-        .collect()
-}
-
 pub fn matches(tool: &ToolInfo, filter: &str) -> bool {
     let filter = filter.trim().to_lowercase();
     filter.is_empty()

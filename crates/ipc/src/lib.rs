@@ -6,6 +6,7 @@ mod draft;
 mod models;
 mod packs;
 mod plans;
+mod references;
 mod remove;
 mod run;
 mod secrets;
@@ -41,6 +42,7 @@ pub use packs::{AvailablePack, PackChange, PackFact, PackInfo, PackItem, Registr
 pub use plans::{
     BrokenPlan, PlanBrowse, PlanItem, PlanRunResult, PlanView, RecordedShape, StepItem,
 };
+pub use references::{glob_matches, used_by, PlanCall, Referenced, UsedBy, User, Via};
 pub use remove::ItemRemoval;
 pub use run::{ActivityItem, RunEvent, RunState};
 pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, SecretsView};

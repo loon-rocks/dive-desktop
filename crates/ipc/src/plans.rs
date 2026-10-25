@@ -22,6 +22,8 @@ pub struct PlanItem {
     pub step_items: Vec<StepItem>,
     #[serde(default)]
     pub output: serde_json::Value,
+    #[serde(default)]
+    pub calls: Vec<crate::PlanCall>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +101,7 @@ mod tests {
                 output_schema: None,
                 step_items: Vec::new(),
                 output: serde_json::Value::Null,
+                calls: Vec::new(),
             },
             path: None,
             yaml: "identifier: unreleased_changes\n".to_string(),

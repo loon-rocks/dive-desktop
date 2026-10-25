@@ -1,6 +1,9 @@
+use dive_core::pipeline::catalog::{agent_tool_patterns, step_tools};
 use dive_runtime::ops::plan::{self, PlanSummary};
 use dive_runtime::runtime::Runtime;
-use loon_dive_ipc::{BrokenPlan, Origin, PlanBrowse, PlanItem, PlanView, RecordedShape, StepItem};
+use loon_dive_ipc::{
+    BrokenPlan, Origin, PlanBrowse, PlanCall, PlanItem, PlanView, RecordedShape, StepItem,
+};
 
 pub fn mode(finish: &dive_core::pipeline::Finish) -> &'static str {
     match finish {
@@ -36,6 +39,25 @@ pub struct Shape {
     output_schema: Option<serde_json::Value>,
     step_items: Vec<StepItem>,
     output: serde_json::Value,
+    calls: Vec<PlanCall>,
+}
+
+pub fn calls(doc: &dive_core::pipeline::doc::PlanDoc) -> Vec<PlanCall> {
+    let called = step_tools(&doc.steps)
+        .into_iter()
+        .map(|(at, target)| PlanCall {
+            at,
+            target,
+            agent: false,
+        });
+    let granted = agent_tool_patterns(&doc.steps)
+        .into_iter()
+        .map(|(at, target)| PlanCall {
+            at,
+            target,
+            agent: true,
+        });
+    called.chain(granted).collect()
 }
 
 pub fn step_items(doc: &dive_core::pipeline::doc::PlanDoc) -> Vec<StepItem> {
@@ -71,6 +93,7 @@ fn doc_shape(doc: &dive_core::pipeline::doc::PlanDoc) -> Shape {
         output_schema: doc.output_schema.clone(),
         step_items: step_items(doc),
         output: output_templates(&doc.finish),
+        calls: calls(doc),
     }
 }
 
@@ -83,6 +106,7 @@ fn shape(runtime: &Runtime, identifier: &str) -> Shape {
             output_schema: None,
             step_items: Vec::new(),
             output: serde_json::Value::Null,
+            calls: Vec::new(),
         },
     }
 }
@@ -119,6 +143,7 @@ fn item(runtime: &Runtime, summary: &PlanSummary) -> PlanItem {
         output_schema: shape.output_schema,
         step_items: shape.step_items,
         output: shape.output,
+        calls: shape.calls,
     }
 }
 
@@ -183,6 +208,7 @@ pub fn view(runtime: &Runtime, identifier: &str) -> anyhow::Result<PlanView> {
                 output_schema: shape.output_schema,
                 step_items: shape.step_items,
                 output: shape.output,
+                calls: shape.calls,
             }
         }
     };
@@ -231,5 +257,43 @@ mod tests {
         let ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["E2", "E3"]);
         assert_eq!(steps[0].tool, "agent__reviewer");
+    }
+
+    #[test]
+    fn calls_reach_into_bodies_and_inline_agent_tools() {
+        let doc = dive_core::pipeline::doc::parse_plan_source(
+            r#"
+identifier: digest
+name: Digest
+description: d
+steps:
+  - id: fetch
+    tool_name: linear__list_issues
+    input: {}
+  - id: each
+    tool_name: map
+    input:
+      over: "{{fetch.issues}}"
+      do:
+        - id: lookup
+          tool_name: linear__get_issue
+          input: { id: "{{item}}" }
+  - id: write
+    tool_name: agent
+    input:
+      prompt: hi
+      outputSchema: { type: object, properties: {} }
+      tools: ["github__*"]
+"#,
+            "digest.yaml",
+        )
+        .unwrap();
+        let calls: Vec<(String, String, bool)> = super::calls(&doc)
+            .into_iter()
+            .map(|call| (call.at, call.target, call.agent))
+            .collect();
+        assert!(calls.contains(&("fetch".into(), "linear__list_issues".into(), false)));
+        assert!(calls.contains(&("each/lookup".into(), "linear__get_issue".into(), false)));
+        assert!(calls.contains(&("write".into(), "github__*".into(), true)));
     }
 }

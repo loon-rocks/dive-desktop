@@ -22,6 +22,7 @@ pub mod state;
 pub mod status;
 pub mod tag;
 pub mod trail;
+pub mod used_by;
 pub mod yaml;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

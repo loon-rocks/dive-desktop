@@ -393,6 +393,7 @@ mod tests {
             output_schema: None,
             step_items: Vec::new(),
             output: serde_json::Value::Null,
+            calls: Vec::new(),
         }
     }
 
