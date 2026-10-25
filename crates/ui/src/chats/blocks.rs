@@ -54,6 +54,7 @@ pub enum Block {
     User {
         text: String,
         sent: Option<i64>,
+        images: Vec<String>,
     },
     Handoff {
         from: String,
@@ -372,7 +373,11 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
     let mut blocks = Vec::new();
     for entry in entries {
         match entry {
-            EntryView::User { text, at } => blocks.push(Block::User { text, sent: at }),
+            EntryView::User { text, at, images } => blocks.push(Block::User {
+                text,
+                sent: at,
+                images,
+            }),
             EntryView::Model {
                 author,
                 role,
@@ -545,6 +550,7 @@ mod tests {
             EntryView::User {
                 text: "hi".into(),
                 at: None,
+                images: Vec::new(),
             },
             said("triage", "Let me look."),
             tool("triage", "a"),
@@ -569,6 +575,7 @@ mod tests {
             EntryView::User {
                 text: "ok".into(),
                 at: None,
+                images: Vec::new(),
             },
             said("release_notes", "second"),
         ]);
@@ -695,6 +702,7 @@ mod tests {
             EntryView::User {
                 text: "q".into(),
                 at: Some(20_000),
+                images: Vec::new(),
             },
             model("researcher", 1400, Some(3000), 20_000),
             timed("search", 900, ToolCallState::Done),

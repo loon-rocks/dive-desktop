@@ -262,9 +262,10 @@ fn entry_json(entry: &ThreadEntry) -> Value {
 
 fn message_json(message: &ChatMessage) -> Value {
     match message {
-        ChatMessage::User { content } => json!({
+        ChatMessage::User { content, images } => json!({
             "role": "user",
             "chars": content.chars().count(),
+            "images": images.len(),
         }),
         ChatMessage::Assistant {
             content,

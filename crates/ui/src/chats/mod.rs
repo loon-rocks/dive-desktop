@@ -20,8 +20,8 @@ use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    AgentSummary, AttachmentView, DraftStart, EditItem, EvidenceView, NetworkAttachmentView,
-    RunEvent, SaveResult, ThreadSummary, ThreadView,
+    AgentSummary, AttachedImage, AttachmentView, DraftStart, EditItem, EvidenceView,
+    NetworkAttachmentView, RunEvent, SaveResult, ThreadSummary, ThreadView,
 };
 
 pub const DEFAULT_AGENT: &str = "chat";
@@ -67,6 +67,10 @@ pub struct ChatState {
     pub draft: RwSignal<String>,
     pub live: RwSignal<Option<Transcript>>,
     pub pending: RwSignal<Option<String>>,
+    pub pending_images: RwSignal<Vec<String>>,
+    pub attached: RwSignal<Vec<AttachedImage>>,
+    pub attaching: RwSignal<usize>,
+    pub attach_error: RwSignal<Option<String>>,
     pub sending: RwSignal<bool>,
     pub error: RwSignal<Option<String>>,
     pub picked: RwSignal<u64>,
@@ -126,6 +130,10 @@ impl ChatState {
             draft: RwSignal::new(String::new()),
             live: RwSignal::new(None),
             pending: RwSignal::new(None),
+            pending_images: RwSignal::new(Vec::new()),
+            attached: RwSignal::new(Vec::new()),
+            attaching: RwSignal::new(0),
+            attach_error: RwSignal::new(None),
             sending: RwSignal::new(false),
             error: RwSignal::new(None),
             picked: RwSignal::new(0),
@@ -315,7 +323,7 @@ impl ChatState {
         self.new_chat();
         self.seed.set(Some(start));
         if !waits {
-            self.dispatch(String::new());
+            self.dispatch(String::new(), Vec::new());
         }
     }
 
@@ -481,21 +489,73 @@ impl ChatState {
 
     pub fn send(self) {
         let text = self.draft.get_untracked().trim().to_string();
-        if text.is_empty() || self.sending.get_untracked() {
+        let images: Vec<String> = self
+            .attached
+            .get_untracked()
+            .into_iter()
+            .map(|image| image.blob)
+            .collect();
+        if (text.is_empty() && images.is_empty())
+            || self.sending.get_untracked()
+            || self.attaching.get_untracked() > 0
+        {
             return;
         }
         self.draft.set(String::new());
-        self.send_text(text);
+        self.attached.set(Vec::new());
+        self.attach_error.set(None);
+        self.dispatch(text, images);
     }
 
     pub fn send_text(self, text: String) {
         if text.trim().is_empty() {
             return;
         }
-        self.dispatch(text);
+        self.dispatch(text, Vec::new());
     }
 
-    fn dispatch(self, text: String) {
+    pub fn attach(self, files: Vec<web_sys::File>) {
+        for file in files {
+            if !file.type_().starts_with("image/") {
+                self.attach_error.set(Some(format!(
+                    "{} isn't an image. Attach a PNG, JPEG, GIF or WebP.",
+                    file.name()
+                )));
+                continue;
+            }
+            self.attach_error.set(None);
+            self.attaching.update(|count| *count += 1);
+            spawn_local(async move {
+                let name = file.name();
+                let result = match wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await {
+                    Ok(buffer) => {
+                        use base64::Engine;
+                        let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+                        ipc::attach_image(&name, &data).await
+                    }
+                    Err(_) => Err(format!("Couldn't read {name}.")),
+                };
+                match result {
+                    Ok(image) => self.attached.update(|attached| {
+                        if !attached.iter().any(|known| known.blob == image.blob) {
+                            attached.push(image);
+                        }
+                    }),
+                    Err(problem) => self.attach_error.set(Some(problem)),
+                }
+                self.attaching
+                    .update(|count| *count = count.saturating_sub(1));
+            });
+        }
+    }
+
+    pub fn detach(self, blob: &str) {
+        self.attached
+            .update(|attached| attached.retain(|image| image.blob != blob));
+    }
+
+    fn dispatch(self, text: String, images: Vec<String>) {
         if self.sending.get_untracked() {
             return;
         }
@@ -509,7 +569,8 @@ impl ChatState {
         self.sending.set(true);
         self.error.set(None);
         self.pending
-            .set((!text.trim().is_empty()).then(|| text.clone()));
+            .set((!text.trim().is_empty() || !images.is_empty()).then(|| text.clone()));
+        self.pending_images.set(images.clone());
         self.live
             .set(Some(Transcript::started(js_sys::Date::now())));
         let key = thread.clone();
@@ -520,6 +581,7 @@ impl ChatState {
                 agent.as_deref(),
                 seed.as_ref(),
                 &text,
+                &images,
                 move |event| {
                     if let RunEvent::Ask {
                         id,
@@ -577,6 +639,7 @@ impl ChatState {
             self.refresh_threads();
             self.live.set(None);
             self.pending.set(None);
+            self.pending_images.set(Vec::new());
             self.sending.set(false);
         });
     }

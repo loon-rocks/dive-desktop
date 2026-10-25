@@ -79,6 +79,7 @@ pub async fn chat_turn(
             root: std::env::temp_dir(),
         },
         Some(message),
+        Vec::new(),
         emit,
         asks,
         on_wait,
@@ -93,6 +94,7 @@ pub async fn send(
     store: Arc<dyn Store>,
     target: Target<'_>,
     message: Option<&str>,
+    images: Vec<String>,
     emit: Emit,
     asks: Arc<Asks>,
     on_wait: OnWait,
@@ -118,7 +120,7 @@ pub async fn send(
         });
     }
     let report = match message {
-        Some(message) => chat.send(message).await,
+        Some(message) => chat.send_with(message, images).await,
         None => chat.begin().await,
     }
     .map_err(|error| format!("{error:#}"))?;
@@ -280,6 +282,7 @@ mod tests {
                 root: root.path().to_path_buf(),
             },
             Some("build me a release notes network"),
+            Vec::new(),
             emit,
             Arc::new(Asks::default()),
             Arc::new(|_| {}),
@@ -359,6 +362,7 @@ mod tests {
                 root: dir.path().to_path_buf(),
             },
             None,
+            Vec::new(),
             emit,
             Arc::new(Asks::default()),
             Arc::new(|_| {}),

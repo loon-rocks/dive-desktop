@@ -34,9 +34,7 @@ fn entries() -> Vec<ThreadEntry> {
         entry(
             1,
             EntryBody::Message {
-                message: ChatMessage::User {
-                    content: SENTINEL.into(),
-                },
+                message: ChatMessage::user(SENTINEL),
             },
         ),
         entry(
@@ -78,9 +76,7 @@ fn entries() -> Vec<ThreadEntry> {
                 agent: "tool_drafter".into(),
                 caller: "network_drafter".into(),
                 input: json!({ "notes": SENTINEL }),
-                messages: vec![ChatMessage::User {
-                    content: SENTINEL.into(),
-                }],
+                messages: vec![ChatMessage::user(SENTINEL)],
                 output: json!({ "summary": SENTINEL }),
                 final_: true,
             },
@@ -231,9 +227,7 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
         .append_entries(
             &meta.id,
             &[
-                new(ChatMessage::User {
-                    content: SENTINEL.into(),
-                }),
+                new(ChatMessage::user(SENTINEL)),
                 new(ChatMessage::Assistant {
                     content: Some(SENTINEL.into()),
                     tool_calls: vec![],

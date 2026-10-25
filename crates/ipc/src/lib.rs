@@ -18,8 +18,8 @@ mod workspace;
 
 pub use agents::{AgentInfo, Origin};
 pub use chat::{
-    AgentSummary, AgentUsage, EntryView, FileView, NestedCall, NestedModel, SendResult,
-    ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, NestedCall, NestedModel,
+    SendResult, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use diagnostics::UiState;

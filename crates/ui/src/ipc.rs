@@ -177,12 +177,15 @@ pub async fn send_message(
     agent: Option<&str>,
     draft: Option<&loon_dive_ipc::DraftStart>,
     message: &str,
+    images: &[String],
     on_event: impl Fn(RunEvent) + 'static,
 ) -> Result<SendResult, String> {
     let args = js_sys::Object::new();
     set(&args, "thread", thread);
     set(&args, "agent", agent);
     set(&args, "message", Some(message));
+    let images: js_sys::Array = images.iter().map(|blob| JsValue::from_str(blob)).collect();
+    let _ = js_sys::Reflect::set(&args, &JsValue::from_str("images"), &images);
     let draft = draft
         .map(|draft| draft.serialize(&serde_wasm_bindgen::Serializer::json_compatible()))
         .transpose()
@@ -653,6 +656,16 @@ pub async fn file_data(blob: &str) -> Result<String, String> {
     let url: String = invoke("file_data", &BlobArgs { blob }).await?;
     FILE_DATA.with(|cache| cache.borrow_mut().insert(blob.to_string(), url.clone()));
     Ok(url)
+}
+
+#[derive(Serialize)]
+struct AttachArgs<'a> {
+    name: &'a str,
+    data: &'a str,
+}
+
+pub async fn attach_image(name: &str, data: &str) -> Result<loon_dive_ipc::AttachedImage, String> {
+    invoke("attach_image", &AttachArgs { name, data }).await
 }
 
 pub async fn open_file(blob: &str) -> Result<(), String> {

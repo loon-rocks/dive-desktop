@@ -59,7 +59,7 @@ pub const FIXED: [&str; 21] = [
     "shadow-modal",
 ];
 
-pub const DERIVED: [&str; 38] = [
+pub const DERIVED: [&str; 42] = [
     "nav",
     "nav-border",
     "ink-2",
@@ -98,6 +98,10 @@ pub const DERIVED: [&str; 38] = [
     "agent-shade-2",
     "agent-shade-3",
     "subagent-badge",
+    "field-soft",
+    "border-soft",
+    "file-card",
+    "start-ground",
 ];
 
 #[derive(Clone, Copy)]

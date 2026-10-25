@@ -33,6 +33,8 @@ pub enum EntryView {
         text: String,
         #[serde(default)]
         at: Option<i64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<String>,
     },
     Model {
         author: String,
@@ -122,6 +124,15 @@ pub struct FileView {
     pub blob: String,
     pub mime: String,
     pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachedImage {
+    pub blob: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
 }
 
 impl FileView {
@@ -239,6 +250,7 @@ mod tests {
                 EntryView::User {
                     text: "hi".to_string(),
                     at: Some(1),
+                    images: Vec::new(),
                 },
                 EntryView::Tool {
                     id: "c1".to_string(),

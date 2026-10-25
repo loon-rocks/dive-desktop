@@ -739,6 +739,7 @@ mod tests {
                 EntryView::User {
                     text: "hi".into(),
                     at: None,
+                    images: Vec::new(),
                 },
                 EntryView::Tool {
                     id: "c".into(),

@@ -58,6 +58,9 @@
   --mix-wash: 3%;
   --mix-line: 50%;
   --mix-accent-text: 100%;
+  --mix-field: 0%;
+  --mix-start: 45%;
+  --mix-border-soft: 55%;
 }
 
 :root[data-theme="dark"],
@@ -103,6 +106,9 @@
   --mix-wash: 15%;
   --mix-line: 45%;
   --mix-accent-text: 74%;
+  --mix-field: 55%;
+  --mix-start: 0%;
+  --mix-border-soft: 70%;
 }
 
 :root,
@@ -141,6 +147,10 @@
   --row-divider: color-mix(in srgb, var(--ground) var(--mix-divider), var(--border));
   --label: color-mix(in srgb, var(--ink) 30%, var(--muted));
   --line-highlight: color-mix(in srgb, var(--accent) var(--mix-tint), var(--surface));
+  --field-soft: color-mix(in srgb, var(--raised) var(--mix-field), var(--surface));
+  --border-soft: color-mix(in srgb, var(--border) var(--mix-border-soft), var(--surface));
+  --start-ground: color-mix(in srgb, var(--ground) var(--mix-start), var(--surface));
+  --file-card: color-mix(in srgb, var(--ground) 55%, var(--surface));
 
   --agent-shade-1: color-mix(in srgb, var(--agent) 55%, var(--surface));
   --agent-shade-2: color-mix(in srgb, var(--agent) 70%, var(--ink));

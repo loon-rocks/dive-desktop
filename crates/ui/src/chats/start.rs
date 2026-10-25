@@ -1,4 +1,4 @@
-use super::conversation::{AgentSelect, MessageInput, SendButton};
+use super::conversation::{ComposerField, MessageInput, SendButton};
 use super::{ChatState, DEFAULT_AGENT};
 use crate::ds::icons::TypeIcon;
 use crate::ds::link::Opener;
@@ -50,25 +50,43 @@ pub enum Quick {
     Draft,
 }
 
-pub fn quick_picks(agents: &[AgentSummary], plans: &[PlanItem]) -> Vec<Quick> {
-    let mut picks: Vec<Quick> = agents
+pub fn start_list(agents: &[AgentSummary], plans: &[PlanItem]) -> Vec<Quick> {
+    let quick = |agent: &AgentSummary| Quick::Agent {
+        name: agent.name.clone(),
+        detail: agent.description.clone(),
+    };
+    let mut list: Vec<Quick> = agents
         .iter()
-        .filter(|agent| agent.name != DEFAULT_AGENT && agent.source != BUILT_IN)
-        .take(2)
-        .map(|agent| Quick::Agent {
-            name: agent.name.clone(),
-            detail: agent.description.clone(),
-        })
+        .filter(|agent| agent.name == DEFAULT_AGENT)
+        .map(quick)
         .collect();
-    if let Some(plan) = plans.iter().find(|plan| plan.origin != Origin::Builtin) {
-        picks.push(Quick::Plan {
-            identifier: plan.identifier.clone(),
-            detail: plan.description.clone(),
-        });
+    list.extend(
+        agents
+            .iter()
+            .filter(|agent| agent.name != DEFAULT_AGENT && agent.source != BUILT_IN)
+            .take(4)
+            .map(quick),
+    );
+    list.extend(
+        plans
+            .iter()
+            .filter(|plan| plan.origin != Origin::Builtin)
+            .take(3)
+            .map(|plan| Quick::Plan {
+                identifier: plan.identifier.clone(),
+                detail: plan.description.clone(),
+            }),
+    );
+    list.push(Quick::Draft);
+    list
+}
+
+pub fn shortcut_index(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<usize> {
+    if !meta || alt || shift || ctrl {
+        return None;
     }
-    picks.truncate(2);
-    picks.push(Quick::Draft);
-    picks
+    let digit = code.strip_prefix("Digit")?.parse::<usize>().ok()?;
+    (1..=9).contains(&digit).then(|| digit - 1)
 }
 
 pub fn chat_blank(state: ChatState) -> bool {
@@ -105,67 +123,108 @@ pub fn ChatStart(
     start_draft: Callback<DraftStart>,
 ) -> impl IntoView {
     let opener = use_context::<Opener>();
-    let picks = move || quick_picks(&state.agents.get(), &plans.browse.get().plans);
+    let list = Memo::new(move |_| start_list(&state.agents.get(), &plans.browse.get().plans));
+    let choose = move |pick: Quick| match pick {
+        Quick::Agent { name, .. } => {
+            state.agent.set(name);
+            if let Some(input) = document().get_element_by_id("start-composer") {
+                if let Ok(input) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(input) {
+                    let _ = input.focus();
+                }
+            }
+        }
+        Quick::Plan { identifier, .. } => {
+            if let Some(Opener(open)) = opener {
+                open.run((Kind::Plan, identifier));
+            }
+        }
+        Quick::Draft => start_draft.run(DraftStart::default()),
+    };
+    let keys = window_event_listener(leptos::ev::keydown, move |event| {
+        let index = shortcut_index(
+            event.meta_key(),
+            event.alt_key(),
+            event.shift_key(),
+            event.ctrl_key(),
+            &event.code(),
+        );
+        if let Some(pick) = index.and_then(|index| list.get_untracked().get(index).cloned()) {
+            event.prevent_default();
+            choose(pick);
+        }
+    });
+    on_cleanup(move || keys.remove());
+    let row = move |index: usize, pick: Quick| {
+        let key = (index < 9).then(|| format!("\u{2318}{}", index + 1));
+        let (icon, label, detail, pressed) = match &pick {
+            Quick::Agent { name, detail } => {
+                let chosen = name.clone();
+                (
+                    Kind::Agent,
+                    view! { <span class="start-command-name">{name.clone()}</span> }.into_any(),
+                    detail.clone(),
+                    Some(Signal::derive(move || state.agent.get() == chosen)),
+                )
+            }
+            Quick::Plan { identifier, detail } => (
+                Kind::Plan,
+                view! { <span>"Run "<span class="start-command-name">{identifier.clone()}</span></span> }.into_any(),
+                detail.clone(),
+                None,
+            ),
+            Quick::Draft => (
+                Kind::Agent,
+                view! { <span>"Build something new"</span> }.into_any(),
+                "Start a draft with the drafter".to_string(),
+                None,
+            ),
+        };
+        view! {
+            <button
+                type="button"
+                class="start-command"
+                aria-pressed=move || pressed.map(|pressed| pressed.get().to_string())
+                on:click=move |_| choose(pick.clone())
+            >
+                <TypeIcon kind=icon size=14 />
+                <span class="start-command-label">
+                    {label}
+                    {(!detail.is_empty()).then(|| view! { <span class="start-command-detail">{detail}</span> })}
+                </span>
+                {key.map(|key| view! { <kbd>{key}</kbd> })}
+            </button>
+        }
+    };
+    let group = move |title: &'static str, rows: Vec<(usize, Quick)>| {
+        (!rows.is_empty()).then(|| {
+            view! {
+                <div class="start-group" role="group" aria-label=title>
+                    <span class="start-group-title">{title}</span>
+                    {rows.into_iter().map(|(index, pick)| row(index, pick)).collect_view()}
+                </div>
+            }
+        })
+    };
     view! {
-        <section class="start" aria-label="New chat">
+        <section class="start start-new" aria-label="New chat">
             <div class="start-inner">
-                <h1>"Where can we "<em>"dive"</em>" in?"</h1>
-                <StartComposer
-                    draft=state.draft
+                <h1>"New chat"</h1>
+                <ComposerField
+                    state
                     placeholder=Signal::derive(move || format!("Message {}", state.agent.get()))
-                    send=Callback::new(move |_| state.send())
-                >
-                    <label class="start-agent">
-                        <TypeIcon kind=Kind::Agent size=13 />
-                        <span class="visually-hidden">"Agent"</span>
-                        <AgentSelect agents=state.agents agent=state.agent />
-                    </label>
-                </StartComposer>
-                <div class="start-quick">
-                    {move || picks().into_iter().map(|pick| match pick {
-                        Quick::Agent { name, detail } => {
-                            let chosen = name.clone();
-                            view! {
-                                <button
-                                    type="button"
-                                    class="start-card"
-                                    aria-pressed=move || (state.agent.get() == chosen).to_string()
-                                    on:click={
-                                        let name = name.clone();
-                                        move |_| state.agent.set(name.clone())
-                                    }
-                                >
-                                    <span class="start-card-title"><TypeIcon kind=Kind::Agent size=14 />{name.clone()}</span>
-                                    <span class="start-card-detail">{detail}</span>
-                                </button>
-                            }.into_any()
+                    input_id="start-composer"
+                    class="start-field"
+                />
+                <div class="start-commands">
+                    {move || {
+                        let indexed: Vec<(usize, Quick)> = list.get().into_iter().enumerate().collect();
+                        let of = |keep: fn(&Quick) -> bool| indexed.iter().filter(|(_, pick)| keep(pick)).cloned().collect::<Vec<_>>();
+                        view! {
+                            {group("Agents", of(|pick| matches!(pick, Quick::Agent { .. })))}
+                            {group("Plans", of(|pick| matches!(pick, Quick::Plan { .. })))}
+                            {group("Build", of(|pick| matches!(pick, Quick::Draft)))}
                         }
-                        Quick::Plan { identifier, detail } => view! {
-                            <button
-                                type="button"
-                                class="start-card"
-                                on:click={
-                                    let identifier = identifier.clone();
-                                    move |_| if let Some(Opener(open)) = opener {
-                                        open.run((Kind::Plan, identifier.clone()));
-                                    }
-                                }
-                            >
-                                <span class="start-card-title"><TypeIcon kind=Kind::Plan size=14 />{format!("Run {identifier}")}</span>
-                                <span class="start-card-detail">{detail}</span>
-                            </button>
-                        }.into_any(),
-                        Quick::Draft => view! {
-                            <button
-                                type="button"
-                                class="start-card"
-                                on:click=move |_| start_draft.run(DraftStart::default())
-                            >
-                                <span class="start-card-title"><TypeIcon kind=Kind::Agent size=14 />"Build something new"</span>
-                                <span class="start-card-detail">"Start a draft with the drafter"</span>
-                            </button>
-                        }.into_any(),
-                    }).collect_view()}
+                    }}
                 </div>
             </div>
         </section>
@@ -268,36 +327,44 @@ mod tests {
     }
 
     #[test]
-    fn a_new_user_only_gets_the_drafter() {
+    fn a_new_user_gets_the_default_agent_and_the_drafter() {
         let mut drafter = agent("agent_drafter");
         drafter.source = BUILT_IN.to_string();
-        assert_eq!(
-            quick_picks(
-                &[agent(DEFAULT_AGENT), drafter],
-                &[plan("compose_plan", Origin::Builtin)]
-            ),
-            vec![Quick::Draft]
+        let list = start_list(
+            &[agent(DEFAULT_AGENT), drafter],
+            &[plan("compose_plan", Origin::Builtin)],
         );
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[1], Quick::Draft);
     }
 
     #[test]
-    fn picks_lead_with_your_agents_then_a_plan_and_always_end_on_the_drafter() {
-        let picks = quick_picks(
-            &[agent(DEFAULT_AGENT), agent("morning_brief")],
+    fn the_list_leads_with_the_default_agent_then_your_agents_and_plans_and_ends_on_the_drafter() {
+        let list = start_list(
+            &[agent("morning_brief"), agent(DEFAULT_AGENT)],
             &[
                 plan("compose_plan", Origin::Builtin),
                 plan("daily_brief", Origin::User),
             ],
         );
-        assert_eq!(picks.len(), 3);
-        assert!(matches!(&picks[0], Quick::Agent { name, .. } if name == "morning_brief"));
-        assert!(matches!(&picks[1], Quick::Plan { identifier, .. } if identifier == "daily_brief"));
-        assert_eq!(picks[2], Quick::Draft);
-        let crowded = quick_picks(
-            &[agent("a"), agent("b"), agent("c")],
-            &[plan("p", Origin::User)],
+        assert_eq!(list.len(), 4);
+        assert!(matches!(&list[0], Quick::Agent { name, .. } if name == DEFAULT_AGENT));
+        assert!(matches!(&list[1], Quick::Agent { name, .. } if name == "morning_brief"));
+        assert!(matches!(&list[2], Quick::Plan { identifier, .. } if identifier == "daily_brief"));
+        assert_eq!(list[3], Quick::Draft);
+        let crowded = start_list(
+            &["a", "b", "c", "d", "e"].map(agent),
+            &["p", "q", "r", "s"].map(|name| plan(name, Origin::User)),
         );
-        assert_eq!(crowded.len(), 3);
-        assert_eq!(crowded[2], Quick::Draft);
+        assert_eq!(crowded.len(), 4 + 3 + 1);
+    }
+
+    #[test]
+    fn command_digits_pick_rows_one_to_nine() {
+        assert_eq!(shortcut_index(true, false, false, false, "Digit1"), Some(0));
+        assert_eq!(shortcut_index(true, false, false, false, "Digit9"), Some(8));
+        assert_eq!(shortcut_index(true, false, false, false, "Digit0"), None);
+        assert_eq!(shortcut_index(false, false, false, false, "Digit1"), None);
+        assert_eq!(shortcut_index(true, false, true, false, "Digit1"), None);
     }
 }

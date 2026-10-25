@@ -24,6 +24,7 @@ pub fn ThreadEntries(
     pending: Signal<Option<String>>,
     live: Signal<Option<Transcript>>,
     author: Signal<String>,
+    #[prop(optional, into)] pending_images: Option<Signal<Vec<String>>>,
 ) -> impl IntoView {
     let now = RwSignal::new(js_sys::Date::now());
     let ticker = set_interval_with_handle(
@@ -53,7 +54,9 @@ pub fn ThreadEntries(
                 .map(|(index, (block, end))| render_block(format!("{thread}/{index}"), block, end))
                 .collect_view()
         }}
-        {move || pending.get().map(|text| view! { <div class="msg-user">{text}</div> })}
+        {move || pending.get().map(|text| {
+            user_message(text, pending_images.map(|images| images.get()).unwrap_or_default())
+        })}
         {move || live.get().map(|current| {
             let author = author.get();
             let Disclosure { open, toggle } = disclosure(format!("live/{}/legend", current.run_id.unwrap_or_default()));
@@ -178,8 +181,8 @@ fn turn_ends(blocks: &[Block]) -> Vec<Option<TurnEnd>> {
 
 fn render_block(key: String, block: Block, end: Option<TurnEnd>) -> AnyView {
     match block {
-        Block::User { text, sent } => view! {
-            <div class="msg-user">{text}</div>
+        Block::User { text, sent, images } => view! {
+            {user_message(text, images)}
             {sent.map(|at| stamp("Sent", at, "msg-time sent"))}
         }
         .into_any(),
@@ -209,6 +212,38 @@ fn render_block(key: String, block: Block, end: Option<TurnEnd>) -> AnyView {
             .into_any()
         }
     }
+}
+
+fn user_message(text: String, images: Vec<String>) -> AnyView {
+    let images = (!images.is_empty()).then(|| {
+        view! {
+            <div class="msg-images">
+                {images.into_iter().map(|blob| {
+                    let opened = blob.clone();
+                    view! {
+                        <button
+                            type="button"
+                            class="msg-image"
+                            title="Open image"
+                            on:click=move |_| {
+                                let blob = opened.clone();
+                                leptos::task::spawn_local(async move {
+                                    let _ = crate::ipc::open_file(&blob).await;
+                                });
+                            }
+                        >
+                            <crate::ds::file::FileImage blob alt="Attached image" />
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        }
+    });
+    view! {
+        {images}
+        {(!text.trim().is_empty()).then(|| view! { <div class="msg-user">{text}</div> })}
+    }
+    .into_any()
 }
 
 fn stamp(word: &'static str, at: i64, class: &'static str) -> AnyView {
@@ -954,6 +989,7 @@ mod tests {
             Block::User {
                 text: "build it".into(),
                 sent: Some(1),
+                images: Vec::new(),
             },
             agent("front_desk", 5),
             Block::Handoff {
@@ -966,6 +1002,7 @@ mod tests {
             Block::User {
                 text: "yes".into(),
                 sent: Some(10),
+                images: Vec::new(),
             },
             agent("network_drafter", 12),
         ];

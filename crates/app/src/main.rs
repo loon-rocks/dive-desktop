@@ -823,6 +823,7 @@ async fn send_message(
     agent: Option<String>,
     draft: Option<DraftStart>,
     message: String,
+    images: Option<Vec<String>>,
     channel: tauri::ipc::Channel<RunEvent>,
 ) -> Result<SendResult, String> {
     let runtime = open_runtime(&shell).await?;
@@ -844,6 +845,7 @@ async fn send_message(
             root: shell.root().await,
         },
         (!begins || !message.trim().is_empty()).then_some(message.as_str()),
+        images.unwrap_or_default(),
         run.emit,
         asks.inner().clone(),
         run.on_wait,
@@ -972,6 +974,7 @@ fn main() {
             provider_models,
             reveal_thread,
             files::file_data,
+            files::attach_image,
             files::open_file,
             files::reveal_file,
             files::copy_file,

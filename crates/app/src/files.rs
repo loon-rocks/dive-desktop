@@ -9,6 +9,94 @@ use tauri::State;
 
 const MAX_INLINE_BYTES: usize = 25_000_000;
 
+const LONG_EDGE: u32 = 1568;
+
+const MAX_ATTACH_BYTES: usize = 40_000_000;
+
+#[derive(Debug)]
+struct Prepared {
+    bytes: Vec<u8>,
+    mime: &'static str,
+    width: u32,
+    height: u32,
+}
+
+fn prepare(bytes: Vec<u8>) -> Result<Prepared, String> {
+    use image::{GenericImageView, ImageFormat};
+    if bytes.len() > MAX_ATTACH_BYTES {
+        return Err(format!(
+            "This image is {} MB. Attach one under 40 MB.",
+            bytes.len() / 1_000_000
+        ));
+    }
+    let unsupported = "This isn't an image Dive can attach. Use a PNG, JPEG, GIF or WebP.";
+    let format = image::guess_format(&bytes).map_err(|_| unsupported.to_string())?;
+    let mime = match format {
+        ImageFormat::Png => "image/png",
+        ImageFormat::Jpeg => "image/jpeg",
+        ImageFormat::Gif => "image/gif",
+        ImageFormat::WebP => "image/webp",
+        _ => return Err(unsupported.to_string()),
+    };
+    let decoded = image::load_from_memory_with_format(&bytes, format)
+        .map_err(|error| format!("Couldn't read this image: {error}"))?;
+    let (width, height) = decoded.dimensions();
+    if width.max(height) <= LONG_EDGE {
+        return Ok(Prepared {
+            bytes,
+            mime,
+            width,
+            height,
+        });
+    }
+    let scaled = decoded.resize(LONG_EDGE, LONG_EDGE, image::imageops::FilterType::Lanczos3);
+    let mut out = std::io::Cursor::new(Vec::new());
+    let mime = if format == ImageFormat::Jpeg {
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85)
+            .encode_image(&scaled.to_rgb8())
+            .map_err(|error| format!("Couldn't scale this image: {error}"))?;
+        "image/jpeg"
+    } else {
+        scaled
+            .write_to(&mut out, ImageFormat::Png)
+            .map_err(|error| format!("Couldn't scale this image: {error}"))?;
+        "image/png"
+    };
+    Ok(Prepared {
+        bytes: out.into_inner(),
+        mime,
+        width: scaled.width(),
+        height: scaled.height(),
+    })
+}
+
+#[tauri::command]
+pub async fn attach_image(
+    shell: State<'_, Shell>,
+    name: String,
+    data: String,
+) -> Result<loon_dive_ipc::AttachedImage, String> {
+    let bytes = STANDARD
+        .decode(data.as_bytes())
+        .map_err(|error| format!("Couldn't read this image: {error}"))?;
+    let prepared = tokio::task::spawn_blocking(move || prepare(bytes))
+        .await
+        .map_err(|error| error.to_string())??;
+    let runtime = crate::open_runtime(&shell).await?;
+    let stored = runtime
+        .files()
+        .put(prepared.bytes, prepared.mime)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(loon_dive_ipc::AttachedImage {
+        blob: stored.blob.to_string(),
+        name,
+        width: prepared.width,
+        height: prepared.height,
+        bytes: stored.bytes,
+    })
+}
+
 fn parse(blob: &str) -> Result<BlobRef, String> {
     BlobRef::parse(blob).ok_or_else(|| format!("{blob} isn't a file reference"))
 }
@@ -133,6 +221,38 @@ mod tests {
         );
         let err = data_url("image/png", &vec![0; MAX_INLINE_BYTES + 1]).unwrap_err();
         assert!(err.contains("open it instead"), "{err}");
+    }
+
+    fn encoded(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(width, height)
+            .write_to(&mut out, format)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn large_images_are_scaled_to_the_long_edge_and_small_ones_kept_as_they_are() {
+        let big = prepare(encoded(3136, 1000, image::ImageFormat::Png)).unwrap();
+        assert_eq!((big.width, big.height, big.mime), (1568, 500, "image/png"));
+        let photo = prepare(encoded(2000, 4000, image::ImageFormat::Jpeg)).unwrap();
+        assert_eq!(
+            (photo.width, photo.height, photo.mime),
+            (784, 1568, "image/jpeg")
+        );
+        let small_bytes = encoded(640, 480, image::ImageFormat::Png);
+        let small = prepare(small_bytes.clone()).unwrap();
+        assert_eq!(small.bytes, small_bytes);
+        assert_eq!((small.width, small.height), (640, 480));
+    }
+
+    #[test]
+    fn only_png_jpeg_gif_and_webp_attach() {
+        let err = prepare(b"%PDF-1.7 not an image".to_vec()).unwrap_err();
+        assert!(err.contains("PNG, JPEG, GIF or WebP"), "{err}");
+        let mut bmp = b"BM".to_vec();
+        bmp.extend([0; 60]);
+        assert!(prepare(bmp).unwrap_err().contains("PNG, JPEG, GIF or WebP"));
     }
 
     #[test]

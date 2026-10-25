@@ -698,9 +698,10 @@ fn push_message(
 ) {
     match message {
         ChatMessage::User { .. } if author.starts_with("context:") => {}
-        ChatMessage::User { content } => views.push(EntryView::User {
+        ChatMessage::User { content, images } => views.push(EntryView::User {
             text: content.clone(),
             at: Some(at),
+            images: images.clone(),
         }),
         ChatMessage::Assistant {
             content,
@@ -828,13 +829,7 @@ mod tests {
     #[test]
     fn persisted_entries_become_messages_tool_calls_handoffs_and_subagent_runs() {
         let entries = vec![
-            entry(
-                1,
-                "user",
-                message(ChatMessage::User {
-                    content: "Notes?".into(),
-                }),
-            ),
+            entry(1, "user", message(ChatMessage::user("Notes?"))),
             entry(
                 2,
                 "triage",
@@ -890,9 +885,7 @@ mod tests {
                     agent: "reviewer".into(),
                     caller: "release_notes".into(),
                     input: json!({}),
-                    messages: vec![ChatMessage::User {
-                        content: "check".into(),
-                    }],
+                    messages: vec![ChatMessage::user("check")],
                     output: json!("ok"),
                     final_: true,
                 },
@@ -923,6 +916,7 @@ mod tests {
             EntryView::User {
                 text: "Notes?".into(),
                 at: Some(0),
+                images: Vec::new(),
             }
         );
         assert!(
@@ -1126,13 +1120,7 @@ mod tests {
         assert!(matches!(&views[1], EntryView::Agent { text, .. } if text == "Hi."));
         assert!(matches!(
             super::entries(
-                std::slice::from_ref(&entry(
-                    0,
-                    "a",
-                    message(ChatMessage::User {
-                        content: "x".into()
-                    })
-                )),
+                std::slice::from_ref(&entry(0, "a", message(ChatMessage::user("x")))),
                 &prices,
                 &BTreeMap::new()
             )[0],
@@ -1238,9 +1226,7 @@ mod tests {
             entry(
                 0,
                 "context:network_drafter",
-                message(ChatMessage::User {
-                    content: "## Model roles".into(),
-                }),
+                message(ChatMessage::user("## Model roles")),
             ),
         );
         let views = entries(&thread, &BTreeMap::new(), &BTreeMap::new());

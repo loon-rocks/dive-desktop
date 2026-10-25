@@ -1,9 +1,7 @@
-use super::conversation::{AgentSelect, ChatHead, Composer, Conversation};
+use super::conversation::{ChatHead, ComposerField, Conversation};
 use super::ChatState;
 use crate::ds::button::{Button, Variant};
-use crate::ds::chip::Chip;
 use crate::ds::dialog::ConfirmDialog;
-use crate::ds::Kind;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -105,6 +103,7 @@ pub fn ChatPage(
                 follow
                 view=state.view
                 pending=state.pending
+                pending_images=state.pending_images
                 live=state.live
                 author=Signal::derive(move || state.view.get().map(|view| view.summary.active).unwrap_or_else(|| state.starting_agent()))
                 error=state.error
@@ -134,7 +133,6 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
                 }
             })
     };
-    let drafting = move || state.seed.get().is_some() || state.network().is_some();
     let placeholder = move || {
         if state
             .network()
@@ -156,25 +154,12 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
         }
     };
     view! {
-        <Composer
-            draft=state.draft
+        <ComposerField
+            state
             placeholder=Signal::derive(placeholder)
-            send=Callback::new(move |_| state.send())
-            running=state.sending
-            on_stop=Callback::new(move |_| state.stop())
             input_id="composer"
-        >
-            <Show
-                when=move || state.selected.get().is_none() && !drafting()
-                fallback=move || view! {
-                    <span>"Talking to"</span>
-                    <Chip kind=Kind::Agent name=agent() />
-                }
-            >
-                <label for="composer-agent">"Agent"</label>
-                <AgentSelect agents=state.agents agent=state.agent id="composer-agent" />
-            </Show>
-        </Composer>
+            stoppable=true
+        />
     }
 }
 

@@ -5,7 +5,7 @@ use crate::ds::chip::Chip;
 use crate::ds::Kind;
 use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentSummary, ThreadView};
+use loon_dive_ipc::ThreadView;
 
 #[component]
 pub fn ChatHead(
@@ -54,6 +54,7 @@ pub fn Conversation(
     follow: Follow,
     #[prop(into)] view: Signal<Option<ThreadView>>,
     #[prop(into)] pending: Signal<Option<String>>,
+    #[prop(optional, into)] pending_images: Option<Signal<Vec<String>>>,
     #[prop(into)] live: Signal<Option<Transcript>>,
     #[prop(into)] author: Signal<String>,
     #[prop(into)] error: Signal<Option<String>>,
@@ -62,7 +63,10 @@ pub fn Conversation(
     view! {
         <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
             <div class="chat-entries">
-                <ThreadEntries view pending live author />
+                {match pending_images {
+                    Some(pending_images) => view! { <ThreadEntries view pending live author pending_images /> }.into_any(),
+                    None => view! { <ThreadEntries view pending live author /> }.into_any(),
+                }}
                 {children.map(|children| children())}
                 {move || error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
             </div>
@@ -105,56 +109,193 @@ pub fn SendButton() -> impl IntoView {
     }
 }
 
+const IMAGE_TYPES: &str = "image/png,image/jpeg,image/gif,image/webp";
+
+fn files_of(list: Option<web_sys::FileList>) -> Vec<web_sys::File> {
+    list.map(|list| {
+        (0..list.length())
+            .filter_map(|index| list.item(index))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+fn fit(textarea: &web_sys::HtmlTextAreaElement) {
+    let style = web_sys::HtmlElement::style(textarea);
+    let _ = style.set_property("height", "auto");
+    let _ = style.set_property("height", &format!("{}px", textarea.scroll_height()));
+}
+
 #[component]
-pub fn Composer(
-    draft: RwSignal<String>,
+pub fn ComposerField(
+    state: super::ChatState,
     #[prop(into)] placeholder: Signal<String>,
-    send: Callback<()>,
-    #[prop(optional, into)] running: Signal<bool>,
-    #[prop(optional)] on_stop: Option<Callback<()>>,
     #[prop(optional)] input_id: Option<&'static str>,
-    children: Children,
+    #[prop(optional)] stoppable: bool,
+    #[prop(optional)] class: &'static str,
 ) -> impl IntoView {
-    let stoppable = move || on_stop.is_some() && running.get();
+    let input = NodeRef::<leptos::html::Textarea>::new();
+    let picker = NodeRef::<leptos::html::Input>::new();
+    let menu = RwSignal::new(false);
+    let dragging = RwSignal::new(false);
+    Effect::new(move |_| {
+        state.draft.track();
+        if let Some(textarea) = input.get() {
+            fit(&textarea);
+        }
+    });
+    let send = Callback::new(move |_: ()| state.send());
+    let running = move || stoppable && state.sending.get();
+    let busy = move || state.attaching.get() > 0;
+    let empty = move || {
+        state.draft.with(|draft| draft.trim().is_empty()) && state.attached.with(Vec::is_empty)
+    };
     view! {
-        <form class="composer" on:submit=move |event| { event.prevent_default(); send.run(()); }>
+        <form
+            class=format!("composer {class}")
+            on:submit=move |event| { event.prevent_default(); send.run(()); }
+        >
             <div class="composer-inner">
-                <div class="composer-agent">{children()}</div>
-                <div class="composer-box">
-                    <MessageInput draft placeholder send id=input_id />
-                    <Show when=stoppable fallback=|| view! { <SendButton /> }>
+                {move || state.attach_error.get().map(|problem| view! { <p class="composer-error" role="alert">{problem}</p> })}
+                <Show when=move || !state.attached.with(Vec::is_empty) || busy()>
+                    <div class="composer-files">
+                        {move || state.attached.get().into_iter().map(|image| {
+                            let blob = image.blob.clone();
+                            let label = format!("Remove {}", image.name);
+                            view! {
+                                <div class="composer-file">
+                                    <crate::ds::file::FileImage blob=image.blob.clone() alt=image.name.clone() class="composer-file-thumb" />
+                                    <span class="composer-file-text">
+                                        <span class="composer-file-name" title=image.name.clone()>{image.name.clone()}</span>
+                                        <span class="composer-file-size">{format!("{}\u{d7}{}", image.width, image.height)}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="composer-file-remove"
+                                        aria-label=label.clone()
+                                        title=label
+                                        on:click=move |_| state.detach(&blob)
+                                    >
+                                        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m2 2 6 6M8 2 2 8"></path></svg>
+                                    </button>
+                                </div>
+                            }
+                        }).collect_view()}
+                        {move || (0..state.attaching.get()).map(|_| view! {
+                            <div class="composer-file loading" aria-label="Adding image">
+                                <span class="composer-file-thumb file-loading"></span>
+                                <span class="composer-file-text"><span class="composer-file-size">"Adding\u{2026}"</span></span>
+                            </div>
+                        }).collect_view()}
+                    </div>
+                </Show>
+                <div
+                    class="composer-field"
+                    class:dragging=move || dragging.get()
+                    on:dragover=move |event: web_sys::DragEvent| { event.prevent_default(); dragging.set(true); }
+                    on:dragleave=move |_| dragging.set(false)
+                    on:drop=move |event: web_sys::DragEvent| {
+                        event.prevent_default();
+                        dragging.set(false);
+                        state.attach(files_of(event.data_transfer().and_then(|transfer| transfer.files())));
+                    }
+                >
+                    <div class="composer-plus">
+                        <button
+                            type="button"
+                            class="composer-icon"
+                            class:open=move || menu.get()
+                            aria-label="Add"
+                            title="Add"
+                            aria-haspopup="menu"
+                            aria-expanded=move || menu.get().to_string()
+                            on:click=move |_| menu.update(|open| *open = !*open)
+                        >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                        </button>
+                        <Show when=move || menu.get()>
+                            <button type="button" class="composer-scrim" aria-hidden="true" tabindex="-1" on:click=move |_| menu.set(false)></button>
+                            <div class="composer-menu" role="menu" on:keydown=move |event: web_sys::KeyboardEvent| if event.key() == "Escape" { menu.set(false) }>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    class="composer-menu-item"
+                                    autofocus=true
+                                    on:click=move |_| {
+                                        menu.set(false);
+                                        if let Some(picker) = picker.get() {
+                                            picker.click();
+                                        }
+                                    }
+                                >
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="m21 16-5-5-9 9"></path></svg>
+                                    "Add image"
+                                </button>
+                            </div>
+                        </Show>
+                    </div>
+                    <textarea
+                        id=input_id
+                        node_ref=input
+                        rows=1
+                        aria-label="Message"
+                        placeholder=move || placeholder.get()
+                        prop:value=move || state.draft.get()
+                        on:input=move |event| state.draft.set(event_target_value(&event))
+                        on:paste=move |event: web_sys::ClipboardEvent| {
+                            let files = files_of(event.clipboard_data().and_then(|data| data.files()));
+                            if !files.is_empty() {
+                                event.prevent_default();
+                                state.attach(files);
+                            }
+                        }
+                        on:keydown=move |event| {
+                            if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
+                                event.prevent_default();
+                                send.run(());
+                            }
+                        }
+                    ></textarea>
+                    <Show
+                        when=running
+                        fallback=move || view! {
+                            <button
+                                type="submit"
+                                class="composer-send"
+                                aria-label="Send"
+                                title="Send (Enter)"
+                                disabled=move || empty() || busy()
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+                            </button>
+                        }
+                    >
                         <button
                             type="button"
                             class="composer-send"
                             aria-label="Stop"
                             title="Stop"
-                            on:click=move |_| if let Some(stop) = on_stop { stop.run(()) }
+                            on:click=move |_| state.stop()
                         >
-                            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"></rect></svg>
+                            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"></rect></svg>
                         </button>
                     </Show>
                 </div>
+                <input
+                    type="file"
+                    node_ref=picker
+                    class="visually-hidden"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    accept=IMAGE_TYPES
+                    multiple=true
+                    on:change=move |event| {
+                        let target = event_target::<web_sys::HtmlInputElement>(&event);
+                        state.attach(files_of(target.files()));
+                        target.set_value("");
+                    }
+                />
             </div>
         </form>
-    }
-}
-
-#[component]
-pub fn AgentSelect(
-    agents: RwSignal<Vec<AgentSummary>>,
-    agent: RwSignal<String>,
-    #[prop(optional)] id: Option<&'static str>,
-) -> impl IntoView {
-    view! {
-        <select
-            id=id
-            prop:value=move || agent.get()
-            on:change=move |event| agent.set(event_target_value(&event))
-        >
-            {move || agents.get().into_iter().map(|agent| {
-                let value = agent.name.clone();
-                view! { <option value=value title=agent.description.clone()>{agent.name}</option> }
-            }).collect_view()}
-        </select>
     }
 }

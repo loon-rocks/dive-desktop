@@ -172,6 +172,7 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
                 entries.push(EntryView::User {
                     text: text.into(),
                     at: Some(at),
+                    images: Vec::new(),
                 });
             }
             Line::Agent(text) => {
