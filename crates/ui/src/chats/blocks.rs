@@ -305,12 +305,6 @@ pub fn stats(parts: &[Part]) -> Option<TurnStats> {
     (stats.model_calls > 0).then_some(stats)
 }
 
-pub fn has_calls(calls: &[Call]) -> bool {
-    calls
-        .iter()
-        .any(|call| matches!(call, Call::Tool { hidden: false, .. }))
-}
-
 pub fn tokens(count: u64) -> String {
     if count < 1000 {
         count.to_string()
@@ -736,10 +730,6 @@ mod tests {
                 (true, false, 2600)
             ]
         );
-        assert!(has_calls(match &parts[0] {
-            Part::Calls(calls) => calls,
-            _ => panic!("{parts:?}"),
-        }));
     }
 
     #[test]
@@ -749,10 +739,6 @@ mod tests {
             panic!("{blocks:?}");
         };
         assert_eq!(stats(parts).unwrap().cost_micros, 5);
-        assert!(!has_calls(match &parts[0] {
-            Part::Calls(calls) => calls,
-            _ => panic!("{parts:?}"),
-        }));
     }
 
     #[test]
@@ -777,13 +763,7 @@ mod tests {
         let Block::Agent { parts, .. } = &blocks[0] else {
             panic!("{blocks:?}");
         };
-        let Part::Calls(calls) = &parts[0] else {
-            panic!("{parts:?}");
-        };
-        assert!(
-            !has_calls(calls),
-            "a builder call alone draws no call group"
-        );
+        assert!(matches!(&parts[0], Part::Calls(_)), "{parts:?}");
         let stats = stats(parts).unwrap();
         assert_eq!((stats.model_calls, stats.nested_calls), (1, 1));
         assert_eq!(stats.wall_ms(), 5000);

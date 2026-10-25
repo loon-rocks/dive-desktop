@@ -1,6 +1,6 @@
 use super::blocks::{
-    dollars, duration, group, has_calls, is_subagent_tool, stats, tokens, Block, Call, Part,
-    Subagent, TurnStats,
+    dollars, duration, group, is_subagent_tool, stats, tokens, Block, Call, Part, Subagent,
+    TurnStats,
 };
 use super::network::{InterviewCard, RestateCard, SubagentBlock, TestAnswerCard};
 use super::turn::{
@@ -196,7 +196,7 @@ fn render_block(key: String, block: Block, end: Option<TurnEnd>) -> AnyView {
                     <TurnHead author=author.clone() />
                     {summary.as_ref().map(|stats| waterfall(open, toggle, stats, None))}
                     {parts.into_iter().enumerate().map(|(index, part)| match part {
-                        Part::Calls(calls) if !has_calls(&calls) => ().into_any(),
+                        Part::Calls(calls) if calls.is_empty() => ().into_any(),
                         Part::Calls(calls) if folded => view! {
                             <div class="turn-fold" class:open=open>{call_card(format!("{key}/{index}"), &author, calls)}</div>
                         }
