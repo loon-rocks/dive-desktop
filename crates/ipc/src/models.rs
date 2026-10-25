@@ -300,6 +300,7 @@ pub fn standard_role_note(role: &str) -> Option<&'static str> {
     Some(match role {
         "default" => "every role without its own model",
         "chat" => "conversations",
+        "architect" => "designs networks: network_drafter and network_editor",
         "planner" => "drafts plans",
         "outliner" => "outlines drafts",
         "solver" => "writes a plan's final answer",
@@ -315,13 +316,23 @@ pub fn falls_back_to(role: &str) -> Option<&'static str> {
     match role {
         "default" => None,
         "outliner" => Some("planner"),
+        "architect" => Some("chat"),
         "chat" | "planner" | "solver" | "repair" | "judge" => Some("default"),
         _ => None,
     }
 }
 
-pub const STANDARD_ROLES: [&str; 9] = [
-    "default", "chat", "planner", "outliner", "solver", "repair", "judge", "decider", "image",
+pub const STANDARD_ROLES: [&str; 10] = [
+    "default",
+    "chat",
+    "architect",
+    "planner",
+    "outliner",
+    "solver",
+    "repair",
+    "judge",
+    "decider",
+    "image",
 ];
 
 pub fn standard_role_type(role: &str) -> Option<ModelType> {
@@ -362,6 +373,8 @@ mod tests {
     #[test]
     fn standard_roles_fall_back_like_the_engine() {
         assert_eq!(falls_back_to("outliner"), Some("planner"));
+        assert_eq!(falls_back_to("architect"), Some("chat"));
+        assert_eq!(standard_role_type("architect"), Some(ModelType::Chat));
         assert_eq!(falls_back_to("judge"), Some("default"));
         assert_eq!(falls_back_to("decider"), None);
         assert_eq!(falls_back_to("image"), None);
