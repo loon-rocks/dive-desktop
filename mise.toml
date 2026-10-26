@@ -51,3 +51,7 @@ run = "{{config_root}}/scripts/shots.sh"
 [tasks.snap]
 description = "Screenshot the running dev build: no argument for the current screen, or a shot-script TOML file or string; prints the PNG paths"
 run = "{{config_root}}/scripts/snap.sh"
+
+[tasks.clean]
+description = "Delete build artifacts in the target dir that no build used in the hours before the latest one (default 6), so old engine versions don't pile up; `mise run clean 1` keeps only the last hour's builds"
+run = "{{config_root}}/scripts/clean.sh"

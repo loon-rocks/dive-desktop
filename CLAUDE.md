@@ -14,6 +14,7 @@ mise run lint                         # fmt --check, clippy (native and wasm32 U
 mise run shots [script] [outdir]      # isolated debug build, PNGs per shot and theme in target/shots
 mise run snap [toml|-]                # screenshot the running dev build (no arg = current screen)
 mise run install:cli                  # install the dive CLI at the locked engine commit, signed like the dev app so they share Keychain secrets
+mise run clean [hours]                # drop build artifacts no build used in the [6] hours before the latest one; MISE_ENV=ci for the CI target
 cargo test -p loon-dive-ui <name>     # one test; packages are loon-dive (app), loon-dive-ui, loon-dive-ipc
 cargo check --manifest-path crates/ui/Cargo.toml --target wasm32-unknown-unknown   # fast UI compile check
 ```
