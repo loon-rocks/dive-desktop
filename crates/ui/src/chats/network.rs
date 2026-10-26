@@ -10,7 +10,7 @@ use crate::ds::Kind;
 use leptos::prelude::*;
 use loon_dive_ipc::{
     DraftDesign, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork, DraftNode,
-    DraftTest, FactState, NodeStatus, SaveChoice, SaveScope,
+    DraftTest, EditRole, FactState, NodeStatus, SaveChoice, SaveScope,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -52,7 +52,11 @@ pub fn phase(network: &DraftNetwork) -> Phase {
     if network.restate.is_none() {
         return Phase::Interview;
     }
-    let drafted = network.drafted();
+    let drafted = if network.is_edit() {
+        network.changed()
+    } else {
+        network.drafted()
+    };
     let building = network
         .nodes
         .iter()
@@ -91,7 +95,13 @@ pub fn heading(network: &DraftNetwork) -> (&'static str, String) {
             format!("revising · {}% confident", interview.confidence),
         );
     }
-    match phase(network) {
+    let current = phase(network);
+    if network.is_edit() {
+        if let Some(heading) = edit_heading(network, current) {
+            return heading;
+        }
+    }
+    match current {
         Phase::Interview => match network.interview.as_ref() {
             Some(interview) if interview.confirmed => ("Restate", "confirmed".to_string()),
             interview => (
@@ -114,6 +124,58 @@ pub fn heading(network: &DraftNetwork) -> (&'static str, String) {
         ),
         Phase::Save => ("Save network", "test passed".to_string()),
     }
+}
+
+fn edit_heading(network: &DraftNetwork, current: Phase) -> Option<(&'static str, String)> {
+    let sketched = || network.nodes.iter().filter(|node| node.sketched);
+    let count = |role: EditRole| sketched().filter(|node| node.role == role).count();
+    let as_is = count(EditRole::AsIs);
+    let context = if as_is == 0 {
+        String::new()
+    } else {
+        format!(" \u{b7} {as_is} as is")
+    };
+    match current {
+        Phase::Sketch => {
+            let parts: Vec<String> = [(EditRole::Edit, "edit"), (EditRole::New, "new")]
+                .into_iter()
+                .map(|(role, label)| (count(role), label))
+                .filter(|(n, _)| *n > 0)
+                .map(|(n, label)| format!("{n} {label}"))
+                .collect();
+            Some(("Sketch", format!("{}{context}", parts.join(" \u{b7} "))))
+        }
+        Phase::Building => {
+            let total = sketched()
+                .filter(|node| node.role != EditRole::AsIs)
+                .count();
+            let done = sketched()
+                .filter(|node| {
+                    node.role != EditRole::AsIs && node.yaml.is_some() && !node.edit_pending()
+                })
+                .count();
+            Some(("Building", format!("{done} of {total} built{context}")))
+        }
+        Phase::Save => Some(("Sketch", "test passed".to_string())),
+        _ => None,
+    }
+}
+
+pub fn shown_status(node: &DraftNode) -> NodeStatus {
+    if node.edit_pending() && node.status == NodeStatus::Drafted {
+        NodeStatus::Sketched
+    } else {
+        node.status
+    }
+}
+
+fn role_tag(node: &DraftNode) -> AnyView {
+    let class = match node.role {
+        EditRole::Edit => "role-tag edit",
+        EditRole::New => "role-tag new",
+        EditRole::AsIs => "role-tag as-is",
+    };
+    view! { <span class=class>{node.role.label()}</span> }.into_any()
 }
 
 pub fn node_state(status: NodeStatus, testing: bool) -> ItemState {
@@ -331,10 +393,11 @@ fn edge_class(kind: &str) -> &'static str {
 #[component]
 pub fn Diagram(network: DraftNetwork) -> impl IntoView {
     let edit = network.is_edit();
+    let sketched = network.restate.is_some();
     let nodes: Vec<DraftNode> = network
         .nodes
         .iter()
-        .filter(|node| node.sketched || edit)
+        .filter(|node| node.sketched || (edit && !sketched))
         .cloned()
         .collect();
     let placed = layout(&nodes, &network.edges);
@@ -400,8 +463,8 @@ pub fn Diagram(network: DraftNetwork) -> impl IntoView {
                         <Node
                             kind=kind_of(node.kind)
                             name=node.name.clone()
-                            sub=if tested { "testing" } else if edit { edit_label(&node, network.tested) } else { node.status.label() }
-                            state=if edit { edit_state(&node, network.tested, tested) } else { node_state(node.status, tested) }
+                            sub=if tested { "testing" } else if edit && sketched { sketch_label(&node, network.tested) } else if edit { edit_label(&node, network.tested) } else { node.status.label() }
+                            state=if edit && sketched && is_waiting(&node) { ItemState::Queued } else if edit { edit_state(&node, network.tested, tested) } else { node_state(node.status, tested) }
                             trail=false
                         />
                     </div>
@@ -430,6 +493,9 @@ fn NodeItem(state: NetworkHooks, node: DraftNode, index: usize, detail: bool) ->
     let name = node.name.clone();
     let chosen = name.clone();
     let selected = move || state.selected.get().as_deref() == Some(chosen.as_str());
+    let status = shown_status(&node);
+    let as_is = node.role == EditRole::AsIs && node.base.is_some() && node.sketched;
+    let edit = state.network.with_untracked(DraftNetwork::is_edit);
     let tone = match node.status {
         NodeStatus::Question | NodeStatus::Proposed => "note warn",
         NodeStatus::Changed => "note info",
@@ -437,7 +503,7 @@ fn NodeItem(state: NetworkHooks, node: DraftNode, index: usize, detail: bool) ->
         _ => "note",
     };
     view! {
-        <li class="sketch-item" class:selected=selected class:dashed=matches!(node.status, NodeStatus::Sketched | NodeStatus::Proposed)
+        <li class="sketch-item" class:selected=selected class:dashed=matches!(status, NodeStatus::Sketched | NodeStatus::Proposed)
             class:active=node.status == NodeStatus::Question>
             <button type="button" class="sketch-item-head" on:click=move |_| state.selected.set(Some(name.clone()))>
                 <span class="muted">{index.to_string()}</span>
@@ -445,9 +511,11 @@ fn NodeItem(state: NetworkHooks, node: DraftNode, index: usize, detail: bool) ->
                 <b class="mono">{node.name.clone()}</b>
                 <span class="ds-spacer"></span>
                 {secrets_badge(&node)}
-                {status_view(node.status)}
+                {(edit && node.sketched).then(|| role_tag(&node))}
+                {(!as_is).then(|| status_view(status))}
             </button>
-            {(detail && !node.job.is_empty()).then(|| view! { <p class="sketch-job">{node.job.clone()}</p> })}
+            {(!node.change.is_empty()).then(|| view! { <p class="sketch-change">{node.change.clone()}</p> })}
+            {(detail && !as_is && !node.job.is_empty()).then(|| view! { <p class="sketch-job">{node.job.clone()}</p> })}
             {(detail && (node.model.is_some() || !node.principles.is_empty())).then(|| view! {
                 <div class="principles">
                     {node.model.clone().map(|model| view! { <span class="mono muted">{model}</span> })}
@@ -495,6 +563,20 @@ fn Tests(tests: Vec<DraftTest>, testing: Option<String>) -> impl IntoView {
         </div>
         <h3 class="pane-label">"Every agent runs on its own model"</h3>
         <p class="pane-note">"Tests use each agent's own model role, never a cheaper one, so the result says how the network will behave."</p>
+    }
+}
+
+fn is_waiting(node: &DraftNode) -> bool {
+    node.edit_pending() || (node.role == EditRole::New && node.yaml.is_none())
+}
+
+pub fn sketch_label(node: &DraftNode, tested: bool) -> &'static str {
+    match node.status {
+        NodeStatus::Drafting | NodeStatus::Question | NodeStatus::Failed => {
+            edit_label(node, tested)
+        }
+        _ if is_waiting(node) || node.role == EditRole::AsIs => node.role.label(),
+        _ => edit_label(node, tested),
     }
 }
 
@@ -689,6 +771,8 @@ pub fn NetworkPane(
     let needs = needed_secrets(&network.nodes);
     let current = phase(&network);
     let detail = matches!(current, Phase::Sketch | Phase::Designs);
+    let editing = network.is_edit();
+    let saving_here = current == Phase::Save && !editing;
     let revising = reopened(&network).cloned();
     let nodes = network.nodes.clone();
     let selected_node = move || {
@@ -718,10 +802,17 @@ pub fn NetworkPane(
                         <Facts facts=reopened />
                     }
                 })}
-                {restate.filter(|_| current != Phase::Save).map(|restate| view! {
+                {restate.filter(|_| !saving_here).map(|restate| view! {
                     <div class="draft-restate-frame">
                     <dl class="draft-restate">
-                        <dt>"Outcome"</dt><dd>{restate.outcome}</dd>
+                        {if restate.is_edit() {
+                            view! {
+                                <dt>"Problem"</dt><dd>{restate.problem.clone()}</dd>
+                                <dt>"Change"</dt><dd>{restate.change.clone()}</dd>
+                            }.into_any()
+                        } else {
+                            view! { <dt>"Outcome"</dt><dd>{restate.outcome.clone()}</dd> }.into_any()
+                        }}
                         {(!restate.success.is_empty()).then(|| view! { <dt>"Success"</dt><dd>{restate.success.clone()}</dd> })}
                         {(!restate.constraint.is_empty()).then(|| view! { <dt>"Constraint"</dt><dd>{restate.constraint.clone()}</dd> })}
                         {(!restate.out_of_scope.is_empty()).then(|| view! { <dt>"Out of scope"</dt><dd>{restate.out_of_scope.join(" · ")}</dd> })}
@@ -730,16 +821,16 @@ pub fn NetworkPane(
                 })}
                 {(!needs.is_empty()).then(|| view! { <SecretsNeeded needs=needs.clone() set_secret /> })}
                 <Diagram network=network.clone() />
-                {(current != Phase::Save).then(|| view! {
+                {(!saving_here).then(|| view! {
                     <ol class="sketch-list">
                         {nodes.into_iter().enumerate().map(|(i, node)| view! { <NodeItem state node index=i + 1 detail /> }).collect_view()}
                     </ol>
                 })}
-                {(show_tests && current != Phase::Save).then(|| view! { <Tests tests=network.tests.clone() testing=network.testing.clone() /> })}
-                {(current == Phase::Save).then(|| view! { <SaveView network=network.clone() save discard saving /> })}
+                {(show_tests && !saving_here).then(|| view! { <Tests tests=network.tests.clone() testing=network.testing.clone() /> })}
+                {saving_here.then(|| view! { <SaveView network=network.clone() save discard saving /> })}
                 {(current == Phase::Sketch).then(|| view! {
                     <div class="pane-actions">
-                        <Button variant=Variant::Primary on_click=Callback::new(move |_| state.send_text("Build it.".to_string()))>"Build network"</Button>
+                        <Button variant=Variant::Primary on_click=Callback::new(move |_| state.send_text("Build it.".to_string()))>{if editing { "Build edits" } else { "Build network" }}</Button>
                     </div>
                 })}
                 {move || selected_node().and_then(|node| node.yaml.clone().map(|yaml| view! {
@@ -917,6 +1008,8 @@ mod tests {
             principles: Vec::new(),
             takes: String::new(),
             returns: String::new(),
+            change: String::new(),
+            role: loon_dive_ipc::EditRole::New,
             sketched: true,
             status,
             yaml: yaml.map(str::to_string),
@@ -931,6 +1024,49 @@ mod tests {
             base: None,
             changed: false,
         }
+    }
+
+    #[test]
+    fn an_edit_sketch_counts_edits_new_items_and_context() {
+        let item = |name: &str, role: EditRole, base: bool, yaml: bool, changed: bool| {
+            let mut node = node(
+                name,
+                DraftKind::Plan,
+                yaml.then_some("x"),
+                NodeStatus::Drafted,
+            );
+            node.role = role;
+            node.base = base.then(|| "x".to_string());
+            node.changed = changed;
+            node
+        };
+        let mut network = DraftNetwork {
+            restate: Some(DraftRestate {
+                problem: "p".into(),
+                change: "c".into(),
+                ..DraftRestate::default()
+            }),
+            nodes: vec![
+                item("agent", EditRole::Edit, true, true, false),
+                item("round", EditRole::New, false, false, false),
+                item("ranked", EditRole::AsIs, true, true, false),
+            ],
+            ..DraftNetwork::default()
+        };
+        assert!(network.is_edit());
+        assert_eq!(phase(&network), Phase::Sketch);
+        assert_eq!(heading(&network).1, "1 edit \u{b7} 1 new \u{b7} 1 as is");
+        assert_eq!(shown_status(&network.nodes[0]), NodeStatus::Sketched);
+        assert_eq!(sketch_label(&network.nodes[2], false), "as is");
+
+        network.nodes[1].yaml = Some("x".into());
+        network.nodes[1].changed = true;
+        assert_eq!(phase(&network), Phase::Building);
+        assert_eq!(heading(&network).1, "1 of 2 built \u{b7} 1 as is");
+
+        network.nodes[0].changed = true;
+        assert_eq!(phase(&network), Phase::Testing);
+        assert_eq!(shown_status(&network.nodes[0]), NodeStatus::Drafted);
     }
 
     #[test]

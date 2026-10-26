@@ -31,7 +31,7 @@ pub use draft::{
 };
 pub use draft::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftItem, DraftKind,
-    DraftNetwork, DraftNode, DraftRestate, DraftStart, DraftTest, FactState, NodeSecret,
+    DraftNetwork, DraftNode, DraftRestate, DraftStart, DraftTest, EditRole, FactState, NodeSecret,
     NodeStatus, SaveChoice, SaveScope, WORKBENCH_AGENTS,
 };
 pub use models::{

@@ -28,6 +28,8 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
     DraftNetwork {
         restate: view.restate.as_ref().map(|restate| DraftRestate {
             outcome: restate.outcome.clone(),
+            problem: String::new(),
+            change: String::new(),
             success: restate.success.clone(),
             constraint: restate.constraint.clone(),
             out_of_scope: restate.out_of_scope.clone(),
@@ -43,6 +45,8 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                 principles: node.principles.clone(),
                 takes: node.takes.clone(),
                 returns: node.returns.clone(),
+                change: String::new(),
+                role: loon_dive_ipc::EditRole::default(),
                 sketched: node.sketched,
                 status: match node.status {
                     Status::Sketched => NodeStatus::Sketched,

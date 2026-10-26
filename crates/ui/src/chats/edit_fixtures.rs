@@ -2,9 +2,9 @@ use super::{CallDetail, PaneView};
 use crate::shell::transcript::{Question, Transcript};
 use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
-    AttachmentState, AttachmentView, DraftKind, DraftNetwork, DraftNode, DraftTest, EditItem,
-    EntryView, EvidenceView, NetworkAttachmentView, NodeStatus, SpanKind, ThreadSummary,
-    ThreadView, ToolCallState, ToolCard, ValueField,
+    AttachmentState, AttachmentView, DraftEdge, DraftKind, DraftNetwork, DraftNode, DraftRestate,
+    DraftTest, EditItem, EditRole, EntryView, EvidenceView, NetworkAttachmentView, NodeStatus,
+    SpanKind, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
 };
 
 pub struct Staged {
@@ -90,6 +90,8 @@ fn node(name: &str, kind: DraftKind, origin: &str, edited: bool, status: NodeSta
         principles: Vec::new(),
         takes: String::new(),
         returns: String::new(),
+        change: String::new(),
+        role: loon_dive_ipc::EditRole::AsIs,
         sketched: false,
         status,
         yaml: Some(if edited { after } else { base.clone() }),
@@ -322,6 +324,39 @@ fn both(status: NodeStatus, edited: bool) -> Vec<DraftNode> {
     ]
 }
 
+const SKETCHED: &str = "`scored_search` passes an empty `time_range` straight through to `web__tool__search`, and SearXNG only accepts `day`, `week`, `month` or `year`. The sketch is on the right: the plan sends `time_range` only when the input has one, and the tool leaves an empty one out, so other plans that call it are covered too.\n\nBuild it?";
+
+fn sketched_network() -> DraftNetwork {
+    let mut nodes = both(NodeStatus::Drafted, false);
+    for node in &mut nodes {
+        node.sketched = true;
+        node.role = EditRole::Edit;
+        node.change = match node.kind {
+            DraftKind::Tool => "Leaves out time_range when it's empty".into(),
+            _ => "Sends time_range only when the input has one".into(),
+        };
+    }
+    nodes[0].job = "Searches SearXNG and returns the top results".into();
+    nodes[1].job = "Searches the web for a query and ranks the results".into();
+    nodes.reverse();
+    DraftNetwork {
+        restate: Some(DraftRestate {
+            problem: "scored_search sends an empty time_range, and SearXNG rejects it".into(),
+            change: "Send time_range only when there is one, in the plan and in the search tool".into(),
+            success: "ghostty macos tab style config, with no time range, returns results instead of a 400".into(),
+            out_of_scope: vec!["How results are scored".into(), "Other SearXNG arguments".into()],
+            ..DraftRestate::default()
+        }),
+        nodes,
+        edges: vec![DraftEdge {
+            from: "scored_search".into(),
+            to: "search".into(),
+            kind: "calls".into(),
+        }],
+        ..DraftNetwork::default()
+    }
+}
+
 fn passed() -> DraftTest {
     DraftTest {
         entry: "scored_search".into(),
@@ -398,6 +433,26 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     )],
                     ..DraftNetwork::default()
                 }),
+            )
+        }
+        "edit-sketch" => {
+            let mut lines = proposal();
+            lines.truncate(1);
+            lines.extend([
+                Line::Tool("workbench__load_artifact"),
+                Line::Tool("workbench__set_sketch"),
+                Line::Agent(SKETCHED),
+            ]);
+            (
+                Staged {
+                    view: thread(title, lines),
+                    source: source(),
+                    pane: PaneView::Network,
+                    question: None,
+                    skipped: false,
+                    call: None,
+                },
+                attachments(sketched_network()),
             )
         }
         "edit-gate" => (
@@ -535,6 +590,7 @@ mod tests {
     fn every_edit_board_has_a_fixture() {
         for name in [
             "edit-proposal",
+            "edit-sketch",
             "edit-attach",
             "edit-gate",
             "edit-tested",

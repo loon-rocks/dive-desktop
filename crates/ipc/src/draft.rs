@@ -176,9 +176,38 @@ pub struct DraftDesigns {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct DraftRestate {
     pub outcome: String,
+    #[serde(default)]
+    pub problem: String,
+    #[serde(default)]
+    pub change: String,
     pub success: String,
     pub constraint: String,
     pub out_of_scope: Vec<String>,
+}
+
+impl DraftRestate {
+    pub fn is_edit(&self) -> bool {
+        !self.problem.is_empty() || !self.change.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditRole {
+    Edit,
+    #[default]
+    New,
+    AsIs,
+}
+
+impl EditRole {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Edit => "edit",
+            Self::New => "new",
+            Self::AsIs => "as is",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -192,6 +221,10 @@ pub struct DraftNode {
     pub takes: String,
     #[serde(default)]
     pub returns: String,
+    #[serde(default)]
+    pub change: String,
+    #[serde(default)]
+    pub role: EditRole,
     pub sketched: bool,
     pub status: NodeStatus,
     pub yaml: Option<String>,
@@ -267,6 +300,12 @@ pub struct DraftNetwork {
     pub waiting_on_secrets: bool,
 }
 
+impl DraftNode {
+    pub fn edit_pending(&self) -> bool {
+        self.sketched && self.role == EditRole::Edit && !self.changed
+    }
+}
+
 impl DraftNetwork {
     pub fn is_empty(&self) -> bool {
         self.restate.is_none()
@@ -276,7 +315,7 @@ impl DraftNetwork {
     }
 
     pub fn is_edit(&self) -> bool {
-        self.restate.is_none() && self.nodes.iter().any(|node| node.base.is_some())
+        self.nodes.iter().any(|node| node.base.is_some())
     }
 
     pub fn changed(&self) -> usize {
@@ -290,7 +329,7 @@ impl DraftNetwork {
     pub fn missing(&self) -> usize {
         self.nodes
             .iter()
-            .filter(|node| node.sketched && node.yaml.is_none())
+            .filter(|node| node.sketched && (node.yaml.is_none() || node.edit_pending()))
             .count()
     }
 }
@@ -388,6 +427,8 @@ mod tests {
             principles: Vec::new(),
             takes: String::new(),
             returns: String::new(),
+            change: String::new(),
+            role: EditRole::New,
             sketched: true,
             status: NodeStatus::Sketched,
             yaml: yaml.map(str::to_string),

@@ -344,6 +344,37 @@
   color: var(--ink-2, var(--ink));
 }
 
+.sketch-change {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink);
+}
+
+.role-tag {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.role-tag.edit {
+  border-color: var(--testing-border);
+  background: var(--testing-bg);
+  color: var(--testing-fg);
+}
+
+.role-tag.new {
+  border-color: var(--missing-border);
+  background: var(--missing-bg);
+  color: var(--missing-fg);
+}
+
 .sketch-item .note {
   margin: 0;
   font-size: 12px;

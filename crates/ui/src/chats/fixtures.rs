@@ -17,6 +17,8 @@ fn fact(label: &str, text: &str, state: FactState) -> DraftFact {
 fn restate() -> DraftRestate {
     DraftRestate {
         outcome: "Ask in chat what changed since the last release and get a short briefing".into(),
+        problem: String::new(),
+        change: String::new(),
         success: "Every merged PR gets one line; the upgrade-breaking ones are flagged with why"
             .into(),
         constraint: "Small models; nothing reads more than one PR at a time".into(),
@@ -73,6 +75,8 @@ fn node(name: &str, kind: DraftKind, status: NodeStatus) -> DraftNode {
         principles: principles.iter().map(|p| p.to_string()).collect(),
         takes: String::new(),
         returns: String::new(),
+        change: String::new(),
+        role: loon_dive_ipc::EditRole::New,
         sketched: true,
         status,
         yaml: drafted.then(|| yaml.unwrap_or_default().to_string()),

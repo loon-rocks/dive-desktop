@@ -14,6 +14,12 @@ draft = "edit-proposal"
 right_pane = true
 
 [[shot]]
+name = "edit-sketch"
+section = "chats"
+draft = "edit-sketch"
+right_pane = true
+
+[[shot]]
 name = "edit-attach"
 section = "chats"
 draft = "edit-attach"

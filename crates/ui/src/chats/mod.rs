@@ -111,15 +111,23 @@ pub enum PaneView {
 pub fn pane_views(attachments: &[AttachmentView], editing: bool) -> Vec<PaneView> {
     attachments
         .iter()
-        .map(|attachment| match attachment {
+        .flat_map(|attachment| match attachment {
             AttachmentView::Network(network) if editing || network.network.is_edit() => {
-                PaneView::Items
+                if sketching(&network.network) {
+                    vec![PaneView::Network, PaneView::Items]
+                } else {
+                    vec![PaneView::Items]
+                }
             }
-            AttachmentView::Network(_) => PaneView::Network,
-            AttachmentView::Evidence(_) => PaneView::Evidence,
+            AttachmentView::Network(_) => vec![PaneView::Network],
+            AttachmentView::Evidence(_) => vec![PaneView::Evidence],
         })
         .chain([PaneView::Usage])
         .collect()
+}
+
+pub fn sketching(network: &loon_dive_ipc::DraftNetwork) -> bool {
+    network.restate.is_some() || network.interview.is_some() || network.designs.is_some()
 }
 
 pub const TEST_EDITS: &str = "Test the edits against the evidence.";
@@ -824,8 +832,26 @@ mod tests {
             output_fields: Vec::new(),
         });
         assert_eq!(
-            pane_views(&[network, evidence], true),
+            pane_views(&[network, evidence.clone()], true),
             [PaneView::Items, PaneView::Evidence, PaneView::Usage]
+        );
+        let sketched = AttachmentView::Network(NetworkAttachmentView {
+            state: loon_dive_ipc::AttachmentState::Open,
+            saved: None,
+            network: loon_dive_ipc::DraftNetwork {
+                restate: Some(loon_dive_ipc::DraftRestate::default()),
+                ..loon_dive_ipc::DraftNetwork::default()
+            },
+            item: None,
+        });
+        assert_eq!(
+            pane_views(&[sketched, evidence], true),
+            [
+                PaneView::Network,
+                PaneView::Items,
+                PaneView::Evidence,
+                PaneView::Usage
+            ]
         );
         assert_eq!(pane_views(&[], false), [PaneView::Usage]);
     }

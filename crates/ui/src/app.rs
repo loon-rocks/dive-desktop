@@ -308,7 +308,7 @@ pub fn App() -> impl IntoView {
                 .map(|pane| match pane {
                     PaneView::Network => RailView {
                         key: "network",
-                        label: "Network",
+                        label: if chats.editing() { "Sketch" } else { "Network" },
                         icon: RailIcon::Network,
                     },
                     PaneView::Items => RailView {
@@ -499,6 +499,20 @@ pub fn App() -> impl IntoView {
             reveal();
         }
         (picked, attached)
+    });
+
+    Effect::new(move |before: Option<(u64, bool)>| {
+        let picked = chats.picked.get();
+        let sketched = chats.editing()
+            && chats
+                .network()
+                .is_some_and(|attached| crate::chats::sketching(&attached.network));
+        let arrived = before.is_some_and(|(was_picked, had)| was_picked == picked && !had);
+        if arrived && sketched && current.get_untracked() == Section::Chats {
+            chats.pane.set(Some(PaneView::Network));
+            reveal();
+        }
+        (picked, sketched)
     });
 
     Effect::new(move |before: Option<bool>| {

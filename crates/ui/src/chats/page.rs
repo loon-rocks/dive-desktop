@@ -144,6 +144,12 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
                 .is_some_and(|attached| attached.network.changed() > 0)
         {
             "Feedback on the edits".to_string()
+        } else if state.editing()
+            && state
+                .network()
+                .is_some_and(|attached| attached.network.restate.is_some())
+        {
+            "Feedback, or say build".to_string()
         } else if state.editing() {
             "Feedback, or say go".to_string()
         } else if state.selected.get().is_some() {

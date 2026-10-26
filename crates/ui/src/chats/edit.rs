@@ -426,6 +426,8 @@ mod tests {
             principles: Vec::new(),
             takes: String::new(),
             returns: String::new(),
+            change: String::new(),
+            role: loon_dive_ipc::EditRole::AsIs,
             sketched: false,
             status,
             yaml: Some("b".into()),
