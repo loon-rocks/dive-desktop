@@ -34,6 +34,7 @@ pub struct Targets {
     pub secrets: SecretsState,
     pub models: crate::settings::models::ModelsState,
     pub removing: crate::remove::Removing,
+    pub groups: Option<crate::chats::turn::OpenGroups>,
 }
 
 pub fn section_of(section: ShotSection) -> Section {
@@ -93,6 +94,16 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
 
 fn select(targets: Targets, shot: &Shot, section: ShotSection) {
     let select = shot.select.clone();
+    if let Some(groups) = targets.groups {
+        let expand = shot.expand;
+        groups.0.update(|set| {
+            if expand {
+                set.insert(crate::chats::turn::EXPAND_ALL.to_string());
+            } else {
+                set.remove(crate::chats::turn::EXPAND_ALL);
+            }
+        });
+    }
     targets.removing.open.set(false);
     if let (Some("delete"), Some(name)) = (shot.step.as_deref(), select.clone()) {
         let kind = match section {

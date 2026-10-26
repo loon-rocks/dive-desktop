@@ -52,6 +52,18 @@ pub fn model_call_event(call: &dive_core::usage::ModelCallEvent) -> RunEvent {
 }
 
 impl EventSink for ChannelSink {
+    fn span_started(&self, span: &dive_core::trace::Span) {
+        (self.emit)(RunEvent::Span {
+            span: Box::new(crate::trace::view(span)),
+        });
+    }
+
+    fn span_finished(&self, span: &dive_core::trace::Span) {
+        (self.emit)(RunEvent::Span {
+            span: Box::new(crate::trace::view(span)),
+        });
+    }
+
     fn attachment_changed(&self, kind: &str, _view: &Value) {
         if let Some(attachment) = self
             .attached

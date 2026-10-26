@@ -1,31 +1,15 @@
-use crate::chats::blocks::is_handoff_tool;
+use crate::chats::spans::{is_handoff, kind_of};
 use crate::shell::ask::{fields, Field};
-use loon_dive_ipc::ModelType;
-use loon_dive_ipc::RunEvent;
+use loon_dive_ipc::{RunEvent, SpanView};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Line {
     Text(String),
-    Tool {
-        name: String,
-        state: ToolState,
-        ms: Option<u64>,
-    },
+    Call(String),
     Note(String),
     Handoff {
         from: String,
         to: String,
-    },
-    Model {
-        role: String,
-        model_type: ModelType,
-        model: String,
-        input: u64,
-        output: u64,
-        image_tokens: u64,
-        ms: u64,
-        cost_micros: Option<u64>,
-        nested: bool,
     },
     Subagent {
         run: u64,
@@ -37,13 +21,6 @@ pub enum Line {
         is_error: bool,
         seconds: Option<f64>,
     },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolState {
-    Running,
-    Done,
-    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,7 +40,7 @@ pub struct Transcript {
     pub question: Option<Question>,
     pub finished: bool,
     pub waiting_since: Option<f64>,
-    pub tools_since: Option<f64>,
+    pub spans: Vec<SpanView>,
     pub attachments: Vec<loon_dive_ipc::AttachmentView>,
 }
 
@@ -75,47 +52,53 @@ impl Transcript {
         }
     }
 
-    pub fn running_tools(&self) -> bool {
-        self.lines.iter().any(|line| {
-            matches!(
-                line,
-                Line::Tool {
-                    state: ToolState::Running,
-                    ..
-                }
-            )
-        })
+    pub fn root(&self) -> Option<&SpanView> {
+        self.spans.iter().rev().find(|span| span.is_root())
     }
 
-    pub fn in_flight(&self, now: f64) -> Option<(bool, u64)> {
+    pub fn top(&self) -> Vec<&SpanView> {
+        let Some(root) = self.root() else {
+            return Vec::new();
+        };
+        self.spans
+            .iter()
+            .filter(|span| span.parent.as_deref() == Some(root.id.as_str()) && !is_handoff(span))
+            .collect()
+    }
+
+    pub fn in_flight(&self, now: f64) -> Option<(Option<crate::ds::Kind>, u64)> {
         if self.finished {
             return None;
         }
-        let elapsed = |since: f64| (now - since).max(0.0) as u64;
-        match (self.tools_since, self.waiting_since) {
-            (Some(since), _) => Some((false, elapsed(since))),
-            (None, Some(since)) => Some((true, elapsed(since))),
-            (None, None) => None,
-        }
-    }
-
-    pub fn running_kind(&self) -> crate::ds::Kind {
-        let running: Vec<crate::ds::Kind> = self
-            .lines
+        let now_us = (now * 1000.0).max(0.0) as u64;
+        let since = |from_us: u64| now_us.saturating_sub(from_us) / 1000;
+        let Some(root) = self.root() else {
+            return self
+                .waiting_since
+                .map(|since| (None, (now - since).max(0.0) as u64));
+        };
+        let top = self.top();
+        let open: Vec<&&SpanView> = top.iter().filter(|span| !span.finished()).collect();
+        if let Some(model) = open
             .iter()
-            .filter_map(|line| match line {
-                Line::Tool {
-                    name,
-                    state: ToolState::Running,
-                    ..
-                } => Some(crate::chats::blocks::call_kind(name)),
-                _ => None,
-            })
-            .collect();
-        [crate::ds::Kind::Agent, crate::ds::Kind::Plan]
-            .into_iter()
-            .find(|kind| running.contains(kind))
-            .unwrap_or(crate::ds::Kind::Tool)
+            .find(|span| span.model.is_some() || span.kind == loon_dive_ipc::SpanKind::Model)
+        {
+            return Some((None, since(model.start_us)));
+        }
+        if let Some(first) = open.iter().min_by_key(|span| span.start_us) {
+            let running: Vec<crate::ds::Kind> = open.iter().map(|span| kind_of(span)).collect();
+            let kind = [crate::ds::Kind::Agent, crate::ds::Kind::Plan]
+                .into_iter()
+                .find(|kind| running.contains(kind))
+                .unwrap_or(crate::ds::Kind::Tool);
+            return Some((Some(kind), since(first.start_us)));
+        }
+        let idle_from = top
+            .iter()
+            .filter_map(|span| span.end_us)
+            .max()
+            .unwrap_or(root.start_us);
+        Some((None, since(idle_from)))
     }
 
     #[cfg(test)]
@@ -123,26 +106,29 @@ impl Transcript {
         self.apply_at(event, 0.0);
     }
 
-    pub fn apply_at(&mut self, event: RunEvent, now: f64) {
-        match &event {
-            RunEvent::ModelCall { nested: false, .. } => self.waiting_since = None,
-            RunEvent::ToolStarted { .. } => {
-                self.waiting_since = None;
-                if self.tools_since.is_none() {
-                    self.tools_since = Some(now);
-                }
-            }
-            RunEvent::Finished { .. } => {
-                self.waiting_since = None;
-                self.tools_since = None;
-            }
-            _ => {}
+    pub fn apply_at(&mut self, event: RunEvent, _now: f64) {
+        if let RunEvent::Finished { .. } = &event {
+            self.waiting_since = None;
         }
-        let finished_tool = matches!(event, RunEvent::ToolFinished { .. });
         self.record(event);
-        if finished_tool && !self.running_tools() && !self.finished {
-            self.tools_since = None;
-            self.waiting_since = Some(now);
+    }
+
+    fn span(&mut self, span: SpanView) {
+        let top = span.parent.is_some()
+            && span.parent.as_deref() == self.root().map(|root| root.id.as_str())
+            && !is_handoff(&span);
+        let id = span.id.clone();
+        match self.spans.iter_mut().find(|seen| seen.id == span.id) {
+            Some(seen) => *seen = span,
+            None => self.spans.push(span),
+        }
+        if top
+            && !self
+                .lines
+                .iter()
+                .any(|line| matches!(line, Line::Call(seen) if *seen == id))
+        {
+            self.lines.push(Line::Call(id));
         }
     }
 
@@ -161,30 +147,7 @@ impl Transcript {
                     _ => self.lines.push(Line::Text(text)),
                 }
             }
-            RunEvent::ToolStarted { name, .. } | RunEvent::ToolFinished { name, .. }
-                if is_handoff_tool(&name) => {}
-            RunEvent::ToolStarted { name, .. } => self.lines.push(Line::Tool {
-                name,
-                state: ToolState::Running,
-                ms: None,
-            }),
-            RunEvent::ToolFinished {
-                name,
-                is_error,
-                millis,
-            } => {
-                let running = self.lines.iter_mut().rev().find(|line| {
-                    matches!(line, Line::Tool { name: n, state: ToolState::Running, .. } if *n == name)
-                });
-                if let Some(Line::Tool { state, ms, .. }) = running {
-                    *ms = Some(millis);
-                    *state = if is_error {
-                        ToolState::Failed
-                    } else {
-                        ToolState::Done
-                    };
-                }
-            }
+            RunEvent::Span { span } => self.span(*span),
             RunEvent::Handoff { from, to, .. } => self.lines.push(Line::Handoff { from, to }),
             RunEvent::Usage { summary } => self.lines.push(Line::Note(summary)),
             RunEvent::Ask {
@@ -220,27 +183,6 @@ impl Transcript {
                     .retain(|seen| std::mem::discriminant(seen) != kind);
                 self.attachments.push(*attachment);
             }
-            RunEvent::ModelCall {
-                role,
-                model_type,
-                model,
-                input_tokens,
-                output_tokens,
-                image_tokens,
-                millis,
-                cost_usd,
-                nested,
-            } => self.lines.push(Line::Model {
-                role,
-                model_type,
-                model,
-                input: input_tokens,
-                output: output_tokens,
-                image_tokens,
-                ms: millis,
-                cost_micros: cost_usd.map(|cost| (cost * 1_000_000.0).round() as u64),
-                nested,
-            }),
             RunEvent::SubagentStarted { run, agent, node } => self.lines.push(Line::Subagent {
                 run,
                 agent,
@@ -299,6 +241,9 @@ impl Transcript {
             }
             RunEvent::StepStarted { .. }
             | RunEvent::StepFinished { .. }
+            | RunEvent::ToolStarted { .. }
+            | RunEvent::ToolFinished { .. }
+            | RunEvent::ModelCall { .. }
             | RunEvent::Planning
             | RunEvent::Synthesizing => {}
         }
@@ -308,100 +253,111 @@ impl Transcript {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loon_dive_ipc::SpanKind;
     use serde_json::json;
 
-    #[test]
-    fn deltas_join_into_one_line_and_tools_resolve_in_place() {
-        let mut transcript = Transcript::default();
-        transcript.apply(RunEvent::TextDelta { text: "Hel".into() });
-        transcript.apply(RunEvent::TextDelta { text: "lo".into() });
-        transcript.apply(RunEvent::ToolStarted {
-            name: "git_log".into(),
-            args: json!({}),
-        });
-        transcript.apply(RunEvent::ToolFinished {
-            name: "git_log".into(),
-            millis: 5,
-            is_error: false,
-        });
-        transcript.apply(RunEvent::TextDelta {
-            text: "Done".into(),
-        });
-        assert_eq!(
-            transcript.lines,
-            vec![
-                Line::Text("Hello".into()),
-                Line::Tool {
-                    name: "git_log".into(),
-                    state: ToolState::Done,
-                    ms: Some(5)
-                },
-                Line::Text("Done".into()),
-            ]
-        );
+    fn span(
+        id: &str,
+        parent: Option<&str>,
+        kind: SpanKind,
+        from: u64,
+        to: Option<u64>,
+    ) -> RunEvent {
+        RunEvent::Span {
+            span: Box::new(SpanView {
+                id: id.into(),
+                trace: "t".into(),
+                parent: parent.map(str::to_string),
+                name: id.into(),
+                kind,
+                start_us: from * 1000,
+                end_us: to.map(|to| to * 1000),
+                failed: false,
+                error: None,
+                input: Vec::new(),
+                output: Vec::new(),
+                model: None,
+                call_id: None,
+                facts: Vec::new(),
+            }),
+        }
     }
 
     #[test]
-    fn the_in_flight_segment_is_the_model_until_tools_start_and_the_model_again_after() {
-        let mut transcript = Transcript::started(1000.0);
-        assert_eq!(transcript.in_flight(2500.0), Some((true, 1500)));
-        transcript.apply_at(
-            RunEvent::ModelCall {
-                role: "chat".into(),
-                model_type: ModelType::Chat,
-                model: "haiku".into(),
-                input_tokens: 10,
-                output_tokens: 2,
-                image_tokens: 0,
-                millis: 1400,
-                cost_usd: Some(0.003),
-                nested: false,
-            },
-            2400.0,
-        );
-        transcript.apply_at(
-            RunEvent::ToolStarted {
-                name: "search".into(),
-                args: json!({}),
-            },
-            2400.0,
-        );
-        assert_eq!(transcript.in_flight(3000.0), Some((false, 600)));
-        transcript.apply_at(
-            RunEvent::ToolFinished {
-                name: "search".into(),
-                millis: 900,
-                is_error: false,
-            },
-            3300.0,
-        );
-        assert_eq!(transcript.in_flight(3500.0), Some((true, 200)));
-        assert!(matches!(
-            transcript.lines[0],
-            Line::Model {
-                ms: 1400,
-                cost_micros: Some(3000),
-                ..
-            }
+    fn top_level_spans_take_their_place_between_text_and_update_in_place() {
+        let mut transcript = Transcript::default();
+        transcript.apply(span("turn", None, SpanKind::Turn, 0, None));
+        transcript.apply(span("round", Some("turn"), SpanKind::Model, 0, None));
+        transcript.apply(RunEvent::TextDelta { text: "Hel".into() });
+        transcript.apply(RunEvent::TextDelta { text: "lo".into() });
+        transcript.apply(span("round", Some("turn"), SpanKind::Model, 0, Some(5)));
+        transcript.apply(span("git_log", Some("turn"), SpanKind::Tool, 5, None));
+        transcript.apply(span("inner", Some("git_log"), SpanKind::Model, 6, Some(8)));
+        transcript.apply(span(
+            "transfer_to_x",
+            Some("turn"),
+            SpanKind::Tool,
+            9,
+            Some(9),
         ));
-        transcript.apply_at(
-            RunEvent::Finished {
-                output: json!("ok"),
-                is_error: false,
-            },
-            4000.0,
+        transcript.apply(span("git_log", Some("turn"), SpanKind::Tool, 5, Some(10)));
+        assert_eq!(
+            transcript.lines,
+            vec![
+                Line::Call("round".into()),
+                Line::Text("Hello".into()),
+                Line::Call("git_log".into()),
+            ]
         );
+        assert_eq!(transcript.spans.len(), 5);
+        assert!(transcript
+            .spans
+            .iter()
+            .find(|s| s.id == "git_log")
+            .unwrap()
+            .finished());
+    }
+
+    #[test]
+    fn the_in_flight_segment_follows_whatever_top_level_span_is_open() {
+        let mut transcript = Transcript::started(1000.0);
+        assert_eq!(transcript.in_flight(2500.0), Some((None, 1500)));
+        transcript.apply(span("turn", None, SpanKind::Turn, 2000, None));
+        transcript.apply(span("round", Some("turn"), SpanKind::Model, 2000, None));
+        assert_eq!(transcript.in_flight(2600.0), Some((None, 600)));
+        transcript.apply(span(
+            "round",
+            Some("turn"),
+            SpanKind::Model,
+            2000,
+            Some(2400),
+        ));
+        transcript.apply(span("plan__x", Some("turn"), SpanKind::Plan, 2400, None));
+        transcript.apply(span("user__y", Some("turn"), SpanKind::Tool, 2450, None));
+        assert_eq!(
+            transcript.in_flight(3000.0),
+            Some((Some(crate::ds::Kind::Plan), 600))
+        );
+        transcript.apply(span(
+            "plan__x",
+            Some("turn"),
+            SpanKind::Plan,
+            2400,
+            Some(3300),
+        ));
+        transcript.apply(span(
+            "user__y",
+            Some("turn"),
+            SpanKind::Tool,
+            2450,
+            Some(3100),
+        ));
+        assert_eq!(transcript.in_flight(3500.0), Some((None, 200)));
+        transcript.apply(RunEvent::Finished {
+            output: json!("ok"),
+            is_error: false,
+        });
         assert_eq!(transcript.in_flight(5000.0), None);
-        let mut building = Transcript::default();
-        building.apply(RunEvent::ToolStarted {
-            name: "user__search".into(),
-            args: serde_json::json!({}),
-        });
-        building.apply(RunEvent::ToolStarted {
-            name: "agent__plan_drafter".into(),
-            args: serde_json::json!({}),
-        });
-        assert_eq!(building.running_kind(), crate::ds::Kind::Agent);
     }
 
     #[test]

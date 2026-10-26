@@ -25,6 +25,7 @@ mod snapshot;
 mod storage;
 mod themes;
 mod tools;
+mod trace;
 mod workspace;
 
 use bridge::interlocutor::Asks;

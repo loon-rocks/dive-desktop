@@ -1,5 +1,4 @@
 use super::*;
-use dive_core::trace::Call;
 use dive_core::EntryUsage;
 use dive_llm::types::ToolCall;
 
@@ -20,12 +19,7 @@ fn entry(seq: u64, body: EntryBody) -> ThreadEntry {
             cache_creation_input_tokens: 0,
             cache_read_input_tokens: 0,
         }),
-        calls: vec![Call::Tool {
-            name: "user__echo".into(),
-            ms: 3,
-            is_error: false,
-            calls: vec![],
-        }],
+        span: Some("00f067aa0ba902b7".into()),
     }
 }
 
@@ -105,7 +99,7 @@ fn a_thread_keeps_its_structure_and_drops_every_message_and_payload() {
     assert_eq!(entries[0]["chars"], SENTINEL.len());
     assert_eq!(entries[1]["toolCalls"], json!(["user__echo"]));
     assert_eq!(entries[1]["thinkingBlocks"], 1);
-    assert_eq!(entries[1]["calls"][0]["name"], "user__echo");
+    assert_eq!(entries[1]["span"], "00f067aa0ba902b7");
     assert_eq!(entries[1]["usage"]["input_tokens"], 10);
     assert_eq!(entries[3]["to"], "plan_editor");
     assert_eq!(entries[4]["messages"][0]["role"], "user");
@@ -221,7 +215,7 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
         body: EntryBody::Message { message },
         ms: None,
         usage: None,
-        calls: vec![],
+        span: None,
     };
     store
         .append_entries(

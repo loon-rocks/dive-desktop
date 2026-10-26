@@ -3,8 +3,8 @@ use crate::shell::transcript::{Question, Transcript};
 use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     AttachmentState, AttachmentView, DraftKind, DraftNetwork, DraftNode, DraftTest, EditItem,
-    EntryView, EvidenceView, NestedCall, NestedModel, NetworkAttachmentView, NodeStatus,
-    ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    EntryView, EvidenceView, NetworkAttachmentView, NodeStatus, SpanKind, ThreadSummary,
+    ThreadView, ToolCallState, ToolCard, ValueField,
 };
 
 pub struct Staged {
@@ -130,8 +130,20 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
     let mut entries = Vec::new();
     let mut at = START;
     let mut ids = 0;
-    let model = |entries: &mut Vec<EntryView>, at: &mut i64| {
+    let mut trace = super::fixtures::Trace::new();
+    let model = |entries: &mut Vec<EntryView>, trace: &mut super::fixtures::Trace, at: &mut i64| {
         *at += 2100;
+        let parent = trace.parent();
+        let span = trace.model(
+            parent,
+            "chat",
+            "claude-sonnet-5-5",
+            ModelType::Chat,
+            *at - 2100,
+            *at,
+            (7200, 410),
+            Some(27_000),
+        );
         entries.push(EntryView::Model {
             author: EDITOR.into(),
             role: Some("chat".into()),
@@ -143,14 +155,39 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
             ms: Some(2100),
             cost_micros: Some(27_000),
             at: Some(*at),
+            span: Some(span),
         });
     };
     let mut tool = |entries: &mut Vec<EntryView>,
+                    trace: &mut super::fixtures::Trace,
+                    at: &mut i64,
                     name: String,
                     ms: u64,
-                    card: Option<ToolCard>,
-                    nested: Vec<NestedCall>| {
+                    card: Option<ToolCard>| {
         ids += 1;
+        let kind = if name.starts_with("agent__") {
+            SpanKind::Agent
+        } else if name.starts_with("plan__") {
+            SpanKind::Plan
+        } else {
+            SpanKind::Tool
+        };
+        let parent = trace.parent();
+        let span = trace.call(parent, &name, kind, *at, Some(*at + ms as i64), false);
+        trace.tool_call(&span, &format!("e{ids}"));
+        if kind == SpanKind::Agent {
+            trace.model(
+                Some(span.clone()),
+                "drafter",
+                "claude-haiku-5-5",
+                ModelType::Chat,
+                *at,
+                *at + ms as i64 / 2,
+                (5400, 380),
+                Some(6_000),
+            );
+        }
+        *at += ms as i64;
         entries.push(EntryView::Tool {
             id: format!("e{ids}"),
             author: EDITOR.into(),
@@ -159,7 +196,7 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
             summary: String::new(),
             ms: Some(ms),
             card,
-            nested,
+            span: Some(span),
             input: Vec::new(),
             error: None,
             output: Vec::new(),
@@ -169,6 +206,7 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
         match line {
             Line::User(text) => {
                 at += 30_000;
+                trace.turn(EDITOR, at);
                 entries.push(EntryView::User {
                     text: text.into(),
                     at: Some(at),
@@ -176,35 +214,25 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
                 });
             }
             Line::Agent(text) => {
-                model(&mut entries, &mut at);
+                model(&mut entries, &mut trace, &mut at);
                 entries.push(EntryView::Agent {
                     author: EDITOR.into(),
                     text: text.into(),
                 });
             }
             Line::Tool(name) => {
-                model(&mut entries, &mut at);
-                tool(&mut entries, name.into(), 40, None, Vec::new());
+                model(&mut entries, &mut trace, &mut at);
+                tool(&mut entries, &mut trace, &mut at, name.into(), 40, None);
             }
             Line::Builder(agent, node, summary, seconds) => {
                 let ms = (seconds * 1000.0) as u64;
                 tool(
                     &mut entries,
+                    &mut trace,
+                    &mut at,
                     format!("agent__{agent}"),
                     ms,
                     None,
-                    vec![NestedCall::Model(NestedModel {
-                        agent: agent.into(),
-                        site: format!("agent:{EDITOR}/agent__{agent}"),
-                        role: "drafter".into(),
-                        model_type: ModelType::Chat,
-                        model: "claude-haiku-5-5".into(),
-                        input_tokens: 5400,
-                        output_tokens: 380,
-                        image_tokens: 0,
-                        ms: ms / 2,
-                        cost_micros: Some(6_000),
-                    })],
                 );
                 entries.push(EntryView::Subagent {
                     caller: EDITOR.into(),
@@ -223,13 +251,14 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
                 });
             }
             Line::Card(card) => {
-                model(&mut entries, &mut at);
+                model(&mut entries, &mut trace, &mut at);
                 tool(
                     &mut entries,
+                    &mut trace,
+                    &mut at,
                     "workbench__test_network".into(),
                     2300,
                     Some(card),
-                    Vec::new(),
                 );
             }
         }
@@ -247,6 +276,7 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
         usage: Vec::new(),
         attachments: Vec::new(),
         editable: Default::default(),
+        spans: trace.finish(at),
     }
 }
 

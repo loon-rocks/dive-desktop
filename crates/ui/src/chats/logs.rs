@@ -1,7 +1,7 @@
-use super::blocks::{call_kind, Block, Call, Part};
+use super::blocks::call_kind;
+use super::spans::Spans;
 use crate::ds::Kind;
-use loon_dive_ipc::ModelType;
-use loon_dive_ipc::{NestedCall, ToolCallState};
+use loon_dive_ipc::{ModelType, SpanKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteRow {
@@ -266,21 +266,16 @@ fn add_tool(rows: &mut Vec<ToolRow>, name: &str, failed: bool, ms: u64, cost: Op
     }
 }
 
-fn nested_cost(calls: &[NestedCall]) -> Option<u64> {
-    calls
-        .iter()
-        .filter_map(|call| match call {
-            NestedCall::Model(model) => model.cost_micros,
-            NestedCall::Tool { calls, .. } => nested_cost(calls),
-        })
-        .reduce(|sum, cost| sum + cost)
-}
-
-fn walk_nested(sites: &mut Vec<SiteRow>, tools: &mut Vec<ToolRow>, calls: &[NestedCall]) {
-    for call in calls {
-        match call {
-            NestedCall::Model(model) => add_site(
-                sites,
+pub fn logs(spans: &Spans) -> (Vec<SiteRow>, Vec<ToolRow>) {
+    let mut sites = Vec::new();
+    let mut tools = Vec::new();
+    for span in spans.all() {
+        if span.is_root() || super::spans::is_handoff(span) {
+            continue;
+        }
+        match &span.model {
+            Some(model) => add_site(
+                &mut sites,
                 ModelSeen {
                     site: &model.site,
                     role: &model.role,
@@ -289,81 +284,18 @@ fn walk_nested(sites: &mut Vec<SiteRow>, tools: &mut Vec<ToolRow>, calls: &[Nest
                     input: model.input_tokens,
                     output: model.output_tokens,
                     image_tokens: model.image_tokens,
-                    ms: model.ms,
+                    ms: span.ms().unwrap_or(0),
                     cost_micros: model.cost_micros,
                 },
             ),
-            NestedCall::Tool {
-                name,
-                ms,
-                failed,
-                calls,
-            } => {
-                add_tool(tools, name, *failed, *ms, nested_cost(calls));
-                walk_nested(sites, tools, calls);
-            }
-        }
-    }
-}
-
-pub fn logs(blocks: &[Block]) -> (Vec<SiteRow>, Vec<ToolRow>) {
-    let mut sites = Vec::new();
-    let mut tools = Vec::new();
-    let calls = blocks
-        .iter()
-        .filter_map(|block| match block {
-            Block::Agent { parts, .. } => Some(parts),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|part| match part {
-            Part::Calls(calls) => Some(calls),
-            _ => None,
-        })
-        .flatten();
-    for call in calls {
-        match call {
-            Call::Model {
-                site,
-                role,
-                model_type,
-                model,
-                input,
-                output,
-                image_tokens,
-                ms,
-                cost_micros,
-                ..
-            } => add_site(
-                &mut sites,
-                ModelSeen {
-                    site,
-                    role: role.as_deref().unwrap_or(model),
-                    model_type: *model_type,
-                    model,
-                    input: *input,
-                    output: *output,
-                    image_tokens: *image_tokens,
-                    ms: ms.unwrap_or(0),
-                    cost_micros: *cost_micros,
-                },
+            None if span.kind == SpanKind::Model => {}
+            None => add_tool(
+                &mut tools,
+                &span.name,
+                span.failed,
+                span.ms().unwrap_or(0),
+                spans.cost_under(span),
             ),
-            Call::Tool {
-                name,
-                state,
-                ms,
-                nested,
-                ..
-            } => {
-                add_tool(
-                    &mut tools,
-                    name,
-                    *state == ToolCallState::Failed,
-                    ms.unwrap_or(0),
-                    nested_cost(nested),
-                );
-                walk_nested(&mut sites, &mut tools, nested);
-            }
         }
     }
     sites.sort_by(|a, b| {
@@ -379,52 +311,44 @@ pub fn logs(blocks: &[Block]) -> (Vec<SiteRow>, Vec<ToolRow>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chats::blocks::group;
-    use loon_dive_ipc::{EntryView, NestedModel};
+    use loon_dive_ipc::{SpanModel, SpanView};
 
-    fn decide(index: usize, cost: Option<u64>) -> NestedCall {
-        NestedCall::Model(NestedModel {
-            agent: "researcher".into(),
-            site: format!("scored_search/rated/do.{index}/verdict"),
-            role: "decider".into(),
-            model_type: ModelType::Decision,
-            model: "jev".into(),
-            input_tokens: 480,
-            output_tokens: 40,
-            image_tokens: 0,
-            ms: 150,
-            cost_micros: cost,
-        })
-    }
-
-    fn model(cost: u64) -> EntryView {
-        EntryView::Model {
-            author: "researcher".into(),
-            role: Some("chat".into()),
-            model_type: ModelType::Chat,
-            model: "opus".into(),
-            input_tokens: 4000,
-            output_tokens: 300,
-            image_tokens: 0,
-            ms: Some(3000),
-            cost_micros: Some(cost),
-            at: None,
+    fn span(id: &str, parent: Option<&str>, name: &str, kind: SpanKind, ms: u64) -> SpanView {
+        SpanView {
+            id: id.into(),
+            trace: "t".into(),
+            parent: parent.map(str::to_string),
+            name: name.into(),
+            kind,
+            start_us: 0,
+            end_us: Some(ms * 1000),
+            failed: false,
+            error: None,
+            input: Vec::new(),
+            output: Vec::new(),
+            model: None,
+            call_id: None,
+            facts: Vec::new(),
         }
     }
 
-    fn tool(name: &str, state: ToolCallState, ms: u64, nested: Vec<NestedCall>) -> EntryView {
-        EntryView::Tool {
-            id: name.into(),
-            author: "researcher".into(),
-            name: name.into(),
-            state,
-            summary: String::new(),
-            ms: Some(ms),
-            card: None,
-            nested,
-            input: Vec::new(),
-            error: None,
-            output: Vec::new(),
+    fn model(id: &str, parent: &str, site: &str, role: &str, cost: Option<u64>) -> SpanView {
+        SpanView {
+            model: Some(SpanModel {
+                role: role.into(),
+                model: if role == "chat" { "opus" } else { "jev" }.into(),
+                model_type: if role == "chat" {
+                    ModelType::Chat
+                } else {
+                    ModelType::Decision
+                },
+                site: site.into(),
+                input_tokens: 480,
+                output_tokens: 40,
+                image_tokens: 0,
+                cost_micros: cost,
+            }),
+            ..span(id, Some(parent), id, SpanKind::Model, 150)
         }
     }
 
@@ -452,36 +376,67 @@ mod tests {
 
     #[test]
     fn model_calls_group_by_site_and_rank_by_cost_and_every_tool_by_calls() {
-        let search = NestedCall::Tool {
-            name: "user__searxng_search".into(),
-            ms: 900,
-            failed: true,
-            calls: Vec::new(),
-        };
-        let reshape = NestedCall::Tool {
-            name: "builtin__reshape".into(),
-            ms: 1,
-            failed: false,
-            calls: Vec::new(),
-        };
-        let blocks = group(vec![
-            model(13_000),
-            tool(
-                "plan__scored_search",
-                ToolCallState::Failed,
-                2000,
-                vec![search, decide(0, Some(19)), decide(1, Some(19)), reshape],
+        let mut failed_search = span(
+            "s1",
+            Some("p1"),
+            "user__searxng_search",
+            SpanKind::Tool,
+            900,
+        );
+        failed_search.failed = true;
+        let mut failed_plan = span(
+            "p1",
+            Some("turn"),
+            "plan__scored_search",
+            SpanKind::Plan,
+            2000,
+        );
+        failed_plan.failed = true;
+        let spans = Spans::new(vec![
+            span("turn", None, "researcher", SpanKind::Turn, 9000),
+            model("m1", "turn", "agent:researcher", "chat", Some(13_000)),
+            failed_plan,
+            failed_search,
+            model(
+                "d1",
+                "p1",
+                "scored_search/rated/do.0/verdict",
+                "decider",
+                Some(19),
             ),
-            tool(
+            model(
+                "d2",
+                "p1",
+                "scored_search/rated/do.1/verdict",
+                "decider",
+                Some(19),
+            ),
+            span("r1", Some("p1"), "builtin__reshape", SpanKind::Tool, 1),
+            span(
+                "p2",
+                Some("turn"),
                 "plan__scored_search",
-                ToolCallState::Done,
+                SpanKind::Plan,
                 1500,
-                vec![decide(0, None)],
             ),
-            tool("user__fetch", ToolCallState::Done, 80, Vec::new()),
-            model(12_000),
+            model(
+                "d3",
+                "p2",
+                "scored_search/rated/do.0/verdict",
+                "decider",
+                None,
+            ),
+            span("f1", Some("turn"), "user__fetch", SpanKind::Tool, 80),
+            span(
+                "h1",
+                Some("turn"),
+                "transfer_to_reviewer",
+                SpanKind::Tool,
+                1,
+            ),
+            model("m2", "turn", "agent:researcher", "chat", Some(12_000)),
         ]);
-        let (sites, tools) = logs(&blocks);
+        let (sites, tools) = logs(&spans);
         let summary: Vec<(Vec<String>, &str, usize, Option<u64>)> = sites
             .iter()
             .map(|row| {

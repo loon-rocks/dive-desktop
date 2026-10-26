@@ -296,7 +296,7 @@ mod tests {
             body: EntryBody::Message { message: body },
             ms: None,
             usage: None,
-            calls: Vec::new(),
+            span: None,
         }
     }
 

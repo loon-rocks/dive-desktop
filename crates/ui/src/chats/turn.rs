@@ -66,6 +66,8 @@ pub fn handoff_view(from: Option<String>, to: String, message: String, back: boo
 #[derive(Clone, Copy)]
 pub struct OpenGroups(pub RwSignal<HashSet<String>>);
 
+pub const EXPAND_ALL: &str = "*";
+
 pub struct GroupRow {
     pub view: AnyView,
     pub running: bool,
@@ -118,7 +120,9 @@ pub fn disclosure(key: String) -> Disclosure {
     let local = RwSignal::new(false);
     let watched = key.clone();
     let open = Signal::derive(move || match groups {
-        Some(groups) => groups.0.with(|set| set.contains(&watched)),
+        Some(groups) => groups
+            .0
+            .with(|set| set.contains(&watched) || set.contains(EXPAND_ALL)),
         None => local.get(),
     });
     let toggle = Callback::new(move |_: ()| match groups {
@@ -366,51 +370,6 @@ pub fn tool_row(
             </span>
             {open}
             {took.map(|took| view! { <span class="call-took">{took}</span> })}
-        </div>
-    }
-    .into_any()
-}
-
-pub fn nested_tool_row(
-    key: String,
-    name: String,
-    failed: bool,
-    calls: usize,
-    took: Option<String>,
-    open_call: Option<AnyView>,
-    children: Vec<AnyView>,
-) -> AnyView {
-    let Disclosure { open, toggle } = disclosure(key);
-    let (kind, name) = labelled(name);
-    let (glyph, class, label) = if failed {
-        (Glyph::Cross, "call-status failed", "failed")
-    } else {
-        (Glyph::Check, "call-status done", "done")
-    };
-    view! {
-        <div class="call-nest">
-            <div class="call-row call-nest-head" on:click=move |_| toggle.run(())>
-                <span class=class title=label aria-label=label><GlyphIcon glyph /></span>
-                <button
-                    type="button"
-                    class="call-name call-nest-toggle"
-                    aria-expanded=move || open.get().to_string()
-                    on:click=move |event| {
-                        event.stop_propagation();
-                        toggle.run(());
-                    }
-                >
-                    <svg class="call-group-chev" class:open=open width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M9 6l6 6-6 6" />
-                    </svg>
-                    <TypeIcon kind size=12 />
-                    {name}
-                    <span class="call-meta">{format!("{calls} call{}", if calls == 1 { "" } else { "s" })}</span>
-                </button>
-                {open_call}
-                {took.map(|took| view! { <span class="call-took">{took}</span> })}
-            </div>
-            <div class="call-nest-rows" class:open=open>{children}</div>
         </div>
     }
     .into_any()

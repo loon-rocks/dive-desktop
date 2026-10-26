@@ -1,6 +1,7 @@
-use super::blocks::{call_kind, dollars, duration, group, stats, Block};
+use super::blocks::{call_kind, dollars, duration};
 use super::logs::{grouped, logs, GroupRow, Grouping, SiteRow, ToolRow};
 use super::network::{kind_of, NetworkHooks, NetworkPane};
+use super::spans::Spans;
 use super::{CallDetail, ChatState, PaneView};
 use crate::ds::button::{Button, Variant};
 use crate::ds::file::{CopyText, FileFigure, FileImage};
@@ -114,13 +115,12 @@ pub fn totals(rows: &[AgentUsage]) -> (u64, u64, u64, Option<f64>) {
     )
 }
 
-fn turn_time(blocks: &[Block]) -> u64 {
-    blocks
+fn turn_time(spans: &Spans) -> u64 {
+    spans
+        .all()
         .iter()
-        .filter_map(|block| match block {
-            Block::Agent { parts, .. } => stats(parts).map(|stats| stats.wall_ms()),
-            _ => None,
-        })
+        .filter(|span| span.is_root())
+        .filter_map(|span| span.ms())
         .sum()
 }
 
@@ -632,9 +632,9 @@ pub fn ChatDetail(
         })}
         {move || state.view.get().filter(|_| showing(PaneView::Usage)).map(|view| {
             let id = view.summary.id.clone();
-            let blocks = group(view.entries.clone());
-            let wall = turn_time(&blocks);
-            let (sites, tools) = logs(&blocks);
+            let spans = Spans::new(view.spans.clone());
+            let wall = turn_time(&spans);
+            let (sites, tools) = logs(&spans);
             let reveal = id.clone();
             let rows = roles(&view);
             view! {
@@ -735,6 +735,7 @@ mod tests {
             usage: Vec::new(),
             attachments: Vec::new(),
             editable: Default::default(),
+            spans: Vec::new(),
             entries: vec![
                 EntryView::User {
                     text: "hi".into(),
@@ -749,7 +750,7 @@ mod tests {
                     summary: String::new(),
                     ms: None,
                     card: None,
-                    nested: Vec::new(),
+                    span: None,
                     input: Vec::new(),
                     error: None,
                     output: Vec::new(),

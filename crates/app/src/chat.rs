@@ -1,14 +1,13 @@
 use dive_config::ModelPrice;
 use dive_core::agent::doc::AgentSource;
 use dive_core::files::{refs_in, BlobRef};
-use dive_core::trace::Call;
 use dive_core::{EntryBody, ThreadEntry};
 use dive_llm::types::ChatMessage;
 use dive_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, ModelType, NestedCall,
-    NestedModel, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, ModelType, ThreadSummary,
+    ThreadView, ToolCallState, ToolCard, ValueField,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -62,13 +61,34 @@ pub fn view(
     ThreadView {
         summary: summary(&detail.summary),
         entries,
-        usage: usage(&detail.entries, prices),
+        usage: usage(&detail.entries, &detail.spans, prices),
         attachments: Vec::new(),
         editable: Default::default(),
+        spans: detail.spans.iter().map(crate::trace::view).collect(),
     }
 }
 
-pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> Vec<AgentUsage> {
+fn span_usage(span: &dive_core::trace::Span) -> dive_core::EntryUsage {
+    let count = |key: &str| span.attribute(key).and_then(Value::as_u64).unwrap_or(0);
+    dive_core::EntryUsage {
+        model: span
+            .attribute("gen_ai.request.model")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        input_tokens: count("gen_ai.usage.input_tokens"),
+        output_tokens: count("gen_ai.usage.output_tokens"),
+        output_image_tokens: count("dive.usage.output_image_tokens"),
+        cache_creation_input_tokens: count("gen_ai.usage.cache_creation.input_tokens"),
+        cache_read_input_tokens: count("gen_ai.usage.cache_read.input_tokens"),
+    }
+}
+
+pub fn usage(
+    entries: &[ThreadEntry],
+    spans: &[dive_core::trace::Span],
+    prices: &BTreeMap<String, ModelPrice>,
+) -> Vec<AgentUsage> {
     let mut rows: Vec<(AgentUsage, bool)> = Vec::new();
     let mut add = |agent: &str, used: &dive_core::EntryUsage| {
         let index = match rows.iter().position(|(row, _)| row.agent == agent) {
@@ -110,13 +130,31 @@ pub fn usage(entries: &[ThreadEntry], prices: &BTreeMap<String, ModelPrice>) -> 
         if let Some(used) = &entry.usage {
             add(&entry.author, used);
         }
-        let mut stack: Vec<&Call> = entry.calls.iter().collect();
-        while let Some(call) = stack.pop() {
-            match call {
-                Call::Model { site, usage, .. } => add(&attributed(site, &entry.author), usage),
-                Call::Tool { calls, .. } => stack.extend(calls.iter()),
-            }
+    }
+    let rounds: std::collections::HashSet<&str> = entries
+        .iter()
+        .filter(|entry| entry.usage.is_some())
+        .filter_map(|entry| entry.span.as_deref())
+        .collect();
+    let turns: HashMap<&str, &str> = spans
+        .iter()
+        .filter(|span| span.parent_span_id.is_none())
+        .map(|span| (span.trace_id.as_str(), span.name.as_str()))
+        .collect();
+    for span in spans {
+        if span.kind != dive_core::trace::SpanKind::Model || rounds.contains(span.span_id.as_str())
+        {
+            continue;
         }
+        let site = span
+            .attribute("dive.site")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let author = turns
+            .get(span.trace_id.as_str())
+            .copied()
+            .unwrap_or_default();
+        add(&attributed(site, author), &span_usage(span));
     }
     rows.into_iter().map(|(row, _)| row).collect()
 }
@@ -126,51 +164,6 @@ pub fn attributed(site: &str, author: &str) -> String {
         .map(|(_, rest)| rest.split('/').next().unwrap_or_default().to_string())
         .filter(|agent| !agent.is_empty())
         .unwrap_or_else(|| author.to_string())
-}
-
-pub fn nested_calls(
-    calls: &[Call],
-    author: &str,
-    prices: &BTreeMap<String, ModelPrice>,
-) -> Vec<NestedCall> {
-    calls
-        .iter()
-        .map(|call| match call {
-            Call::Model {
-                role,
-                site,
-                model_type,
-                ms,
-                usage,
-            } => NestedCall::Model(NestedModel {
-                agent: attributed(site, author),
-                site: site.clone(),
-                role: role.clone(),
-                model_type: crate::models::model_type(*model_type),
-                model: usage.model.clone(),
-                input_tokens: usage.input_tokens
-                    + usage.cache_creation_input_tokens
-                    + usage.cache_read_input_tokens,
-                output_tokens: usage.output_tokens,
-                image_tokens: usage.output_image_tokens,
-                ms: *ms,
-                cost_micros: prices
-                    .get(&usage.model)
-                    .map(|price| (price.cost(&usage.into()) * 1_000_000.0).round() as u64),
-            }),
-            Call::Tool {
-                name,
-                ms,
-                is_error,
-                calls,
-            } => NestedCall::Tool {
-                name: name.clone(),
-                ms: *ms,
-                failed: *is_error,
-                calls: nested_calls(calls, author, prices),
-            },
-        })
-        .collect()
 }
 
 pub fn entries(
@@ -199,6 +192,7 @@ pub fn entries(
                             .get(&used.model)
                             .map(|price| (price.cost(&used.into()) * 1_000_000.0).round() as u64),
                         at: Some(entry.at),
+                        span: entry.span.clone(),
                     });
                 }
                 push_message(
@@ -209,14 +203,14 @@ pub fn entries(
                     entry.ms,
                     entry.at,
                 );
-                if let (ChatMessage::ToolResult { tool_call_id, .. }, false) =
-                    (message, entry.calls.is_empty())
+                if let (ChatMessage::ToolResult { tool_call_id, .. }, Some(id)) =
+                    (message, &entry.span)
                 {
                     let found = views.iter_mut().rev().find(
                         |view| matches!(view, EntryView::Tool { id, .. } if id == tool_call_id),
                     );
-                    if let Some(EntryView::Tool { nested, .. }) = found {
-                        *nested = nested_calls(&entry.calls, &entry.author, prices);
+                    if let Some(EntryView::Tool { span, .. }) = found {
+                        *span = Some(id.clone());
                     }
                 }
             }
@@ -722,7 +716,7 @@ fn push_message(
                 summary: summarize(&call.arguments),
                 ms: None,
                 card: cards.call(&call.name, &call.arguments, &call.id),
-                nested: Vec::new(),
+                span: None,
                 input: value_fields(&call.arguments),
                 error: None,
                 output: Vec::new(),
@@ -818,7 +812,7 @@ mod tests {
             body,
             ms: None,
             usage: None,
-            calls: Vec::new(),
+            span: None,
         }
     }
 
@@ -1021,7 +1015,7 @@ mod tests {
                 source: None,
             },
         )]);
-        let rows = super::usage(&entries, &prices);
+        let rows = super::usage(&entries, &[], &prices);
         assert_eq!(rows.len(), 2);
         assert_eq!((rows[0].agent.as_str(), rows[0].calls), ("triage", 2));
         assert_eq!(rows[0].cost_usd, Some(18.0));
@@ -1115,6 +1109,7 @@ mod tests {
                 ms: Some(1400),
                 cost_micros: Some(2500),
                 at: Some(5_000),
+                span: None,
             }
         );
         assert!(matches!(&views[1], EntryView::Agent { text, .. } if text == "Hi."));
@@ -1421,7 +1416,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_result_s_nested_calls_are_priced_and_counted_for_the_agent_that_made_them() {
+    fn a_tool_result_names_its_span_and_nested_model_spans_count_for_the_agent_that_made_them() {
         let used = |model: &str, input: u64| dive_core::EntryUsage {
             model: model.into(),
             input_tokens: input,
@@ -1444,6 +1439,7 @@ mod tests {
             }),
         );
         reply.usage = Some(used("sonnet", 100));
+        reply.span = Some("round".into());
         let mut result = entry(
             2,
             "network_drafter",
@@ -1453,27 +1449,62 @@ mod tests {
                 is_error: false,
             }),
         );
-        result.calls = vec![
-            Call::Model {
-                role: "drafter".into(),
-                site: "agent:network_drafter/agent__tool_drafter".into(),
-                model_type: dive_config::ModelKind::Chat,
-                ms: 900,
-                usage: used("sonnet", 1000),
-            },
-            Call::Tool {
-                name: "plan__compose_plan".into(),
-                ms: 3000,
-                is_error: false,
-                calls: vec![Call::Model {
-                    role: "judge".into(),
-                    site: "compose_plan/E2".into(),
-                    model_type: dive_config::ModelKind::Decision,
-                    ms: 400,
-                    usage: used("haiku", 500),
-                }],
-            },
+        result.span = Some("drafter".into());
+        let span =
+            |id: &str, parent: Option<&str>, kind, attributes: Value| dive_core::trace::Span {
+                trace_id: "t".into(),
+                span_id: id.into(),
+                parent_span_id: parent.map(str::to_string),
+                name: id.into(),
+                kind,
+                start_time_unix_nano: 0,
+                end_time_unix_nano: Some(1),
+                status: Default::default(),
+                attributes: attributes
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
+                input: None,
+                output: None,
+            };
+        use dive_core::trace::SpanKind;
+        let model = |model: &str, site: &str, input: u64| {
+            json!({"gen_ai.request.model": model, "dive.site": site,
+                   "gen_ai.usage.input_tokens": input, "gen_ai.usage.output_tokens": 10})
+        };
+        let spans = vec![
+            span("turn", None, SpanKind::Turn, json!({})),
+            span(
+                "round",
+                Some("turn"),
+                SpanKind::Model,
+                model("sonnet", "agent:network_drafter", 100),
+            ),
+            span("drafter", Some("turn"), SpanKind::Agent, json!({})),
+            span(
+                "drafting",
+                Some("drafter"),
+                SpanKind::Model,
+                model("sonnet", "agent:network_drafter/agent__tool_drafter", 1000),
+            ),
+            span(
+                "judge",
+                Some("drafter"),
+                SpanKind::Model,
+                model("haiku", "compose_plan/E2", 500),
+            ),
         ];
+        let spans = spans
+            .into_iter()
+            .map(|mut span| {
+                if span.span_id == "turn" {
+                    span.name = "network_drafter".into();
+                }
+                span
+            })
+            .collect::<Vec<_>>();
         let prices = BTreeMap::from([(
             "sonnet".to_string(),
             ModelPrice {
@@ -1488,34 +1519,34 @@ mod tests {
         )]);
         let thread = vec![reply, result];
         let views = entries(&thread, &prices, &BTreeMap::new());
-        let nested = views
+        let linked: Vec<Option<&str>> = views
             .iter()
-            .find_map(|view| match view {
-                EntryView::Tool { nested, .. } => Some(nested.clone()),
+            .filter_map(|view| match view {
+                EntryView::Tool { span, .. } | EntryView::Model { span, .. } => {
+                    Some(span.as_deref())
+                }
                 _ => None,
             })
-            .unwrap();
-        let [NestedCall::Model(drafter), NestedCall::Tool { name, calls, .. }] = nested.as_slice()
-        else {
-            panic!("{nested:?}");
-        };
-        assert_eq!(drafter.agent, "tool_drafter");
-        assert_eq!(drafter.cost_micros, Some(3150));
-        assert_eq!(name, "plan__compose_plan");
-        let [NestedCall::Model(judge)] = calls.as_slice() else {
-            panic!("{calls:?}");
-        };
-        assert_eq!(judge.agent, "network_drafter");
-        assert_eq!(judge.model_type, ModelType::Decision);
-        assert_eq!(judge.cost_micros, None);
-        let rows = usage(&thread, &prices);
-        let calls: Vec<(&str, u64, u64)> = rows
+            .collect();
+        assert_eq!(linked, [Some("round"), Some("drafter")]);
+        let rows = usage(&thread, &spans, &prices);
+        let calls: Vec<(&str, u64, u64, bool)> = rows
             .iter()
-            .map(|row| (row.agent.as_str(), row.calls, row.input_tokens))
+            .map(|row| {
+                (
+                    row.agent.as_str(),
+                    row.calls,
+                    row.input_tokens,
+                    row.cost_usd.is_some(),
+                )
+            })
             .collect();
         assert_eq!(
             calls,
-            [("network_drafter", 2, 600), ("tool_drafter", 1, 1000)]
+            [
+                ("network_drafter", 2, 600, false),
+                ("tool_drafter", 1, 1000, true)
+            ]
         );
     }
 }

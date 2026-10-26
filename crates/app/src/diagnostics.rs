@@ -220,7 +220,7 @@ fn entry_json(entry: &ThreadEntry) -> Value {
         "author": entry.author,
         "ms": entry.ms,
         "usage": entry.usage,
-        "calls": entry.calls,
+        "span": entry.span,
     });
     let body = match &entry.body {
         EntryBody::Message { message } => {

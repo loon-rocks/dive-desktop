@@ -53,6 +53,8 @@ pub enum EntryView {
         cost_micros: Option<u64>,
         #[serde(default)]
         at: Option<i64>,
+        #[serde(default)]
+        span: Option<String>,
     },
     Agent {
         author: String,
@@ -70,7 +72,7 @@ pub enum EntryView {
         #[serde(default)]
         card: Option<ToolCard>,
         #[serde(default)]
-        nested: Vec<NestedCall>,
+        span: Option<String>,
         #[serde(default)]
         input: Vec<ValueField>,
         #[serde(default)]
@@ -141,38 +143,6 @@ impl FileView {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum NestedCall {
-    Model(NestedModel),
-    Tool {
-        name: String,
-        ms: u64,
-        #[serde(default)]
-        failed: bool,
-        #[serde(default)]
-        calls: Vec<NestedCall>,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NestedModel {
-    pub agent: String,
-    #[serde(default)]
-    pub site: String,
-    pub role: String,
-    #[serde(default)]
-    pub model_type: crate::ModelType,
-    pub model: String,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    #[serde(default)]
-    pub image_tokens: u64,
-    pub ms: u64,
-    #[serde(default)]
-    pub cost_micros: Option<u64>,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ToolCard {
@@ -223,6 +193,8 @@ pub struct ThreadView {
     pub attachments: Vec<crate::draft::AttachmentView>,
     #[serde(default)]
     pub editable: std::collections::BTreeMap<String, crate::draft::EditItem>,
+    #[serde(default)]
+    pub spans: Vec<crate::SpanView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -259,18 +231,7 @@ mod tests {
                     state: ToolCallState::Done,
                     summary: String::new(),
                     ms: None,
-                    nested: vec![NestedCall::Model(NestedModel {
-                        agent: "tool_drafter".to_string(),
-                        site: "agent:chat/agent__tool_drafter".to_string(),
-                        role: "drafter".to_string(),
-                        model_type: crate::ModelType::Chat,
-                        model: "claude-sonnet-5-5".to_string(),
-                        input_tokens: 900,
-                        output_tokens: 40,
-                        image_tokens: 0,
-                        ms: 1200,
-                        cost_micros: Some(3000),
-                    })],
+                    span: Some("53995c3f42cd8ad8".to_string()),
                     card: Some(ToolCard::Interview {
                         intro: "My read.".to_string(),
                         confidence: 70,
@@ -305,6 +266,7 @@ mod tests {
                     name: "release_digest".to_string(),
                 },
             )]),
+            spans: Vec::new(),
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""kind":"tool""#), "{text}");

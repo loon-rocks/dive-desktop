@@ -195,6 +195,17 @@ pub fn run_event(event: &RunEvent) -> Option<(&'static str, Value)> {
             "subagent_started",
             json!({ "subagent": run, "agent": agent, "node": node }),
         ),
+        RunEvent::Span { span } => (
+            "span",
+            json!({
+                "id": span.id,
+                "parent": span.parent,
+                "name": span.name,
+                "kind": span.kind,
+                "ms": span.ms(),
+                "failed": span.failed,
+            }),
+        ),
         RunEvent::SubagentTool {
             run,
             name,

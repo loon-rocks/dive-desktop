@@ -62,6 +62,9 @@ pub enum RunEvent {
         #[serde(default)]
         nested: bool,
     },
+    Span {
+        span: Box<crate::SpanView>,
+    },
     SubagentStarted {
         run: u64,
         agent: String,

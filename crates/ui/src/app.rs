@@ -258,6 +258,7 @@ pub fn App() -> impl IntoView {
         secrets,
         models,
         removing,
+        groups: use_context(),
     });
 
     Effect::new(move |_| {

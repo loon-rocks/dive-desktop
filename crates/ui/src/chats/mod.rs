@@ -10,6 +10,7 @@ pub mod logs;
 pub mod markdown;
 pub mod network;
 pub mod page;
+pub mod spans;
 pub mod start;
 pub mod thread;
 pub mod turn;

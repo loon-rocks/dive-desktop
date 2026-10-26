@@ -1,6 +1,7 @@
+use super::spans::Spans;
 use crate::ds::Kind;
 use loon_dive_ipc::ModelType;
-use loon_dive_ipc::{EntryView, NestedCall, ToolCallState, ToolCard, ValueField};
+use loon_dive_ipc::{EntryView, SpanView, ToolCallState, ToolCard, ValueField};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
@@ -10,8 +11,7 @@ pub enum Call {
         state: ToolCallState,
         summary: String,
         ms: Option<u64>,
-        hidden: bool,
-        nested: Vec<NestedCall>,
+        span: Option<String>,
         input: Vec<ValueField>,
         error: Option<String>,
         output: Vec<ValueField>,
@@ -26,8 +26,16 @@ pub enum Call {
         image_tokens: u64,
         ms: Option<u64>,
         cost_micros: Option<u64>,
-        nested: bool,
+        span: Option<String>,
     },
+}
+
+impl Call {
+    pub fn span(&self) -> Option<&str> {
+        match self {
+            Call::Tool { span, .. } | Call::Model { span, .. } => span.as_deref(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -128,181 +136,19 @@ pub fn call_kind(name: &str) -> Kind {
     }
 }
 
-fn kind_time(stats: &mut TurnStats, kind: Kind) -> &mut KindTime {
-    let index = match stats.kinds.iter().position(|seen| seen.kind == kind) {
-        Some(index) => index,
-        None => {
-            stats.kinds.push(KindTime {
-                kind,
-                ms: 0,
-                calls: 0,
-            });
-            stats.kinds.len() - 1
-        }
-    };
-    &mut stats.kinds[index]
-}
-
-fn flush_batch(stats: &mut TurnStats, batch: &mut Vec<(String, bool, u64)>) {
-    if batch.is_empty() {
-        return;
-    }
-    let ms = batch.iter().map(|(_, _, ms)| *ms).max().unwrap_or(0);
-    let kind = batch
+pub fn tops<'a>(parts: &[Part], spans: &'a Spans) -> Vec<&'a SpanView> {
+    parts
         .iter()
-        .max_by_key(|(_, _, ms)| *ms)
-        .map_or(Kind::Tool, |(name, _, _)| call_kind(name));
-    kind_time(stats, kind).ms += ms;
-    let names: Vec<String> = batch
-        .iter()
-        .map(|(name, _, ms)| format!("{name} {}", duration(*ms)))
-        .collect();
-    stats.tool_ms += ms;
-    stats.segments.push(Segment {
-        model: false,
-        kind,
-        failed: batch.iter().any(|(_, failed, _)| *failed),
-        ms,
-        label: names.join(" \u{b7} "),
-        shade: 0,
-        model_type: ModelType::Chat,
-    });
-    batch.clear();
+        .flat_map(|part| match part {
+            Part::Calls(calls) => calls.as_slice(),
+            _ => &[],
+        })
+        .filter_map(|call| call.span().and_then(|id| spans.get(id)))
+        .collect()
 }
 
-struct ModelUse<'a> {
-    role: &'a Option<String>,
-    model_type: ModelType,
-    model: &'a String,
-    input: u64,
-    output: u64,
-    ms: u64,
-    cost_micros: Option<u64>,
-}
-
-fn count_model(stats: &mut TurnStats, call: ModelUse) -> (String, usize) {
-    let name = call.role.clone().unwrap_or_else(|| call.model.clone());
-    let shade = match stats.roles.iter().position(|seen| seen.role == name) {
-        Some(index) => index,
-        None => {
-            stats.roles.push(RoleTime {
-                role: name.clone(),
-                model_type: call.model_type,
-                models: Vec::new(),
-                ms: 0,
-                calls: 0,
-                cost_micros: 0,
-            });
-            stats.roles.len() - 1
-        }
-    };
-    let entry = &mut stats.roles[shade];
-    entry.ms += call.ms;
-    entry.calls += 1;
-    entry.cost_micros += call.cost_micros.unwrap_or(0);
-    if !entry.models.contains(call.model) {
-        entry.models.push(call.model.clone());
-    }
-    stats.input += call.input;
-    stats.output += call.output;
-    stats.cost_micros += call.cost_micros.unwrap_or(0);
-    (name, shade)
-}
-
-fn count_nested(stats: &mut TurnStats, calls: &[NestedCall]) {
-    for call in calls {
-        match call {
-            NestedCall::Model(model) => {
-                stats.nested_calls += 1;
-                count_model(
-                    stats,
-                    ModelUse {
-                        role: &Some(model.role.clone()),
-                        model_type: model.model_type,
-                        model: &model.model,
-                        input: model.input_tokens,
-                        output: model.output_tokens,
-                        ms: model.ms,
-                        cost_micros: model.cost_micros,
-                    },
-                );
-            }
-            NestedCall::Tool { calls, .. } => count_nested(stats, calls),
-        }
-    }
-}
-
-pub fn stats(parts: &[Part]) -> Option<TurnStats> {
-    let mut stats = TurnStats::default();
-    let mut batch: Vec<(String, bool, u64)> = Vec::new();
-    for call in parts.iter().flat_map(|part| match part {
-        Part::Calls(calls) => calls.as_slice(),
-        _ => &[],
-    }) {
-        match call {
-            Call::Model {
-                role,
-                model_type,
-                model,
-                input,
-                output,
-                ms,
-                cost_micros,
-                nested,
-                ..
-            } => {
-                if !nested {
-                    flush_batch(&mut stats, &mut batch);
-                }
-                let ms = ms.unwrap_or(0);
-                let (name, shade) = count_model(
-                    &mut stats,
-                    ModelUse {
-                        role,
-                        model_type: *model_type,
-                        model,
-                        input: *input,
-                        output: *output,
-                        ms,
-                        cost_micros: *cost_micros,
-                    },
-                );
-                if *nested {
-                    stats.nested_calls += 1;
-                    continue;
-                }
-                stats.model_calls += 1;
-                stats.model_ms += ms;
-                stats.segments.push(Segment {
-                    model: true,
-                    kind: Kind::Agent,
-                    failed: false,
-                    ms,
-                    label: format!("{name} \u{b7} {model} \u{b7} {}", duration(ms)),
-                    shade,
-                    model_type: *model_type,
-                });
-            }
-            Call::Tool {
-                name,
-                state,
-                ms,
-                nested,
-                ..
-            } => {
-                stats.tool_calls += 1;
-                kind_time(&mut stats, call_kind(name)).calls += 1;
-                count_nested(&mut stats, nested);
-                batch.push((
-                    name.clone(),
-                    *state == ToolCallState::Failed,
-                    ms.unwrap_or(0),
-                ));
-            }
-        }
-    }
-    flush_batch(&mut stats, &mut batch);
-    (stats.model_calls > 0).then_some(stats)
+pub fn stats(parts: &[Part], spans: &Spans) -> Option<TurnStats> {
+    super::spans::stats(spans, &tops(parts, spans))
 }
 
 pub fn tokens(count: u64) -> String {
@@ -359,11 +205,7 @@ pub fn is_handoff_tool(name: &str) -> bool {
     name.starts_with("transfer_to_") || name == "transfer_back"
 }
 
-pub fn is_subagent_tool(name: &str) -> bool {
-    name.starts_with("agent__")
-}
-
-pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
+pub fn group(spans: &Spans, entries: Vec<EntryView>) -> Vec<Block> {
     let mut blocks = Vec::new();
     for entry in entries {
         match entry {
@@ -383,6 +225,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 ms,
                 cost_micros,
                 at,
+                span,
             } => {
                 add_call(
                     &mut blocks,
@@ -397,7 +240,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                         image_tokens,
                         ms,
                         cost_micros,
-                        nested: false,
+                        span,
                     },
                 );
                 if let Some(Block::Agent { done, .. }) = blocks.last_mut() {
@@ -424,12 +267,11 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                 summary,
                 ms,
                 card,
-                nested,
+                span,
                 input,
                 error,
                 output,
             } => {
-                let hidden = is_subagent_tool(&name);
                 add_call(
                     &mut blocks,
                     &author,
@@ -439,8 +281,7 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
                         state,
                         summary,
                         ms,
-                        hidden,
-                        nested,
+                        span,
                         input,
                         error,
                         output,
@@ -477,26 +318,28 @@ pub fn group(entries: Vec<EntryView>) -> Vec<Block> {
             EntryView::Agent { author, text } => turn(&mut blocks, &author).push(Part::Text(text)),
         }
     }
-    started(&mut blocks);
+    started(&mut blocks, spans);
     blocks
 }
 
-fn started(blocks: &mut [Block]) {
+fn started(blocks: &mut [Block], spans: &Spans) {
     for index in 0..blocks.len() {
-        let Block::User { sent: Some(at), .. } = &blocks[index] else {
+        if !matches!(blocks[index], Block::User { sent: Some(_), .. }) {
             continue;
-        };
-        let at = *at;
-        let wall: u64 = blocks[index + 1..]
+        }
+        let began = blocks[index + 1..]
             .iter()
             .take_while(|block| !matches!(block, Block::User { .. }))
             .filter_map(|block| match block {
-                Block::Agent { parts, .. } => stats(parts).map(|stats| stats.wall_ms()),
+                Block::Agent { parts, .. } => Some(parts),
                 _ => None,
             })
-            .sum();
-        if let Block::User { sent, .. } = &mut blocks[index] {
-            *sent = Some(at - wall as i64);
+            .flat_map(|parts| tops(parts, spans))
+            .filter_map(|span| spans.root_of(&span.id))
+            .map(|root| (root.start_us / 1000) as i64)
+            .min();
+        if let (Block::User { sent, .. }, Some(began)) = (&mut blocks[index], began) {
+            *sent = Some(began);
         }
     }
 }
@@ -524,7 +367,7 @@ mod tests {
             summary: String::new(),
             ms: None,
             card: None,
-            nested: Vec::new(),
+            span: None,
             input: Vec::new(),
             error: None,
             output: Vec::new(),
@@ -540,17 +383,20 @@ mod tests {
 
     #[test]
     fn one_agent_s_text_and_tool_calls_stay_in_one_turn_in_order() {
-        let blocks = group(vec![
-            EntryView::User {
-                text: "hi".into(),
-                at: None,
-                images: Vec::new(),
-            },
-            said("triage", "Let me look."),
-            tool("triage", "a"),
-            tool("triage", "b"),
-            said("triage", "done"),
-        ]);
+        let blocks = group(
+            &Spans::default(),
+            vec![
+                EntryView::User {
+                    text: "hi".into(),
+                    at: None,
+                    images: Vec::new(),
+                },
+                said("triage", "Let me look."),
+                tool("triage", "a"),
+                tool("triage", "b"),
+                said("triage", "done"),
+            ],
+        );
         assert_eq!(blocks.len(), 2);
         let Block::Agent { author, parts, .. } = &blocks[1] else {
             panic!("{blocks:?}");
@@ -563,36 +409,42 @@ mod tests {
 
     #[test]
     fn a_new_author_or_a_user_message_starts_a_new_turn() {
-        let blocks = group(vec![
-            said("triage", "first"),
-            tool("release_notes", "b"),
-            EntryView::User {
-                text: "ok".into(),
-                at: None,
-                images: Vec::new(),
-            },
-            said("release_notes", "second"),
-        ]);
+        let blocks = group(
+            &Spans::default(),
+            vec![
+                said("triage", "first"),
+                tool("release_notes", "b"),
+                EntryView::User {
+                    text: "ok".into(),
+                    at: None,
+                    images: Vec::new(),
+                },
+                said("release_notes", "second"),
+            ],
+        );
         assert_eq!(blocks.len(), 4, "{blocks:?}");
     }
 
     #[test]
     fn subagent_runs_are_blocks_in_the_callers_turn() {
-        let blocks = group(vec![
-            tool("release_notes", "a"),
-            EntryView::Subagent {
-                caller: "release_notes".into(),
-                agent: "reviewer".into(),
-                finished: true,
-                steps: 2,
-                node: None,
-                tools: vec![("git_log".into(), Some(true))],
-                status: None,
-                summary: Some("Looks fine.".into()),
-                is_error: false,
-                seconds: Some(1.5),
-            },
-        ]);
+        let blocks = group(
+            &Spans::default(),
+            vec![
+                tool("release_notes", "a"),
+                EntryView::Subagent {
+                    caller: "release_notes".into(),
+                    agent: "reviewer".into(),
+                    finished: true,
+                    steps: 2,
+                    node: None,
+                    tools: vec![("git_log".into(), Some(true))],
+                    status: None,
+                    summary: Some("Looks fine.".into()),
+                    is_error: false,
+                    seconds: Some(1.5),
+                },
+            ],
+        );
         assert_eq!(blocks.len(), 1, "{blocks:?}");
         let Block::Agent { parts, .. } = &blocks[0] else {
             panic!("{blocks:?}");
@@ -613,7 +465,7 @@ mod tests {
             summary: String::new(),
             ms: None,
             card: Some(card),
-            nested: Vec::new(),
+            span: None,
             input: Vec::new(),
             error: None,
             output: Vec::new(),
@@ -625,15 +477,18 @@ mod tests {
             question: "Auth?".into(),
             guess: "None".into(),
         };
-        let blocks = group(vec![
-            card("a", interview.clone()),
-            card(
-                "b",
-                ToolCard::Reply {
-                    text: "Two designs.".into(),
-                },
-            ),
-        ]);
+        let blocks = group(
+            &Spans::default(),
+            vec![
+                card("a", interview.clone()),
+                card(
+                    "b",
+                    ToolCard::Reply {
+                        text: "Two designs.".into(),
+                    },
+                ),
+            ],
+        );
         let Block::Agent { parts, .. } = &blocks[0] else {
             panic!("{blocks:?}");
         };
@@ -645,232 +500,102 @@ mod tests {
 
     #[test]
     fn handoff_tool_calls_are_left_to_the_handoff_divider() {
-        let blocks = group(vec![
-            tool("triage", "transfer_to_release_notes"),
-            EntryView::Handoff {
-                from: "triage".into(),
-                to: "release_notes".into(),
-                message: String::new(),
-                back: false,
-            },
-            tool("release_notes", "transfer_back"),
-        ]);
+        let blocks = group(
+            &Spans::default(),
+            vec![
+                tool("triage", "transfer_to_release_notes"),
+                EntryView::Handoff {
+                    from: "triage".into(),
+                    to: "release_notes".into(),
+                    message: String::new(),
+                    back: false,
+                },
+                tool("release_notes", "transfer_back"),
+            ],
+        );
         assert_eq!(blocks.len(), 1, "{blocks:?}");
         assert!(matches!(blocks[0], Block::Handoff { .. }));
     }
 
-    fn model(author: &str, ms: u64, cost: Option<u64>, at: i64) -> EntryView {
-        EntryView::Model {
-            author: author.into(),
-            role: Some("chat".into()),
-            model_type: ModelType::Chat,
-            model: "haiku".into(),
-            input_tokens: 1000,
-            output_tokens: 50,
-            image_tokens: 0,
-            ms: Some(ms),
-            cost_micros: cost,
-            at: Some(at),
-        }
-    }
-
-    fn timed(name: &str, ms: u64, state: ToolCallState) -> EntryView {
-        EntryView::Tool {
-            id: name.into(),
-            author: "researcher".into(),
-            name: name.into(),
-            state,
-            summary: String::new(),
-            ms: Some(ms),
-            card: None,
-            nested: Vec::new(),
-            input: Vec::new(),
-            error: None,
-            output: Vec::new(),
-        }
-    }
-
     #[test]
-    fn a_turn_s_stats_add_model_calls_and_count_a_batch_of_tools_by_its_slowest_call() {
-        let blocks = group(vec![
-            EntryView::User {
-                text: "q".into(),
-                at: Some(20_000),
-                images: Vec::new(),
-            },
-            model("researcher", 1400, Some(3000), 20_000),
-            timed("search", 900, ToolCallState::Done),
-            timed("fetch", 3800, ToolCallState::Failed),
-            model("researcher", 2600, Some(7000), 20_000),
-            said("researcher", "done"),
+    fn a_user_message_was_sent_when_its_turn_began_and_calls_point_at_their_spans() {
+        let span = |id: &str, parent: Option<&str>, kind, from: u64, to: u64| SpanView {
+            id: id.into(),
+            trace: "t".into(),
+            parent: parent.map(str::to_string),
+            name: id.into(),
+            kind,
+            start_us: from * 1000,
+            end_us: Some(to * 1000),
+            failed: false,
+            error: None,
+            input: Vec::new(),
+            output: Vec::new(),
+            model: None,
+            call_id: None,
+            facts: Vec::new(),
+        };
+        use loon_dive_ipc::SpanKind;
+        let spans = Spans::new(vec![
+            span("turn", None, SpanKind::Turn, 12_200, 20_000),
+            span("round", Some("turn"), SpanKind::Model, 12_200, 13_600),
+            span("search", Some("turn"), SpanKind::Tool, 13_600, 14_500),
         ]);
+        let mut search = tool("researcher", "search");
+        if let EntryView::Tool { span, .. } = &mut search {
+            *span = Some("search".into());
+        }
+        let blocks = group(
+            &spans,
+            vec![
+                EntryView::User {
+                    text: "q".into(),
+                    at: Some(20_000),
+                    images: Vec::new(),
+                },
+                EntryView::Model {
+                    author: "researcher".into(),
+                    role: Some("chat".into()),
+                    model_type: ModelType::Chat,
+                    model: "haiku".into(),
+                    input_tokens: 1000,
+                    output_tokens: 50,
+                    image_tokens: 0,
+                    ms: Some(1400),
+                    cost_micros: None,
+                    at: Some(20_000),
+                    span: Some("round".into()),
+                },
+                search,
+                said("researcher", "done"),
+            ],
+        );
         let Block::User { sent, .. } = &blocks[0] else {
             panic!("{blocks:?}");
         };
-        assert_eq!(*sent, Some(20_000 - 7_800));
-        let Block::Agent { parts, done, .. } = &blocks[1] else {
+        assert_eq!(*sent, Some(12_200));
+        let Block::Agent { parts, .. } = &blocks[1] else {
             panic!("{blocks:?}");
         };
-        assert_eq!(*done, Some(20_000));
-        let stats = stats(parts).unwrap();
-        assert_eq!((stats.model_calls, stats.model_ms), (2, 4000));
-        assert_eq!((stats.tool_calls, stats.tool_ms), (2, 3800));
-        assert_eq!(stats.cost_micros, 10_000);
-        assert_eq!((stats.input, stats.output), (2000, 100));
-        let shape: Vec<(bool, bool, u64)> = stats
-            .segments
+        let ids: Vec<&str> = tops(parts, &spans)
             .iter()
-            .map(|segment| (segment.model, segment.failed, segment.ms))
+            .map(|span| span.id.as_str())
             .collect();
-        assert_eq!(
-            shape,
-            vec![
-                (true, false, 1400),
-                (false, true, 3800),
-                (true, false, 2600)
-            ]
-        );
+        assert_eq!(ids, ["round", "search"]);
+        let stats = stats(parts, &spans).unwrap();
+        assert_eq!(stats.wall_ms(), 2300);
     }
 
     #[test]
-    fn unpriced_model_calls_leave_the_known_cost_standing() {
-        let blocks = group(vec![model("a", 100, Some(5), 0), model("a", 100, None, 0)]);
+    fn subagent_tool_calls_are_rows_like_any_other_call() {
+        let blocks = group(
+            &Spans::default(),
+            vec![tool("network_drafter", "agent__tool_drafter")],
+        );
         let Block::Agent { parts, .. } = &blocks[0] else {
             panic!("{blocks:?}");
         };
-        assert_eq!(stats(parts).unwrap().cost_micros, 5);
-    }
-
-    #[test]
-    fn nested_model_calls_count_in_the_totals_but_not_the_waterfall() {
-        let mut builder = tool("network_drafter", "agent__tool_drafter");
-        if let EntryView::Tool { ms, nested, .. } = &mut builder {
-            *ms = Some(4000);
-            *nested = vec![NestedCall::Model(loon_dive_ipc::NestedModel {
-                agent: "tool_drafter".into(),
-                site: "agent:network_drafter/agent__tool_drafter".into(),
-                role: "drafter".into(),
-                model_type: ModelType::Chat,
-                model: "sonnet".into(),
-                input_tokens: 800,
-                output_tokens: 50,
-                image_tokens: 0,
-                ms: 1500,
-                cost_micros: Some(20),
-            })];
-        }
-        let blocks = group(vec![model("network_drafter", 1000, Some(10), 0), builder]);
-        let Block::Agent { parts, .. } = &blocks[0] else {
-            panic!("{blocks:?}");
-        };
-        assert!(matches!(&parts[0], Part::Calls(_)), "{parts:?}");
-        let stats = stats(parts).unwrap();
-        assert_eq!((stats.model_calls, stats.nested_calls), (1, 1));
-        assert_eq!(stats.wall_ms(), 5000);
-        assert_eq!(stats.cost_micros, 30);
-        assert_eq!(stats.segments.len(), 2);
-        let drafter = stats
-            .roles
-            .iter()
-            .find(|role| role.role == "drafter")
-            .unwrap();
-        assert_eq!((drafter.calls, drafter.ms), (1, 1500));
-    }
-
-    #[test]
-    fn model_calls_inside_nested_tools_count_toward_the_turn() {
-        let judge = |cost| {
-            NestedCall::Model(loon_dive_ipc::NestedModel {
-                agent: "chat".into(),
-                site: "plan/rated/do.0/verdict".into(),
-                role: "judge".into(),
-                model_type: ModelType::Decision,
-                model: "haiku".into(),
-                input_tokens: 100,
-                output_tokens: 5,
-                image_tokens: 0,
-                ms: 300,
-                cost_micros: cost,
-            })
-        };
-        let mut plan = tool("chat", "plan__scored_search");
-        if let EntryView::Tool { ms, nested, .. } = &mut plan {
-            *ms = Some(2000);
-            *nested = vec![
-                NestedCall::Tool {
-                    name: "user__search".into(),
-                    ms: 900,
-                    failed: false,
-                    calls: vec![judge(Some(7)), judge(None)],
-                },
-                judge(Some(3)),
-            ];
-        }
-        let blocks = group(vec![model("chat", 1000, Some(10), 0), plan]);
-        let Block::Agent { parts, .. } = &blocks[0] else {
-            panic!("{blocks:?}");
-        };
-        let stats = stats(parts).unwrap();
-        assert_eq!(
-            (stats.model_calls, stats.nested_calls, stats.tool_calls),
-            (1, 3, 1)
-        );
-        assert_eq!(stats.cost_micros, 20);
-        assert_eq!(stats.wall_ms(), 3000);
-        let judge = stats
-            .roles
-            .iter()
-            .find(|role| role.role == "judge")
-            .unwrap();
-        assert_eq!(
-            (judge.calls, judge.ms, judge.model_type),
-            (3, 900, ModelType::Decision)
-        );
-    }
-
-    #[test]
-    fn each_role_in_a_turn_gets_its_own_shade_and_time() {
-        let call = |role: &str, model: &str, ms: u64| Call::Model {
-            site: "chat".into(),
-            role: Some(role.into()),
-            model_type: ModelType::Chat,
-            model: model.into(),
-            input: 1,
-            output: 1,
-            image_tokens: 0,
-            ms: Some(ms),
-            cost_micros: None,
-            nested: false,
-        };
-        let stats = stats(&[Part::Calls(vec![
-            call("chat", "sonnet", 1000),
-            call("drafter", "haiku", 300),
-            call("chat", "sonnet", 500),
-        ])])
-        .unwrap();
-        let shades: Vec<usize> = stats.segments.iter().map(|segment| segment.shade).collect();
-        assert_eq!(shades, vec![0, 1, 0]);
-        assert_eq!(
-            stats.roles,
-            vec![
-                RoleTime {
-                    role: "chat".into(),
-                    model_type: ModelType::Chat,
-                    models: vec!["sonnet".into()],
-                    ms: 1500,
-                    calls: 2,
-                    cost_micros: 0
-                },
-                RoleTime {
-                    role: "drafter".into(),
-                    model_type: ModelType::Chat,
-                    models: vec!["haiku".into()],
-                    ms: 300,
-                    calls: 1,
-                    cost_micros: 0
-                },
-            ]
-        );
+        assert!(matches!(&parts[0], Part::Calls(calls) if calls.len() == 1));
     }
 
     #[test]

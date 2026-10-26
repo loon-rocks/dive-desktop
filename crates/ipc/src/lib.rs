@@ -15,12 +15,13 @@ mod shots;
 mod storage;
 mod themes;
 mod tools;
+mod trace;
 mod workspace;
 
 pub use agents::{AgentInfo, Origin};
 pub use chat::{
-    AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, NestedCall, NestedModel,
-    SendResult, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, SendResult, ThreadSummary,
+    ThreadView, ToolCallState, ToolCard, ValueField,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use diagnostics::UiState;
@@ -60,4 +61,5 @@ pub use tools::{
     McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
     ToolSecret, TryResult,
 };
+pub use trace::{SpanKind, SpanModel, SpanView};
 pub use workspace::{RecentWorkspace, WorkspaceState, WorkspaceStatus};

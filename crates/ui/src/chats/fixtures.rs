@@ -1,8 +1,8 @@
 use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork,
-    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NestedCall, NestedModel, NodeStatus,
-    ThreadSummary, ThreadView, ToolCallState, ToolCard,
+    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NodeStatus, SpanKind, SpanModel,
+    SpanView, ThreadSummary, ThreadView, ToolCallState, ToolCard,
 };
 
 fn fact(label: &str, text: &str, state: FactState) -> DraftFact {
@@ -148,12 +148,156 @@ fn interview_card(intro: &str, confidence: u8, missing: &str, question: &str, gu
     )
 }
 
+pub struct Trace {
+    spans: Vec<SpanView>,
+    root: Option<usize>,
+    next: usize,
+}
+
+impl Trace {
+    pub fn new() -> Self {
+        Self {
+            spans: Vec::new(),
+            root: None,
+            next: 0,
+        }
+    }
+
+    fn id(&mut self) -> String {
+        self.next += 1;
+        format!("{:016x}", self.next)
+    }
+
+    pub fn turn(&mut self, agent: &str, at: i64) {
+        self.close(at);
+        let id = self.id();
+        self.spans.push(SpanView {
+            id,
+            trace: format!("trace{}", self.next),
+            parent: None,
+            name: agent.into(),
+            kind: SpanKind::Turn,
+            start_us: (at as u64) * 1000,
+            end_us: None,
+            failed: false,
+            error: None,
+            input: Vec::new(),
+            output: Vec::new(),
+            model: None,
+            call_id: None,
+            facts: Vec::new(),
+        });
+        self.root = Some(self.spans.len() - 1);
+    }
+
+    pub fn close(&mut self, at: i64) {
+        if let Some(root) = self.root.take() {
+            self.spans[root].end_us = Some((at as u64) * 1000);
+        }
+    }
+
+    pub fn parent(&self) -> Option<String> {
+        self.root.map(|root| self.spans[root].id.clone())
+    }
+
+    pub fn call(
+        &mut self,
+        parent: Option<String>,
+        name: &str,
+        kind: SpanKind,
+        from: i64,
+        to: Option<i64>,
+        failed: bool,
+    ) -> String {
+        let id = self.id();
+        let trace = self
+            .root
+            .map(|root| self.spans[root].trace.clone())
+            .unwrap_or_default();
+        self.spans.push(SpanView {
+            id: id.clone(),
+            trace,
+            parent,
+            name: name.into(),
+            kind,
+            start_us: (from as u64) * 1000,
+            end_us: to.map(|to| (to as u64) * 1000),
+            failed,
+            error: failed.then(|| format!("{name} failed")),
+            input: Vec::new(),
+            output: Vec::new(),
+            model: None,
+            call_id: None,
+            facts: Vec::new(),
+        });
+        id
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn model(
+        &mut self,
+        parent: Option<String>,
+        role: &str,
+        model: &str,
+        model_type: ModelType,
+        from: i64,
+        to: i64,
+        tokens: (u64, u64),
+        cost_micros: Option<u64>,
+    ) -> String {
+        let id = self.call(
+            parent,
+            &format!("chat {model}"),
+            SpanKind::Model,
+            from,
+            Some(to),
+            false,
+        );
+        if let Some(span) = self.spans.last_mut() {
+            span.model = Some(SpanModel {
+                role: role.into(),
+                model: model.into(),
+                model_type,
+                site: String::new(),
+                input_tokens: tokens.0,
+                output_tokens: tokens.1,
+                image_tokens: 0,
+                cost_micros,
+            });
+        }
+        id
+    }
+
+    pub fn tool_call(&mut self, id: &str, call: &str) {
+        if let Some(span) = self.spans.iter_mut().find(|span| span.id == id) {
+            span.call_id = Some(call.into());
+        }
+    }
+
+    pub fn finish(mut self, at: i64) -> Vec<SpanView> {
+        self.close(at);
+        self.spans
+    }
+}
+
 fn thread(lines: Vec<Line>) -> ThreadView {
     let mut entries = Vec::new();
     let mut at = START;
     let mut ids = 0;
-    let model = |entries: &mut Vec<EntryView>, at: &mut i64| {
+    let mut trace = Trace::new();
+    let model = |entries: &mut Vec<EntryView>, trace: &mut Trace, at: &mut i64| {
         *at += 2400;
+        let parent = trace.parent();
+        let span = trace.model(
+            parent,
+            "drafter",
+            "claude-sonnet-5-5",
+            ModelType::Chat,
+            *at - 2400,
+            *at,
+            (6400, 320),
+            Some(24_000),
+        );
         entries.push(EntryView::Model {
             author: DRAFTER.into(),
             role: Some("drafter".into()),
@@ -165,6 +309,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
             ms: Some(2400),
             cost_micros: Some(24_000),
             at: Some(*at),
+            span: Some(span),
         });
     };
     let mut turn_open = false;
@@ -173,6 +318,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
             Line::User(text) => {
                 at += 20_000;
                 turn_open = false;
+                trace.turn(DRAFTER, at);
                 entries.push(EntryView::User {
                     text: text.into(),
                     at: Some(at),
@@ -180,7 +326,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                 });
             }
             Line::Agent(text) => {
-                model(&mut entries, &mut at);
+                model(&mut entries, &mut trace, &mut at);
                 turn_open = true;
                 entries.push(EntryView::Agent {
                     author: DRAFTER.into(),
@@ -189,11 +335,21 @@ fn thread(lines: Vec<Line>) -> ThreadView {
             }
             Line::Tool(name, state) => {
                 if !turn_open {
-                    model(&mut entries, &mut at);
+                    model(&mut entries, &mut trace, &mut at);
                     turn_open = true;
                 }
                 ids += 1;
                 at += 300;
+                let parent = trace.parent();
+                let span = trace.call(
+                    parent,
+                    name,
+                    SpanKind::Tool,
+                    at - 300,
+                    state.map(|_| at),
+                    state == Some(false),
+                );
+                trace.tool_call(&span, &format!("c{ids}"));
                 entries.push(EntryView::Tool {
                     id: format!("c{ids}"),
                     author: DRAFTER.into(),
@@ -206,16 +362,19 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     summary: String::new(),
                     ms: state.map(|_| 300),
                     card: None,
-                    nested: Vec::new(),
+                    span: Some(span),
                     input: Vec::new(),
                     error: None,
                     output: Vec::new(),
                 });
             }
             Line::Card(name, card) => {
-                model(&mut entries, &mut at);
+                model(&mut entries, &mut trace, &mut at);
                 turn_open = true;
                 ids += 1;
+                let parent = trace.parent();
+                let span = trace.call(parent, name, SpanKind::Tool, at, Some(at + 4), false);
+                trace.tool_call(&span, &format!("c{ids}"));
                 entries.push(EntryView::Tool {
                     id: format!("c{ids}"),
                     author: DRAFTER.into(),
@@ -224,7 +383,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     summary: String::new(),
                     ms: Some(4),
                     card: Some(card),
-                    nested: Vec::new(),
+                    span: Some(span),
                     input: Vec::new(),
                     error: None,
                     output: Vec::new(),
@@ -234,30 +393,66 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                 turn_open = true;
                 if let EntryView::Subagent { agent, seconds, .. } = &run {
                     ids += 1;
-                    let ms = (seconds.unwrap_or(0.0) * 1000.0) as u64;
+                    let ms = (seconds.unwrap_or(0.0) * 1000.0) as i64;
+                    let parent = trace.parent();
+                    let span = trace.call(
+                        parent,
+                        &format!("agent__{agent}"),
+                        SpanKind::Agent,
+                        at,
+                        Some(at + ms),
+                        false,
+                    );
+                    trace.tool_call(&span, &format!("c{ids}"));
+                    let half = ms / 2;
+                    trace.model(
+                        Some(span.clone()),
+                        "drafter",
+                        "claude-sonnet-5-5",
+                        ModelType::Chat,
+                        at,
+                        at + half / 2,
+                        (8200, 640),
+                        Some(34_000),
+                    );
+                    let check = trace.call(
+                        Some(span.clone()),
+                        "builtin__try_tool",
+                        SpanKind::Tool,
+                        at + half / 2,
+                        Some(at + half),
+                        false,
+                    );
+                    trace.model(
+                        Some(check),
+                        "judge",
+                        "claude-haiku-4-5",
+                        ModelType::Decision,
+                        at + half / 2,
+                        at + half,
+                        (900, 1),
+                        Some(400),
+                    );
+                    trace.model(
+                        Some(span.clone()),
+                        "drafter",
+                        "claude-sonnet-5-5",
+                        ModelType::Chat,
+                        at + half,
+                        at + ms,
+                        (8200, 640),
+                        Some(34_000),
+                    );
+                    at += ms;
                     entries.push(EntryView::Tool {
                         id: format!("c{ids}"),
                         author: DRAFTER.into(),
                         name: format!("agent__{agent}"),
                         state: ToolCallState::Done,
                         summary: String::new(),
-                        ms: Some(ms),
+                        ms: Some(ms as u64),
                         card: None,
-                        nested: vec![
-                            NestedCall::Model(NestedModel {
-                                agent: agent.clone(),
-                                site: format!("agent:{DRAFTER}/agent__{agent}"),
-                                role: "drafter".into(),
-                                model_type: ModelType::Chat,
-                                model: "claude-sonnet-5-5".into(),
-                                input_tokens: 8200,
-                                output_tokens: 640,
-                                image_tokens: 0,
-                                ms: ms / 2,
-                                cost_micros: Some(34_000),
-                            });
-                            2
-                        ],
+                        span: Some(span),
                         input: Vec::new(),
                         error: None,
                         output: Vec::new(),
@@ -280,6 +475,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
         usage: Vec::new(),
         attachments: Vec::new(),
         editable: Default::default(),
+        spans: trace.finish(at),
     }
 }
 
