@@ -200,6 +200,7 @@ pub fn evidence(
         input: asked.arguments.clone(),
         output: (!is_error).then(|| parsed(&content)),
         error: is_error.then(|| crate::chat::error_text(&content)),
+        trace: Vec::new(),
     })
 }
 
@@ -216,13 +217,16 @@ pub async fn start(
             let detail = dive_runtime::ops::thread::show(store, &source.thread)
                 .await
                 .map_err(|error| format!("{error:#}"))?;
-            Some(evidence(
+            let mut found = evidence(
                 &detail.entries,
                 &source.thread,
                 &source.call,
                 &Editable::of(runtime),
                 spec.items.first(),
-            )?)
+            )?;
+            let spans = store.load_spans(&source.thread).await.unwrap_or_default();
+            found.trace = dive_runtime::run_trace::from_spans(&spans, &source.call);
+            Some(found)
         }
         None => None,
     };

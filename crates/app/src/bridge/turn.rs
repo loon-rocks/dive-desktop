@@ -348,6 +348,7 @@ mod tests {
             input: serde_json::json!({"text": "one two"}),
             output: None,
             error: Some("counted lines".to_string()),
+            trace: Vec::new(),
         };
         let sent = send(
             &runtime,
