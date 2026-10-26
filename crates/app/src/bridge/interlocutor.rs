@@ -66,6 +66,10 @@ impl Interlocutor for UiInterlocutor {
             prompt: request.prompt,
             schema: request.schema,
             default: request.default,
+            detail: request
+                .detail
+                .and_then(|detail| serde_json::to_value(detail).ok())
+                .and_then(|detail| serde_json::from_value(detail).ok()),
         });
         let outcome = match rx.await {
             Ok(Some(value)) => AskOutcome::Answered(value),

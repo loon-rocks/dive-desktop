@@ -495,6 +495,7 @@ mod tests {
             prompt: "Which repo?".to_string(),
             schema: serde_json::json!({"type": "object", "properties": {"repo": {"type": "string"}}}),
             default: None,
+            detail: None,
         }
     }
 

@@ -314,6 +314,62 @@ fn attach_question() -> Question {
         prompt: "Attach the tool web__tool__search to this edit? The empty `time_range` reaches SearXNG through this tool. Leaving out empty arguments here covers every plan that calls it, not just this one.".into(),
         fields: crate::shell::ask::fields(&schema),
         default: Some(serde_json::json!({"attach": true})),
+        detail: None,
+    }
+}
+
+const SAVE_NOTE: &str = "python3 -c '\nimport sys, os, json\ntitle, body = sys.argv[1], sys.argv[2]\npath = os.path.join(\"notes\", title + \".md\")\nos.makedirs(\"notes\", exist_ok=True)\nwith open(path, \"w\") as f:\n    f.write(body)\nprint(json.dumps({\"saved\": path}))\n' '{{input.title}}' '{{input.body}}'";
+
+fn test_question(unset: &[&str]) -> Question {
+    let schema = serde_json::json!({
+        "type": "object",
+        "required": ["run"],
+        "properties": {"run": {"type": "boolean", "description": "Run it now?"}}
+    });
+    let secret = !unset.is_empty();
+    let detail = loon_dive_ipc::TestRunDetail {
+        tool: if secret {
+            "user__list_issues"
+        } else {
+            "user__save_note"
+        }
+        .into(),
+        purpose: Some(
+            if secret {
+                "Check it lists open issues for loon-rocks/dive with their titles and numbers."
+            } else {
+                "Check it writes notes/scratch.md and returns the path it saved."
+            }
+            .into(),
+        ),
+        runs: loon_dive_ipc::TestRunKind::Exec,
+        program: Some(if secret { "curl" } else { "python3" }.into()),
+        command: Some(if secret {
+            "curl -sf -H 'Authorization: Bearer ${GITHUB_TOKEN}' 'https://api.github.com/repos/{{input.repo}}/issues?state=open'".into()
+        } else {
+            SAVE_NOTE.into()
+        }),
+        input: if secret {
+            serde_json::json!({"repo": "loon-rocks/dive"})
+        } else {
+            serde_json::json!({"title": "scratch", "body": "hello"})
+        },
+        effects: loon_dive_ipc::TestEffects {
+            writes: if secret { None } else { Some(true) },
+            network: Some(secret),
+        },
+        flagged: if secret { vec![0] } else { vec![4, 5] },
+        secrets: unset.iter().map(|name| name.to_string()).collect(),
+        unset: unset.iter().map(|name| name.to_string()).collect(),
+        read_only: None,
+    };
+    Question {
+        id: 9002,
+        step: "try_tool".into(),
+        prompt: String::new(),
+        fields: crate::shell::ask::fields(&schema),
+        default: Some(serde_json::json!({"run": true})),
+        detail: Some(loon_dive_ipc::AskDetail::TestRun(Box::new(detail))),
     }
 }
 
@@ -420,6 +476,35 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     source: source(),
                     pane: PaneView::Items,
                     question: Some(attach_question()),
+                    skipped: false,
+                    call: None,
+                },
+                attachments(DraftNetwork {
+                    nodes: vec![node(
+                        "scored_search",
+                        DraftKind::Plan,
+                        "file",
+                        false,
+                        NodeStatus::Drafted,
+                    )],
+                    ..DraftNetwork::default()
+                }),
+            )
+        }
+        "edit-test-run" | "edit-test-secret" => {
+            let mut lines = proposal();
+            lines.push(Line::Agent("Drafted. Testing it once before you save."));
+            let unset: &[&str] = if name == "edit-test-secret" {
+                &["GITHUB_TOKEN"]
+            } else {
+                &[]
+            };
+            (
+                Staged {
+                    view: thread(title, lines),
+                    source: source(),
+                    pane: PaneView::Items,
+                    question: Some(test_question(unset)),
                     skipped: false,
                     call: None,
                 },
@@ -669,6 +754,8 @@ mod tests {
             "edit-proposal",
             "edit-sketch",
             "edit-attach",
+            "edit-test-run",
+            "edit-test-secret",
             "edit-gate",
             "edit-tested",
             "edit-save",

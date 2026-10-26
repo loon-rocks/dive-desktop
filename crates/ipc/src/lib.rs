@@ -45,7 +45,9 @@ pub use plans::{
 };
 pub use references::{glob_matches, used_by, PlanCall, Referenced, UsedBy, User, Via};
 pub use remove::ItemRemoval;
-pub use run::{ActivityItem, RunEvent, RunState};
+pub use run::{
+    ActivityItem, AskDetail, RunEvent, RunState, TestEffects, TestRunDetail, TestRunKind,
+};
 pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, SecretsView};
 pub use settings::{Onboarding, Settings, ThemeChoice};
 pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};

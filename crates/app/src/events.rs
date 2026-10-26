@@ -313,6 +313,7 @@ mod tests {
                 prompt: SECRET.into(),
                 schema: json!({ "description": SECRET }),
                 default: Some(json!(SECRET)),
+                detail: None,
             },
             RunEvent::Finished {
                 output: json!({ "answer": SECRET }),

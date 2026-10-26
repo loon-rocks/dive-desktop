@@ -2,6 +2,54 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AskDetail {
+    TestRun(Box<TestRunDetail>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestRunDetail {
+    pub tool: String,
+    #[serde(default)]
+    pub purpose: Option<String>,
+    pub runs: TestRunKind,
+    #[serde(default)]
+    pub program: Option<String>,
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub input: Value,
+    #[serde(default)]
+    pub effects: TestEffects,
+    #[serde(default)]
+    pub flagged: Vec<usize>,
+    #[serde(default)]
+    pub secrets: Vec<String>,
+    #[serde(default)]
+    pub unset: Vec<String>,
+    #[serde(default)]
+    pub read_only: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestRunKind {
+    Exec,
+    Prompt,
+    Reshape,
+    Decision,
+    Image,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestEffects {
+    #[serde(default)]
+    pub writes: Option<bool>,
+    #[serde(default)]
+    pub network: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum RunEvent {
     Attachment {
@@ -94,6 +142,8 @@ pub enum RunEvent {
         prompt: String,
         schema: Value,
         default: Option<Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<AskDetail>,
     },
     Finished {
         output: Value,
@@ -127,6 +177,7 @@ mod tests {
             prompt: "Which repo?".to_string(),
             schema: serde_json::json!({"type": "object"}),
             default: None,
+            detail: None,
         };
         let text = serde_json::to_string(&event).unwrap();
         assert!(text.starts_with(r#"{"kind":"ask""#), "{text}");

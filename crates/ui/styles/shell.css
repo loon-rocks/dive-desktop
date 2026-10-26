@@ -505,6 +505,124 @@ body {
   gap: 6px;
 }
 
+.question.test-run {
+  border-color: var(--testing-border);
+  border-top-width: 1px;
+  background: var(--testing-bg);
+  min-width: 0;
+}
+
+.question.test-run.caution {
+  border-color: var(--missing-border);
+  background: var(--surface);
+}
+
+.test-run .question-prompt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.test-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.test-run-name {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.test-run-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.test-run-facts dt {
+  color: var(--muted);
+}
+
+.test-run-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.test-run-command {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.test-run-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.test-run-toggle:hover {
+  color: var(--ink);
+}
+
+.test-run-caret {
+  font-size: 11px;
+  transition: transform 0.12s;
+}
+
+.test-run-caret.open {
+  transform: rotate(90deg);
+}
+
+.test-run-code {
+  margin: 0;
+  max-height: 280px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre;
+}
+
+.test-run-line.flagged {
+  background: var(--missing-bg);
+  color: var(--missing-fg);
+}
+
+.test-run-secrets {
+  margin: 0;
+}
+
+.question-actions .ds-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .test-run-caret {
+    transition: none;
+  }
+}
+
 .run-error {
   margin: 0;
   font-size: 13px;

@@ -85,6 +85,33 @@ pub fn QuestionForm(question: crate::shell::transcript::Question) -> impl IntoVi
         }
     };
     let decline = move |_: ()| send(None, "Declined");
+    if let Some(loon_dive_ipc::AskDetail::TestRun(detail)) = question.detail.clone() {
+        let fields = question.fields.clone();
+        let default = question.default.clone();
+        let run = Callback::new({
+            let fields = fields.clone();
+            let default = default.clone();
+            move |_: ()| send(Some(ask::approval(&fields, default.as_ref())), "Approved")
+        });
+        let run_all = approve_all.map(|TestApprovals(enable)| {
+            Callback::new(move |_: ()| {
+                enable.run(());
+                send(
+                    Some(ask::approval(&fields, default.as_ref())),
+                    "Approved, with every later test in this chat",
+                );
+            })
+        });
+        return view! {
+            <Show
+                when=move || answered().is_none()
+                fallback=move || view! { <p class="msg-meta">{move || answered().unwrap_or_default()}</p> }
+            >
+                <crate::shell::test_run::TestRunCard detail=(*detail).clone() run run_all decline=Callback::new(decline) />
+            </Show>
+        }
+        .into_any();
+    }
     if let Some(request) = attach {
         let fields = question.fields.clone();
         let default = question.default.clone();

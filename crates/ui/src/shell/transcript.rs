@@ -30,6 +30,7 @@ pub struct Question {
     pub prompt: String,
     pub fields: Vec<Field>,
     pub default: Option<serde_json::Value>,
+    pub detail: Option<loon_dive_ipc::AskDetail>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -156,6 +157,7 @@ impl Transcript {
                 prompt,
                 schema,
                 default,
+                detail,
             } => {
                 self.question = Some(Question {
                     id,
@@ -163,6 +165,7 @@ impl Transcript {
                     prompt,
                     fields: fields(&schema),
                     default,
+                    detail,
                 })
             }
             RunEvent::Finished { output, is_error } => {
@@ -430,6 +433,7 @@ mod tests {
             prompt: "Which repo?".into(),
             schema: json!({"properties": {"repo": {"type": "string"}}}),
             default: None,
+            detail: None,
         });
         assert_eq!(transcript.question.as_ref().unwrap().fields.len(), 1);
         transcript.apply(RunEvent::Finished {

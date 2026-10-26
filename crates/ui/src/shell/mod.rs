@@ -6,5 +6,6 @@ pub mod palette;
 pub mod panes;
 pub mod screenshot;
 pub mod switcher;
+pub mod test_run;
 pub mod titlebar;
 pub mod transcript;
