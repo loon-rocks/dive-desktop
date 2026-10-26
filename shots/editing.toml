@@ -42,3 +42,10 @@ name = "edit-save"
 section = "chats"
 draft = "edit-save"
 right_pane = true
+
+[[shot]]
+name = "edit-step"
+section = "chats"
+draft = "edit-step"
+right_pane = true
+expand = true

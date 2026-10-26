@@ -349,6 +349,8 @@ mod tests {
             output: None,
             error: Some("counted lines".to_string()),
             trace: Vec::new(),
+            turn: false,
+            focus: None,
         };
         let sent = send(
             &runtime,
@@ -358,7 +360,7 @@ mod tests {
                 agent: None,
                 draft: Some(Start::Edit {
                     items: Vec::new(),
-                    evidence: Some(evidence),
+                    evidence: Some(Box::new(evidence)),
                 }),
                 root: dir.path().to_path_buf(),
             },

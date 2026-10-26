@@ -441,7 +441,7 @@ pub fn group_row(spans: &Spans, span: &SpanView, author: &str) -> GroupRow {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use loon_dive_ipc::SpanModel;
 

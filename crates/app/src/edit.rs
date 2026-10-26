@@ -88,6 +88,14 @@ impl Editable {
         })
     }
 
+    pub fn engine(&self) -> dive_runtime::evidence::Editable {
+        dive_runtime::evidence::Editable {
+            agents: self.agents.clone(),
+            plans: self.plans.clone(),
+            tools: self.tools.clone(),
+        }
+    }
+
     pub fn of_calls<'a>(&self, calls: impl Iterator<Item = &'a str>) -> BTreeMap<String, EditItem> {
         calls
             .filter_map(|call| self.item(call).map(|item| (call.to_string(), item)))
@@ -119,6 +127,17 @@ pub fn callers(entries: &[ThreadEntry]) -> BTreeSet<String> {
             )
         })
         .map(|entry| format!("agent__{}", entry.author))
+        .collect()
+}
+
+pub fn span_names(spans: &[loon_dive_ipc::SpanView]) -> BTreeSet<String> {
+    spans
+        .iter()
+        .filter(|span| span.kind != loon_dive_ipc::SpanKind::Model)
+        .map(|span| match span.kind {
+            loon_dive_ipc::SpanKind::Turn => format!("agent__{}", span.name),
+            _ => span.name.clone(),
+        })
         .collect()
 }
 
@@ -201,6 +220,8 @@ pub fn evidence(
         output: (!is_error).then(|| parsed(&content)),
         error: is_error.then(|| crate::chat::error_text(&content)),
         trace: Vec::new(),
+        turn: false,
+        focus: None,
     })
 }
 
@@ -214,19 +235,30 @@ pub async fn start(
     }
     let evidence = match &spec.evidence {
         Some(source) => {
-            let detail = dive_runtime::ops::thread::show(store, &source.thread)
-                .await
-                .map_err(|error| format!("{error:#}"))?;
-            let mut found = evidence(
-                &detail.entries,
+            let editable = Editable::of(runtime);
+            let found = match dive_runtime::evidence::from_span(
+                &editable.engine(),
+                store,
                 &source.thread,
                 &source.call,
-                &Editable::of(runtime),
-                spec.items.first(),
-            )?;
-            let spans = store.load_spans(&source.thread).await.unwrap_or_default();
-            found.trace = dive_runtime::run_trace::from_spans(&spans, &source.call);
-            Some(found)
+            )
+            .await
+            {
+                Ok(found) => found,
+                Err(_) => {
+                    let detail = dive_runtime::ops::thread::show(store, &source.thread)
+                        .await
+                        .map_err(|error| format!("{error:#}"))?;
+                    evidence(
+                        &detail.entries,
+                        &source.thread,
+                        &source.call,
+                        &editable,
+                        spec.items.first(),
+                    )?
+                }
+            };
+            Some(Box::new(found))
         }
         None => None,
     };

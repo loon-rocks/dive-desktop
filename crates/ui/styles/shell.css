@@ -3834,6 +3834,34 @@ button.shape-row:not(:disabled):hover {
   color: var(--muted);
 }
 
+.turn-improve {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.turn-improve:hover {
+  background: var(--raised);
+}
+
+.turn-improve:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.turn-improve.fix {
+  color: var(--failed-fg);
+}
+
 .turn-totals {
   display: flex;
   flex-wrap: wrap;

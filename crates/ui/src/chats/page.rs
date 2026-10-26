@@ -12,6 +12,7 @@ pub fn ChatPage(
     plans: crate::plans::PlansState,
     show_detail: Callback<()>,
 ) -> impl IntoView {
+    provide_context(state);
     provide_context(crate::shell::activity::TestApprovals(Callback::new(
         move |_| state.approve_tests(),
     )));

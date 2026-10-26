@@ -504,6 +504,20 @@ pub fn FieldsPart(title: &'static str, fields: Vec<ValueField>) -> impl IntoView
     })
 }
 
+pub fn verb_icon(failed: bool) -> (&'static str, AnyView) {
+    if failed {
+        (
+            "Fix",
+            view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z"></path></svg> }.into_any(),
+        )
+    } else {
+        (
+            "Improve",
+            view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"></path></svg> }.into_any(),
+        )
+    }
+}
+
 fn edit_button(
     call: &CallDetail,
     edit: Option<Callback<()>>,
@@ -511,20 +525,11 @@ fn edit_button(
 ) -> Option<AnyView> {
     let edit = edit?;
     let named = |verb: &str| match &target {
-        Some(name) => format!("{verb} {name} in a new chat"),
+        Some(name) => format!("{verb} {name}"),
         None => format!("{verb} in a new chat"),
     };
-    let (label, icon) = if call.failed {
-        (
-            named("Fix"),
-            view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z"></path></svg> }.into_any(),
-        )
-    } else {
-        (
-            named("Improve"),
-            view! { <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"></path></svg> }.into_any(),
-        )
-    };
+    let (verb, icon) = verb_icon(call.failed);
+    let label = named(verb);
     Some(
         view! {
             <div class="call-detail-actions">
@@ -599,25 +604,30 @@ pub fn ChatDetail(
         move |pane: PaneView| state.call.with(Option::is_none) && state.current_pane() == pane;
     view! {
         {move || state.call.get().map(|call| {
-            let (item, caller) = state.view.with(|view| {
-                let editable = view.as_ref().map(|view| &view.editable);
-                match editable.and_then(|editable| editable.get(&call.name)) {
-                    Some(item) => (Some(item.clone()), false),
-                    None => (
-                        editable.and_then(|editable| editable.get(&format!("agent__{}", call.author))).cloned(),
-                        true,
-                    ),
+            let target = state.improve_target(&call.id).or_else(|| {
+                if !call.recorded || !call.finished || state.sending.get() {
+                    return None;
                 }
+                state.view.with(|view| {
+                    let editable = &view.as_ref()?.editable;
+                    match editable.get(&call.name) {
+                        Some(item) => Some(super::improve::Target {
+                            span: call.id.clone(),
+                            label: item.name.clone(),
+                            items: vec![item.clone()],
+                        }),
+                        None => editable.get(&format!("agent__{}", call.author)).map(|item| super::improve::Target {
+                            span: call.id.clone(),
+                            label: format!("{} in {}", call.name.rsplit("__").next().unwrap_or(&call.name), item.name),
+                            items: vec![item.clone()],
+                        }),
+                    }
+                })
             });
-            let target = item.as_ref().filter(|_| caller).map(|item| item.name.clone());
-            let edit = item
-                .filter(|_| call.recorded && call.finished && !state.sending.get())
-                .map(|item| {
-                    let call = call.clone();
-                    Callback::new(move |_: ()| state.edit_call(item.clone(), &call))
-                });
+            let label = target.as_ref().map(|target| target.label.clone());
+            let edit = target.map(|target| Callback::new(move |_: ()| state.edit_target(&target)));
             match edit {
-                Some(edit) => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) edit target /> }.into_any(),
+                Some(edit) => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) edit target=label /> }.into_any(),
                 None => view! { <CallPane call back=Callback::new(move |_| state.call.set(None)) /> }.into_any(),
             }
         })}

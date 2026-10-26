@@ -4,7 +4,7 @@ use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     AttachmentState, AttachmentView, DraftEdge, DraftKind, DraftNetwork, DraftNode, DraftRestate,
     DraftTest, EditItem, EditRole, EntryView, EvidenceView, NetworkAttachmentView, NodeStatus,
-    SpanKind, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    SpanKind, SpanView, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
 };
 
 pub struct Staged {
@@ -571,6 +571,83 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                 Vec::new(),
             )
         }
+        "edit-step" => {
+            let (mut staged, attachments) = stage("edit-entry")?;
+            let view = &mut staged.view;
+            let plan = view
+                .spans
+                .iter()
+                .find(|span| span.name == "plan__scored_search")?
+                .clone();
+            for span in &mut view.spans {
+                if span.kind == SpanKind::Turn {
+                    span.name = "chat".into();
+                }
+                if span.id == plan.id {
+                    span.failed = true;
+                }
+            }
+            let from = plan.start_us;
+            let step =
+                |id: &str, name: &str, path: &str, at: u64, ms: u64, failed: bool| SpanView {
+                    id: id.into(),
+                    trace: plan.trace.clone(),
+                    parent: Some(plan.id.clone()),
+                    name: name.into(),
+                    kind: SpanKind::Tool,
+                    start_us: from + at,
+                    end_us: Some(from + at + ms),
+                    failed,
+                    error: failed.then(|| evidence().error.unwrap_or_default()),
+                    input: Vec::new(),
+                    output: Vec::new(),
+                    model: None,
+                    call_id: None,
+                    facts: vec![
+                        ("step".into(), path.into()),
+                        ("plan".into(), "scored_search".into()),
+                    ],
+                };
+            let searched = step("s-search", "user__web_search", "search", 0, 900_000, true);
+            view.spans.push(searched.clone());
+            view.spans.push(step(
+                "s-score",
+                "builtin__infer",
+                "score",
+                900_000,
+                300_000,
+                false,
+            ));
+            view.editable.insert(
+                "user__web_search".into(),
+                EditItem {
+                    kind: DraftKind::Tool,
+                    name: "web_search".into(),
+                },
+            );
+            view.editable.insert(
+                "agent__chat".into(),
+                EditItem {
+                    kind: DraftKind::Agent,
+                    name: "chat".into(),
+                },
+            );
+            staged.call = Some(CallDetail {
+                id: searched.id.clone(),
+                author: "chat".into(),
+                name: searched.name.clone(),
+                failed: true,
+                ms: Some(900),
+                input: evidence().input_fields,
+                error: searched.error.clone(),
+                output: Vec::new(),
+                finished: true,
+                facts: searched.facts.clone(),
+                model: None,
+                recorded: false,
+            });
+            (staged, attachments)
+        }
         _ => return None,
     })
 }
@@ -596,6 +673,7 @@ mod tests {
             "edit-tested",
             "edit-save",
             "edit-entry",
+            "edit-step",
         ] {
             let (staged, _) = stage(name).unwrap();
             assert!(!staged.view.entries.is_empty(), "{name}");

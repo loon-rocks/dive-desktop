@@ -71,7 +71,7 @@ pub fn ThreadEntries(
                         let stats = spans::stats(&spans, &top).unwrap_or_default();
                         let in_flight = live.in_flight(now.get());
                         view! {
-                            {waterfall(open, toggle, &stats, in_flight)}
+                            {waterfall(open, toggle, &stats, in_flight, None)}
                             {totals(Some(&stats), in_flight, None)}
                         }
                     }))}
@@ -198,10 +198,11 @@ fn render_block(key: String, block: Block, end: Option<TurnEnd>, spans: &Spans) 
             let summary = stats(&parts, spans);
             let Disclosure { open, toggle } = disclosure(format!("{key}/legend"));
             let folded = summary.is_some();
+            let improve = turn_improve(&parts, spans);
             view! {
                 <div class="turn">
                     <TurnHead author=author.clone() />
-                    {summary.as_ref().map(|stats| waterfall(open, toggle, stats, None))}
+                    {summary.as_ref().map(|stats| waterfall(open, toggle, stats, None, improve))}
                     {parts.into_iter().enumerate().map(|(index, part)| match part {
                         Part::Calls(calls) if calls.is_empty() => ().into_any(),
                         Part::Calls(calls) if folded => view! {
@@ -278,11 +279,31 @@ fn kind_class(kind: Kind) -> &'static str {
     }
 }
 
+fn turn_improve(parts: &[Part], spans: &Spans) -> Option<AnyView> {
+    let state = use_context::<super::ChatState>()?;
+    let turn = tops(parts, spans)
+        .first()
+        .and_then(|span| spans.root_of(&span.id))
+        .filter(|root| root.kind == SpanKind::Turn)?;
+    let target = state.improve_target(&turn.id)?;
+    let failed = spans.descendants(&turn.id).iter().any(|span| span.failed);
+    let (verb, icon) = super::detail::verb_icon(failed);
+    Some(
+        view! {
+            <button type="button" class="turn-improve" class:fix=failed on:click=move |_| state.edit_target(&target)>
+                {icon}{format!("{verb} this turn")}
+            </button>
+        }
+        .into_any(),
+    )
+}
+
 fn waterfall(
     open: Signal<bool>,
     toggle: Callback<()>,
     stats: &TurnStats,
     in_flight: Option<(Option<Kind>, u64)>,
+    improve: Option<AnyView>,
 ) -> AnyView {
     let last_shade = stats
         .segments
@@ -381,7 +402,7 @@ fn waterfall(
             </span>
         }
     });
-    let legend = view! { <div class="turn-legend">{roles}{kinds}{running}</div> };
+    let legend = view! { <div class="turn-legend">{roles}{kinds}{running}{improve}</div> };
     view! {
         <div class="turn-timing">
             <button

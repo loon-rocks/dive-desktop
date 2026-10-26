@@ -5,6 +5,7 @@ pub mod edit;
 pub mod edit_fixtures;
 pub mod fixtures;
 pub mod follow;
+pub mod improve;
 pub mod list;
 pub mod logs;
 pub mod markdown;
@@ -21,8 +22,8 @@ use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    AgentSummary, AttachedImage, AttachmentView, DraftStart, EditItem, EvidenceView,
-    NetworkAttachmentView, RunEvent, SaveResult, ThreadSummary, ThreadView,
+    AgentSummary, AttachedImage, AttachmentView, DraftStart, EvidenceView, NetworkAttachmentView,
+    RunEvent, SaveResult, ThreadSummary, ThreadView,
 };
 
 pub const DEFAULT_AGENT: &str = "chat";
@@ -394,17 +395,27 @@ impl ChatState {
         }
     }
 
-    pub fn edit_call(self, item: EditItem, call: &CallDetail) {
+    pub fn edit_target(self, target: &improve::Target) {
         let Some(thread) = self.selected.get_untracked() else {
             return;
         };
         self.begin_edit(DraftStart::edit(
-            vec![item],
+            target.items.clone(),
             Some(loon_dive_ipc::EvidenceSource {
                 thread,
-                call: call.id.clone(),
+                call: target.span.clone(),
             }),
         ));
+    }
+
+    pub fn improve_target(self, id: &str) -> Option<improve::Target> {
+        if self.sending.get() {
+            return None;
+        }
+        self.view.with(|view| {
+            let view = view.as_ref()?;
+            improve::target(&spans::Spans::new(view.spans.clone()), id, &view.editable)
+        })
     }
 
     pub fn test_edits(self) {
@@ -787,6 +798,7 @@ pub fn ago(now_ms: f64, then_ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loon_dive_ipc::EditItem;
 
     #[test]
     fn an_edit_is_titled_like_the_thread_graph_opens() {

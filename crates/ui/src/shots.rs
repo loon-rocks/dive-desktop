@@ -122,6 +122,9 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         .and_then(crate::chats::edit_fixtures::stage)
     {
         targets.chats.show_staged(staged, attachments);
+        if shot.right_pane == Some(true) {
+            targets.chats.pane_open.set(true);
+        }
         return;
     }
     if let Some((network, view)) = shot
