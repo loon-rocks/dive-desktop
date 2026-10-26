@@ -28,8 +28,8 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
     DraftNetwork {
         restate: view.restate.as_ref().map(|restate| DraftRestate {
             outcome: restate.outcome.clone(),
-            problem: String::new(),
-            change: String::new(),
+            problem: restate.problem.clone(),
+            change: restate.change.clone(),
             success: restate.success.clone(),
             constraint: restate.constraint.clone(),
             out_of_scope: restate.out_of_scope.clone(),
@@ -45,8 +45,12 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                 principles: node.principles.clone(),
                 takes: node.takes.clone(),
                 returns: node.returns.clone(),
-                change: String::new(),
-                role: loon_dive_ipc::EditRole::default(),
+                change: node.change.clone(),
+                role: match node.role {
+                    dive_runtime::workbench::EditRole::Edit => loon_dive_ipc::EditRole::Edit,
+                    dive_runtime::workbench::EditRole::New => loon_dive_ipc::EditRole::New,
+                    dive_runtime::workbench::EditRole::AsIs => loon_dive_ipc::EditRole::AsIs,
+                },
                 sketched: node.sketched,
                 status: match node.status {
                     Status::Sketched => NodeStatus::Sketched,
@@ -172,6 +176,51 @@ pub fn plan_item(doc: &dive_core::pipeline::doc::PlanDoc, dirty: bool) -> DraftI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_sketch_reaches_the_window_with_its_restate_and_roles() {
+        use dive_runtime::workbench::artifact::Existing;
+        use dive_runtime::workbench::network::{Network, Origin};
+        let mut draft = Network::default();
+        draft.open(
+            ArtifactKind::Agent,
+            Existing {
+                yaml: "name: research_agent\n".into(),
+                editing: None,
+                name: "research_agent".into(),
+                origin: Origin::File,
+            },
+            Vec::new(),
+        );
+        draft
+            .set_sketch(&serde_json::json!({
+                "restate": {"problem": "p", "change": "c", "success": "s", "out_of_scope": []},
+                "nodes": [
+                    {"name": "research_agent", "kind": "agent", "job": "j", "change": "calls the plan"},
+                    {"name": "research_round", "kind": "plan", "job": "j"}
+                ]
+            }))
+            .unwrap();
+        let shown = network(&draft.view());
+        let restate = shown.restate.unwrap();
+        assert!(restate.is_edit());
+        assert_eq!(
+            (restate.problem.as_str(), restate.change.as_str()),
+            ("p", "c")
+        );
+        assert!(shown.nodes.iter().any(|node| {
+            node.name == "research_agent"
+                && node.role == loon_dive_ipc::EditRole::Edit
+                && node.change == "calls the plan"
+        }));
+        assert!(
+            shown
+                .nodes
+                .iter()
+                .any(|node| node.name == "research_round"
+                    && node.role == loon_dive_ipc::EditRole::New)
+        );
+    }
 
     #[test]
     fn starts_map_to_workbench_modes() {

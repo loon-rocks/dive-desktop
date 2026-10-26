@@ -137,12 +137,15 @@ fn edit_heading(network: &DraftNetwork, current: Phase) -> Option<(&'static str,
     };
     match current {
         Phase::Sketch => {
-            let parts: Vec<String> = [(EditRole::Edit, "edit"), (EditRole::New, "new")]
-                .into_iter()
-                .map(|(role, label)| (count(role), label))
-                .filter(|(n, _)| *n > 0)
-                .map(|(n, label)| format!("{n} {label}"))
-                .collect();
+            let parts: Vec<String> = [
+                (EditRole::Edit, "edit", "edits"),
+                (EditRole::New, "new", "new"),
+            ]
+            .into_iter()
+            .map(|(role, one, many)| (count(role), if count(role) == 1 { one } else { many }))
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, label)| format!("{n} {label}"))
+            .collect();
             Some(("Sketch", format!("{}{context}", parts.join(" \u{b7} "))))
         }
         Phase::Building => {
