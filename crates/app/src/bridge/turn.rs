@@ -188,6 +188,7 @@ mod tests {
                     description: None,
                     fallbacks: Vec::new(),
                     context_window: None,
+                    images: None,
                 },
             )]),
         );
@@ -327,6 +328,7 @@ mod tests {
                     description: None,
                     fallbacks: Vec::new(),
                     context_window: None,
+                    images: None,
                 },
             )]),
         );
@@ -456,6 +458,7 @@ mod tests {
                     description: None,
                     fallbacks: Vec::new(),
                     context_window: None,
+                    images: None,
                 },
             )]),
         );

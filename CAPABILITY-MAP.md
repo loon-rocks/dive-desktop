@@ -18,6 +18,7 @@ Decisions this map rests on are recorded in the stack DACI (closed 2026-10-14). 
 | `agents` | desktop | Agents list, network view, agent detail, network drafting (outline, adjust, draft, test, save) | `chats`, `drafting-engine` | [SPEC-agents.md](SPEC-agents.md) | v1 browse done; network drafting in the Chats draft pane |
 | `plans` | desktop | Plans list, YAML view, plans in the network | `agents` | [SPEC-plans.md](SPEC-plans.md) | v1 done |
 | `image-generation` | graph, desktop | Image models as a role type, the Gemini provider, file storage (file, memory, S3), images from MCP tools, the `generate_image` tool, images in chats, image cost in usage | `dive-runtime`, `chats`, `settings` | [Image generation spec](https://claude.ai/artifact/4ac92YXdkK3SyrrbGmduUM) | shipped: all four slices on main (2026-10-23); open items in the spec |
+| `files-downstream` | graph, desktop | Every model that reads a file ref sees the image (agents, `infer`, `decide` via TypeSafe assets, solver), `images = false` on roles and fallbacks, plan checks for files sent to text-only roles or non-blob exec inputs, builder prompts on `$DIVE_OUT` | `image-generation` | [Images downstream spec](https://claude.ai/artifact/PRx7bXjXgtJ9ryFnRkhKrY) | engine shipped (dive #258, #259); desktop slice 3 waits on the [mocks](https://claude.ai/artifact/8LjvVxDp5S85aLMfyx9pUg) |
 
 Build order: `dive-runtime`, `secret-resolver` → `app-shell` → `design-system` → `chats`, `tools`, `packs`, `settings` → `drafting-engine` → `agents` → `plans`
 
