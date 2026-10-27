@@ -1640,7 +1640,7 @@ fn RoleForm(
                         <section class="pm-pane-section">
                             <h3>"Fallbacks"</h3>
                             <span class="pm-field-note">{format!("Tried in order when the model fails. Only {plural}.")}</span>
-                            <ol class="pm-fallback-edit" class:modes=takes_modes()>
+                            <ol class="pm-fallback-edit">
                                 {move || fallbacks.get().into_iter().enumerate().map(|(index, (fp, fm, _, fi))| {
                                     let options = row_options.clone();
                                     view! {
