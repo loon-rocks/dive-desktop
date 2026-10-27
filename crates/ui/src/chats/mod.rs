@@ -528,7 +528,8 @@ impl ChatState {
         self.view.set(Some(view));
         self.pane.set(Some(staged.pane));
         self.call.set(staged.call);
-        self.live.set(staged.question.map(edit_fixtures::live));
+        self.live
+            .set(edit_fixtures::live(staged.question, staged.ran));
     }
 
     pub fn refresh_view(self) {
@@ -664,25 +665,41 @@ impl ChatState {
                 seed.as_ref(),
                 &text,
                 &images,
-                move |event| {
+                move |mut event| {
                     if let RunEvent::Ask {
                         id,
                         step,
                         schema,
                         default,
+                        detail,
                         ..
                     } = &event
                     {
                         let fields = ask::fields(schema);
-                        if ask::is_test_approval(step, &fields)
-                            && (self.tests_approved(&key)
-                                || (step == "test_network" && self.take_next_test(&key)))
-                        {
+                        let approval = if !ask::is_test_approval(step, &fields) {
+                            None
+                        } else if self.tests_approved(&key) {
+                            Some(loon_dive_ipc::TestApproval::AllInChat)
+                        } else if step == "test_network" && self.take_next_test(&key) {
+                            Some(loon_dive_ipc::TestApproval::Requested)
+                        } else {
+                            None
+                        };
+                        if let Some(approval) = approval {
                             let (id, answer) = (*id, ask::approval(&fields, default.as_ref()));
                             spawn_local(async move {
                                 let _ = ipc::answer(id, Some(answer)).await;
                             });
-                            return;
+                            match detail {
+                                Some(loon_dive_ipc::AskDetail::TestRun(detail)) => {
+                                    event = RunEvent::Tested {
+                                        step: step.clone(),
+                                        detail: detail.clone(),
+                                        approval,
+                                    };
+                                }
+                                None => return,
+                            }
                         }
                     }
                     if self.shown.get_untracked() == Some(run) {

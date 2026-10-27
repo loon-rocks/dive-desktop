@@ -2,7 +2,7 @@ use crate::ds::icons::TypeIcon;
 use crate::ds::Kind;
 use crate::settings::secrets::SecretsState;
 use leptos::prelude::*;
-use loon_dive_ipc::{SecretScope, SecretState, TestRunDetail, TestRunKind};
+use loon_dive_ipc::{SecretScope, SecretState, TestApproval, TestRunDetail, TestRunKind};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +28,28 @@ pub fn kind_label(detail: &TestRunDetail) -> String {
         TestRunKind::Reshape => "Reshape".to_string(),
         TestRunKind::Decision => "Decision".to_string(),
         TestRunKind::Image => "Image".to_string(),
+        TestRunKind::Agent => "Agent test · real models".to_string(),
+        TestRunKind::Plan => "Plan run".to_string(),
+    }
+}
+
+pub fn kind_of(runs: TestRunKind) -> Kind {
+    match runs {
+        TestRunKind::Agent => Kind::Agent,
+        TestRunKind::Plan => Kind::Plan,
+        _ => Kind::Tool,
+    }
+}
+
+pub fn approval_label(detail: &TestRunDetail, approval: TestApproval) -> &'static str {
+    match approval {
+        TestApproval::Automatic if detail.runs == TestRunKind::Exec => {
+            "Read-only, ran without asking"
+        }
+        TestApproval::Automatic => "No side effects, ran without asking",
+        TestApproval::Remembered => "Approved earlier",
+        TestApproval::AllInChat => "Approved all tests in this chat",
+        TestApproval::Requested => "Approved when you asked for the test",
     }
 }
 
@@ -43,17 +65,17 @@ pub fn tags(detail: &TestRunDetail) -> Vec<Tag> {
         Some(false) => tags.push(tag("No network", "status-ready")),
         None => {}
     }
-    if detail.runs == TestRunKind::Exec {
-        if detail.secrets.is_empty() {
+    if detail.secrets.is_empty() {
+        if detail.runs == TestRunKind::Exec {
             tags.push(tag("No secrets", "status-ready"));
-        } else {
-            tags.extend(
-                detail
-                    .secrets
-                    .iter()
-                    .map(|name| tag(format!("Uses {name}"), "status-neutral")),
-            );
         }
+    } else {
+        tags.extend(
+            detail
+                .secrets
+                .iter()
+                .map(|name| tag(format!("Uses {name}"), "status-neutral")),
+        );
     }
     tags
 }
@@ -64,7 +86,10 @@ pub fn contradicts(detail: &TestRunDetail) -> bool {
 }
 
 pub fn short_name(tool: &str) -> &str {
-    tool.strip_prefix("user__").unwrap_or(tool)
+    ["user__", "agent__", "plan__"]
+        .iter()
+        .find_map(|prefix| tool.strip_prefix(prefix))
+        .unwrap_or(tool)
 }
 
 pub fn input_line(input: &Value) -> String {
@@ -97,6 +122,61 @@ fn is_set(secrets: Option<SecretsState>, name: &str) -> bool {
                 .any(|item| item.name == name && item.state != SecretState::Missing)
         })
     })
+}
+
+#[component]
+fn TestRunBody(detail: TestRunDetail, #[prop(optional)] lead: bool) -> impl IntoView {
+    let name = short_name(&detail.tool).to_string();
+    let open = RwSignal::new(false);
+    let summary = command_summary(&detail);
+    let flagged = detail.flagged.clone();
+    let lines: Vec<(String, bool)> = detail
+        .command
+        .as_deref()
+        .unwrap_or_default()
+        .lines()
+        .enumerate()
+        .map(|(at, line)| (line.to_string(), flagged.contains(&at)))
+        .collect();
+    let uses = detail
+        .uses
+        .iter()
+        .map(|tool| short_name(tool).to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    view! {
+        <div class="test-run-head">
+            {lead.then(|| view! { <b>"Run a test of"</b> })}
+            <TypeIcon kind=kind_of(detail.runs) size=13 />
+            <span class="mono test-run-name">{name}</span>
+            {tags(&detail).into_iter().map(|tag| view! {
+                <span class=format!("ds-status {}", tag.family)>{tag.text}</span>
+            }).collect_view()}
+        </div>
+        <dl class="test-run-facts">
+            <dt>"Input"</dt>
+            <dd class="mono">{input_line(&detail.input)}</dd>
+            {(!uses.is_empty()).then(|| view! {
+                <dt>"Tools"</dt>
+                <dd class="mono">{uses}</dd>
+            })}
+        </dl>
+        {summary.map(|summary| view! {
+            <div class="test-run-command">
+                <button type="button" class="test-run-toggle" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|open| *open = !*open)>
+                    <span class="test-run-caret" class:open=move || open.get()>"▸"</span>
+                    {move || if open.get() { "Hide command".to_string() } else { summary.clone() }}
+                </button>
+                <Show when=move || open.get()>
+                    <pre class="test-run-code">
+                        {lines.clone().into_iter().map(|(line, flagged)| view! {
+                            <span class="test-run-line" class:flagged=flagged>{line}"\n"</span>
+                        }).collect_view()}
+                    </pre>
+                </Show>
+            </div>
+        })}
+    }
 }
 
 #[component]
@@ -134,24 +214,13 @@ pub fn TestRunCard(
             .collect::<Vec<_>>()
     });
     let blocked = move || !missing.with(Vec::is_empty);
-    let name = short_name(&detail.tool).to_string();
-    let open = RwSignal::new(false);
-    let summary = command_summary(&detail);
-    let flagged = detail.flagged.clone();
-    let lines: Vec<(String, bool)> = detail
-        .command
-        .as_deref()
-        .unwrap_or_default()
-        .lines()
-        .enumerate()
-        .map(|(at, line)| (line.to_string(), flagged.contains(&at)))
-        .collect();
     let class = if contradicts(&detail) {
         "question test-run caution"
     } else {
         "question test-run"
     };
     let tool = detail.tool.clone();
+    let lead = detail.purpose.is_none();
     view! {
         <form class=class on:submit=move |event: leptos::ev::SubmitEvent| {
             event.prevent_default();
@@ -192,33 +261,7 @@ pub fn TestRunCard(
                 })
             }}
             {detail.purpose.clone().map(|purpose| view! { <p class="question-prompt">{purpose}</p> })}
-            <div class="test-run-head">
-                {detail.purpose.is_none().then(|| view! { <b>"Run a test of"</b> })}
-                <TypeIcon kind=Kind::Tool size=13 />
-                <span class="mono test-run-name">{name}</span>
-                {tags(&detail).into_iter().map(|tag| view! {
-                    <span class=format!("ds-status {}", tag.family)>{tag.text}</span>
-                }).collect_view()}
-            </div>
-            <dl class="test-run-facts">
-                <dt>"Input"</dt>
-                <dd class="mono">{input_line(&detail.input)}</dd>
-            </dl>
-            {summary.map(|summary| view! {
-                <div class="test-run-command">
-                    <button type="button" class="test-run-toggle" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|open| *open = !*open)>
-                        <span class="test-run-caret" class:open=move || open.get()>"▸"</span>
-                        {move || if open.get() { "Hide command".to_string() } else { summary.clone() }}
-                    </button>
-                    <Show when=move || open.get()>
-                        <pre class="test-run-code">
-                            {lines.clone().into_iter().map(|(line, flagged)| view! {
-                                <span class="test-run-line" class:flagged=flagged>{line}"\n"</span>
-                            }).collect_view()}
-                        </pre>
-                    </Show>
-                </div>
-            })}
+            <TestRunBody detail=detail.clone() lead />
             <div class="question-actions">
                 <button type="submit" class="ds-button primary" prop:disabled=blocked>"Run test"</button>
                 {run_all.map(|run_all| view! {
@@ -228,6 +271,30 @@ pub fn TestRunCard(
                 <button type="button" class="ds-button ghost" on:click=move |_| decline.run(())>"Decline"</button>
             </div>
         </form>
+    }
+}
+
+#[component]
+pub fn TestedLine(detail: TestRunDetail, approval: TestApproval) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let name = short_name(&detail.tool).to_string();
+    let label = approval_label(&detail, approval);
+    let input = input_line(&detail.input);
+    view! {
+        <div class="test-ran">
+            <button type="button" class="test-ran-row" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|open| *open = !*open)>
+                <span class="test-run-caret" class:open=move || open.get()>"▸"</span>
+                <TypeIcon kind=kind_of(detail.runs) size=12 />
+                <span>"Tested "<span class="mono">{name}</span>" with "<span class="mono">{input}</span></span>
+                <span class="ds-status status-neutral">{label}</span>
+            </button>
+            <Show when=move || open.get()>
+                <div class="test-ran-body">
+                    {detail.purpose.clone().map(|purpose| view! { <p class="question-prompt">{purpose}</p> })}
+                    <TestRunBody detail=detail.clone() />
+                </div>
+            </Show>
+        </div>
     }
 }
 
@@ -250,6 +317,7 @@ mod tests {
             secrets: secrets.iter().map(|name| name.to_string()).collect(),
             unset: Vec::new(),
             read_only: Some(true),
+            uses: Vec::new(),
         }
     }
 

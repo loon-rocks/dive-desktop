@@ -14,6 +14,7 @@ pub struct Staged {
     pub question: Option<Question>,
     pub skipped: bool,
     pub call: Option<CallDetail>,
+    pub ran: Vec<crate::shell::transcript::Line>,
 }
 
 const EDITOR: &str = "network_editor";
@@ -362,6 +363,7 @@ fn test_question(unset: &[&str]) -> Question {
         secrets: unset.iter().map(|name| name.to_string()).collect(),
         unset: unset.iter().map(|name| name.to_string()).collect(),
         read_only: None,
+        uses: Vec::new(),
     };
     Question {
         id: 9002,
@@ -371,6 +373,53 @@ fn test_question(unset: &[&str]) -> Question {
         default: Some(serde_json::json!({"run": true})),
         detail: Some(loon_dive_ipc::AskDetail::TestRun(Box::new(detail))),
     }
+}
+
+fn tested_lines() -> Vec<crate::shell::transcript::Line> {
+    let read = loon_dive_ipc::TestRunDetail {
+        tool: "user__read_text_file".into(),
+        purpose: Some("Check it returns README.md's text and size.".into()),
+        runs: loon_dive_ipc::TestRunKind::Exec,
+        program: Some("python3".into()),
+        command: Some("python3 -c '\nimport sys, os, json\nraw = sys.argv[1]\nwith open(raw, \"rb\") as f:\n    data = f.read()\nprint(json.dumps({\"size\": len(data)}))\n' '{{input.path}}'".into()),
+        input: serde_json::json!({"path": "README.md"}),
+        effects: loon_dive_ipc::TestEffects {
+            writes: Some(false),
+            network: Some(false),
+        },
+        flagged: Vec::new(),
+        secrets: Vec::new(),
+        unset: Vec::new(),
+        read_only: Some(true),
+        uses: Vec::new(),
+    };
+    let network = loon_dive_ipc::TestRunDetail {
+        tool: "agent__note_keeper".into(),
+        purpose: Some("Check it files a note and replies with its path.".into()),
+        runs: loon_dive_ipc::TestRunKind::Agent,
+        program: None,
+        command: None,
+        input: serde_json::json!({"message": "Save a note called scratch that says hello"}),
+        effects: loon_dive_ipc::TestEffects {
+            writes: Some(true),
+            network: None,
+        },
+        flagged: Vec::new(),
+        secrets: Vec::new(),
+        unset: Vec::new(),
+        read_only: None,
+        uses: vec!["user__save_note".into(), "user__read_text_file".into()],
+    };
+    vec![
+        crate::shell::transcript::Line::Tested {
+            detail: Box::new(read),
+            approval: loon_dive_ipc::TestApproval::Automatic,
+        },
+        crate::shell::transcript::Line::Tested {
+            detail: Box::new(network),
+            approval: loon_dive_ipc::TestApproval::AllInChat,
+        },
+    ]
 }
 
 fn both(status: NodeStatus, edited: bool) -> Vec<DraftNode> {
@@ -449,6 +498,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                 pane: PaneView::Evidence,
                 question: None,
                 skipped: false,
+                ran: Vec::new(),
                 call: None,
             },
             attachments(DraftNetwork {
@@ -477,6 +527,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     pane: PaneView::Items,
                     question: Some(attach_question()),
                     skipped: false,
+                    ran: Vec::new(),
                     call: None,
                 },
                 attachments(DraftNetwork {
@@ -491,7 +542,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                 }),
             )
         }
-        "edit-test-run" | "edit-test-secret" => {
+        "edit-test-run" | "edit-test-secret" | "edit-test-ran" => {
             let mut lines = proposal();
             lines.push(Line::Agent("Drafted. Testing it once before you save."));
             let unset: &[&str] = if name == "edit-test-secret" {
@@ -506,6 +557,11 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     pane: PaneView::Items,
                     question: Some(test_question(unset)),
                     skipped: false,
+                    ran: if name == "edit-test-ran" {
+                        tested_lines()
+                    } else {
+                        Vec::new()
+                    },
                     call: None,
                 },
                 attachments(DraftNetwork {
@@ -535,6 +591,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     pane: PaneView::Network,
                     question: None,
                     skipped: false,
+                    ran: Vec::new(),
                     call: None,
                 },
                 attachments(sketched_network()),
@@ -547,6 +604,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                 pane: PaneView::Items,
                 question: None,
                 skipped: false,
+                ran: Vec::new(),
                 call: None,
             },
             attachments(DraftNetwork {
@@ -576,6 +634,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     },
                     question: None,
                     skipped: false,
+                    ran: Vec::new(),
                     call: None,
                 },
                 attachments(DraftNetwork {
@@ -651,6 +710,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                     pane: PaneView::Usage,
                     question: None,
                     skipped: false,
+                    ran: Vec::new(),
                     call: failed,
                 },
                 Vec::new(),
@@ -737,11 +797,15 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
     })
 }
 
-pub fn live(question: Question) -> Transcript {
-    Transcript {
-        question: Some(question),
+pub fn live(
+    question: Option<Question>,
+    ran: Vec<crate::shell::transcript::Line>,
+) -> Option<Transcript> {
+    (question.is_some() || !ran.is_empty()).then(|| Transcript {
+        question,
+        lines: ran,
         ..Transcript::default()
-    }
+    })
 }
 
 #[cfg(test)]
@@ -756,6 +820,7 @@ mod tests {
             "edit-attach",
             "edit-test-run",
             "edit-test-secret",
+            "edit-test-ran",
             "edit-gate",
             "edit-tested",
             "edit-save",

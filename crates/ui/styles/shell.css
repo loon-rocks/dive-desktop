@@ -612,6 +612,55 @@ body {
   margin: 0;
 }
 
+.test-ran {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.test-ran-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.test-ran-row:hover {
+  color: var(--ink);
+}
+
+.test-ran-row .mono {
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.test-ran-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.test-ran-body .question-prompt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .question-actions .ds-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;

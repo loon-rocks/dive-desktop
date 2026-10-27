@@ -1,6 +1,6 @@
 use super::Emit;
 use async_trait::async_trait;
-use dive_core::pipeline::{AskOutcome, AskRequest, Interlocutor};
+use dive_core::pipeline::{AskOutcome, AskRequest, Interlocutor, Notice};
 use loon_dive_ipc::RunEvent;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -56,6 +56,24 @@ impl UiInterlocutor {
 
 #[async_trait]
 impl Interlocutor for UiInterlocutor {
+    async fn notify(&self, notice: Notice) {
+        let detail = serde_json::to_value(&notice.detail)
+            .ok()
+            .and_then(|detail| serde_json::from_value::<loon_dive_ipc::AskDetail>(detail).ok());
+        let approval = serde_json::to_value(notice.approval)
+            .ok()
+            .and_then(|approval| serde_json::from_value(approval).ok());
+        if let (Some(loon_dive_ipc::AskDetail::TestRun(detail)), Some(approval)) =
+            (detail, approval)
+        {
+            (self.emit)(RunEvent::Tested {
+                step: notice.path.to_string(),
+                detail,
+                approval,
+            });
+        }
+    }
+
     async fn ask(&self, request: AskRequest) -> AskOutcome {
         let _turn = self.turn.lock().await;
         let (id, rx) = self.asks.open();

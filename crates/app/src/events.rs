@@ -230,6 +230,9 @@ pub fn run_event(event: &RunEvent) -> Option<(&'static str, Value)> {
             }),
         ),
         RunEvent::Ask { id, step, .. } => ("ask", json!({ "id": id, "step": step })),
+        RunEvent::Tested { step, approval, .. } => {
+            ("tested", json!({ "step": step, "approval": approval }))
+        }
         RunEvent::Finished { output, is_error } => {
             let mut fields = json!({ "is_error": is_error });
             if *is_error {

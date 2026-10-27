@@ -645,6 +645,13 @@ fn render_live(
                 flush(&mut ids, &mut parts);
                 parts.push(handoff_view(Some(from), to, String::new(), false));
             }
+            Line::Tested { detail, approval } => {
+                flush(&mut ids, &mut parts);
+                parts.push(
+                    view! { <crate::shell::test_run::TestedLine detail=*detail approval /> }
+                        .into_any(),
+                );
+            }
             Line::Subagent {
                 agent,
                 node,

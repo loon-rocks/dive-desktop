@@ -29,6 +29,17 @@ pub struct TestRunDetail {
     pub unset: Vec<String>,
     #[serde(default)]
     pub read_only: Option<bool>,
+    #[serde(default)]
+    pub uses: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestApproval {
+    Automatic,
+    Remembered,
+    AllInChat,
+    Requested,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +50,8 @@ pub enum TestRunKind {
     Reshape,
     Decision,
     Image,
+    Agent,
+    Plan,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +157,12 @@ pub enum RunEvent {
         default: Option<Value>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<AskDetail>,
+    },
+    Tested {
+        #[serde(default)]
+        step: String,
+        detail: Box<TestRunDetail>,
+        approval: TestApproval,
     },
     Finished {
         output: Value,

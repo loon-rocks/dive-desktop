@@ -21,6 +21,10 @@ pub enum Line {
         is_error: bool,
         seconds: Option<f64>,
     },
+    Tested {
+        detail: Box<loon_dive_ipc::TestRunDetail>,
+        approval: loon_dive_ipc::TestApproval,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -151,6 +155,9 @@ impl Transcript {
             RunEvent::Span { span } => self.span(*span),
             RunEvent::Handoff { from, to, .. } => self.lines.push(Line::Handoff { from, to }),
             RunEvent::Usage { summary } => self.lines.push(Line::Note(summary)),
+            RunEvent::Tested {
+                detail, approval, ..
+            } => self.lines.push(Line::Tested { detail, approval }),
             RunEvent::Ask {
                 id,
                 step,
