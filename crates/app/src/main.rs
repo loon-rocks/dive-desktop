@@ -11,6 +11,8 @@ mod edit;
 mod events;
 mod files;
 mod log;
+#[cfg(unix)]
+mod login_path;
 mod models;
 mod packs;
 mod plans;
@@ -918,6 +920,8 @@ fn log_ipc_error(command: String, error: String) {
 
 fn main() {
     log::start();
+    #[cfg(unix)]
+    login_path::adopt();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
