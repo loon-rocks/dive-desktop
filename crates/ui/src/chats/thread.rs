@@ -479,6 +479,7 @@ fn fallback_row(key: &str, index: usize, author: &str, call: Call) -> GroupRow {
                 facts: Vec::new(),
                 model: None,
                 recorded: true,
+                not_sent: Vec::new(),
             });
             GroupRow {
                 view: tool_row(name, glyph, class, label, open, ms.map(duration)),
@@ -524,6 +525,7 @@ fn fallback_row(key: &str, index: usize, author: &str, call: Call) -> GroupRow {
                 facts,
                 model: Some(model_type),
                 recorded: false,
+                not_sent: Vec::new(),
             });
             let detail = format!("{} \u{2192} {}", tokens(input), tokens(output));
             GroupRow {

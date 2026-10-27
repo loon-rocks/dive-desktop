@@ -136,6 +136,11 @@ fn kind_pill(kind: Option<ModelType>) -> impl IntoView {
     kind.map(|kind| view! { <span class=format!("pm-pill neutral model-kind {}", kind.class())><crate::ds::icons::ModelIcon kind size=11 />{kind.label()}</span> })
 }
 
+fn text_only_pill(role: &RoleItem) -> Option<AnyView> {
+    (!role.takes_images() && role.kind != Some(ModelType::Image))
+        .then(|| view! { <Pill text="Text only" class="neutral text-only" /> }.into_any())
+}
+
 fn key_pill(provider: &ProviderItem) -> AnyView {
     match provider.key {
         KeyState::Set => view! { <Pill text="Key set" class="set" /> }.into_any(),
@@ -143,6 +148,17 @@ fn key_pill(provider: &ProviderItem) -> AnyView {
         KeyState::None => view! { <Pill text="No key" class="neutral" /> }.into_any(),
         KeyState::InFile => view! { <Pill text="In file" class="missing" /> }.into_any(),
         KeyState::Unreadable => view! { <Pill text="Can't read" class="missing" /> }.into_any(),
+    }
+}
+
+#[component]
+fn ImageMark() -> impl IntoView {
+    view! {
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <rect x="2" y="3" width="12" height="10" rx="1.5" />
+            <circle cx="6" cy="6.5" r="1.2" />
+            <path d="M3 12l3.5-3.5 2.5 2.5 2-2 2.5 2.5" />
+        </svg>
     }
 }
 
@@ -300,7 +316,7 @@ fn RoleSection(state: ModelsState) -> impl IntoView {
                                         >
                                             <b class="pm-name">{role.role.clone()}</b>
                                             <span class="pm-detail">{model_text(&role.provider, &role.model)}</span>
-                                            <span class="pm-extra">{kind_pill(role.kind)}</span>
+                                            <span class="pm-extra">{kind_pill(role.kind)}{text_only_pill(&role)}</span>
                                             <span class="pm-tags"><OriginPill origin=role.origin global_workspace=view.global_workspace /></span>
                                         </button>
                                         {(!fallbacks.is_empty()).then(|| view! { <FallbackTree fallbacks=fallbacks kinds=view.clone() /> })}
@@ -346,7 +362,10 @@ fn FallbackTree(fallbacks: Vec<FallbackItem>, kinds: ModelsView) -> impl IntoVie
                     <li class="pm-fallback">
                         <span class="pm-fallback-label"><span class="pm-elbow" aria-hidden="true"></span>{format!("fallback {}", index + 1)}</span>
                         <span class="pm-detail">{model_text(&fallback.provider, &fallback.model)}</span>
-                        <span class="pm-extra">{kind_pill(kind)}</span>
+                        <span class="pm-extra">
+                            {kind_pill(kind)}
+                            {(!fallback.takes_images() && kind != Some(ModelType::Image)).then(|| view! { <Pill text="Text only" class="neutral text-only" /> })}
+                        </span>
                         <span class="pm-tags"></span>
                     </li>
                 }
@@ -1236,10 +1255,50 @@ fn RoleForm(
                     RwSignal::new(f.provider.clone()),
                     RwSignal::new(f.model.clone()),
                     f.temperature,
+                    RwSignal::new(f.takes_images()),
                 )
             })
             .collect::<Vec<_>>(),
     );
+    let images = RwSignal::new(
+        existing
+            .as_ref()
+            .map(RoleItem::takes_images)
+            .or(draft.as_ref().map(|d| d.images.unwrap_or(true)))
+            .unwrap_or(true),
+    );
+    let listed = RwSignal::new(None::<bool>);
+    let looked_up = StoredValue::new(
+        existing
+            .as_ref()
+            .map(|r| (r.provider.clone(), r.model.trim().to_string())),
+    );
+    Effect::new(move || {
+        let picked = (provider.get(), model.get().trim().to_string());
+        if picked.1.is_empty() {
+            listed.set(None);
+            return;
+        }
+        let first = looked_up.get_value().as_ref() == Some(&picked);
+        looked_up.set_value(Some(picked.clone()));
+        spawn_local(async move {
+            let found = ipc::model_takes_images(&picked.0, &picked.1)
+                .await
+                .ok()
+                .flatten();
+            if (
+                provider.get_untracked(),
+                model.get_untracked().trim().to_string(),
+            ) != picked
+            {
+                return;
+            }
+            listed.set(found);
+            if let (Some(found), false) = (found, first) {
+                images.set(found);
+            }
+        });
+    });
     let saving = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let file = file_label(&view_now);
@@ -1278,9 +1337,10 @@ fn RoleForm(
                 model.set(String::new());
             }
             fallbacks
-                .update(|list| list.retain(|(fp, _, _)| options.contains(&fp.get_untracked())));
+                .update(|list| list.retain(|(fp, _, _, _)| options.contains(&fp.get_untracked())));
         }
     };
+    let takes_modes = move || model_type() != ModelType::Image;
     let edit_now = move || -> Result<RoleEdit, String> {
         let temperature = if model_type() == ModelType::Chat {
             parse_number::<f32>(&temperature.get_untracked())
@@ -1300,13 +1360,15 @@ fn RoleForm(
             fallbacks: fallbacks
                 .get_untracked()
                 .into_iter()
-                .filter(|(_, m, _)| !m.get_untracked().trim().is_empty())
-                .map(|(p, m, t)| FallbackItem {
+                .filter(|(_, m, _, _)| !m.get_untracked().trim().is_empty())
+                .map(|(p, m, t, i)| FallbackItem {
                     provider: p.get_untracked(),
                     model: m.get_untracked(),
                     temperature: t,
+                    images: (takes_modes() && !i.get_untracked()).then_some(false),
                 })
                 .collect(),
+            images: (takes_modes() && !images.get_untracked()).then_some(false),
         })
     };
     let save = {
@@ -1342,6 +1404,7 @@ fn RoleForm(
             temperature: None,
             description: None,
             fallbacks: Vec::new(),
+            images: None,
         });
         draft.kind = Some(kind);
         state.role_draft.set(Some(draft));
@@ -1532,6 +1595,43 @@ fn RoleForm(
         {
             let options_now = options_now.clone();
             move || {
+                (takes_modes() && !options_now().is_empty()).then(|| {
+                    let note = move || {
+                        let mut note = match (images.get(), model_type()) {
+                            (true, ModelType::Decision) => "TypeSafe's images support is in preview. Dive sends images as PNG or JPEG between 280 and 1568 px a side, converting the rest.".to_string(),
+                            (true, _) => "Images a step, tool or chat names are sent to this model with its request.".to_string(),
+                            (false, _) => "Images a step, tool or chat names reach this model as refs, with a note saying it can't see them.".to_string(),
+                        };
+                        if let Some(found) = listed.get() {
+                            let model = model.get();
+                            note.push_str(&format!(
+                                " models.dev lists {} as {}.",
+                                model.trim(),
+                                if found { "taking images" } else { "text only" }
+                            ));
+                        }
+                        note
+                    };
+                    view! {
+                        <section class="pm-pane-section">
+                            <h3>"Modes"</h3>
+                            <div class="pm-modes" role="group" aria-label="Modes">
+                                <button type="button" class="toggle-button" aria-pressed="true" disabled title="Every model reads text">
+                                    <span class="toggle-box"></span>"Text"
+                                </button>
+                                <button type="button" class="toggle-button" aria-pressed=move || images.get().to_string() on:click=move |_| images.update(|on| *on = !*on)>
+                                    <span class="toggle-box"></span>"Images"
+                                </button>
+                            </div>
+                            <p class="pm-field-note">{note}</p>
+                        </section>
+                    }
+                })
+            }
+        }
+        {
+            let options_now = options_now.clone();
+            move || {
                 let options = options_now();
                 (!options.is_empty()).then(|| {
                     let row_options = options.clone();
@@ -1540,8 +1640,8 @@ fn RoleForm(
                         <section class="pm-pane-section">
                             <h3>"Fallbacks"</h3>
                             <span class="pm-field-note">{format!("Tried in order when the model fails. Only {plural}.")}</span>
-                            <ol class="pm-fallback-edit">
-                                {move || fallbacks.get().into_iter().enumerate().map(|(index, (fp, fm, _))| {
+                            <ol class="pm-fallback-edit" class:modes=takes_modes()>
+                                {move || fallbacks.get().into_iter().enumerate().map(|(index, (fp, fm, _, fi))| {
                                     let options = row_options.clone();
                                     view! {
                                         <li>
@@ -1554,6 +1654,17 @@ fn RoleForm(
                                                 }).collect_view()}
                                             </select>
                                             <ModelInput state provider=fp model=fm label="Fallback model" />
+                                            {takes_modes().then(|| view! {
+                                                <button
+                                                    type="button"
+                                                    class="pm-images-toggle"
+                                                    aria-pressed=move || fi.get().to_string()
+                                                    title=move || if fi.get() { "Takes images" } else { "Text only" }
+                                                    on:click=move |_| fi.update(|on| *on = !*on)
+                                                >
+                                                    <ImageMark />"Images"
+                                                </button>
+                                            })}
                                             <button type="button" class="icon-button" aria-label="Remove fallback" title="Remove fallback" on:click=move |_| fallbacks.update(|list| { list.remove(index); })>
                                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
                                             </button>
@@ -1563,7 +1674,7 @@ fn RoleForm(
                             </ol>
                             <button type="button" class="pm-add-fallback" on:click={
                                 let first = options.first().cloned().unwrap_or_default();
-                                move |_| fallbacks.update(|list| list.push((RwSignal::new(first.clone()), RwSignal::new(String::new()), None)))
+                                move |_| fallbacks.update(|list| list.push((RwSignal::new(first.clone()), RwSignal::new(String::new()), None, RwSignal::new(true))))
                             }>
                                 <PlusIcon />"Add fallback"
                             </button>
@@ -2025,6 +2136,9 @@ fn GlobalRole(
                     (None, Some(builtin)) => view! { <span>{builtin}<span class="muted">" · built-in"</span></span> }.into_any(),
                     (None, None) => view! { <span class="muted">"none"</span> }.into_any(),
                 }}</dd>
+                {(role.kind != Some(ModelType::Image)).then(|| view! {
+                    <dt>"Modes"</dt><dd>{if role.takes_images() { "Text, images" } else { "Text only" }}</dd>
+                })}
                 <dt>"Fallbacks"</dt><dd>{fallbacks}</dd>
             </dl>
         </section>

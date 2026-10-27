@@ -26,6 +26,8 @@ pub struct SpanModel {
     pub image_tokens: u64,
     #[serde(default)]
     pub cost_micros: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub withheld: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +99,7 @@ mod tests {
                 output_tokens: 2,
                 image_tokens: 0,
                 cost_micros: Some(30),
+                withheld: Vec::new(),
             }),
             call_id: None,
             facts: vec![("path".to_string(), "E1".to_string())],

@@ -688,6 +688,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                             facts: Vec::new(),
                             model: None,
                             recorded: true,
+                            not_sent: Vec::new(),
                         });
                     }
                     EntryView::Agent { author, .. } | EntryView::Model { author, .. } => {
@@ -790,6 +791,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                 facts: searched.facts.clone(),
                 model: None,
                 recorded: false,
+                not_sent: Vec::new(),
             });
             (staged, attachments)
         }

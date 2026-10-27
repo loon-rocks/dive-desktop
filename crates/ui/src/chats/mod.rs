@@ -42,6 +42,7 @@ pub struct CallDetail {
     pub facts: Vec<(String, String)>,
     pub model: Option<loon_dive_ipc::ModelType>,
     pub recorded: bool,
+    pub not_sent: Vec<(String, String)>,
 }
 
 impl CallDetail {

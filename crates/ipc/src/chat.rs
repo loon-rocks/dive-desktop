@@ -119,6 +119,8 @@ pub struct ValueField {
     pub file: Option<FileView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thumb: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub named: Vec<FileView>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

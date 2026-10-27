@@ -267,6 +267,7 @@ impl Trace {
                 output_tokens: tokens.1,
                 image_tokens: 0,
                 cost_micros,
+                withheld: Vec::new(),
             });
         }
         id

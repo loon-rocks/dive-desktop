@@ -347,6 +347,7 @@ mod tests {
                 output_tokens: 40,
                 image_tokens: 0,
                 cost_micros: cost,
+                withheld: Vec::new(),
             }),
             ..span(id, Some(parent), id, SpanKind::Model, 150)
         }

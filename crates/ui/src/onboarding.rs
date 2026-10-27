@@ -272,6 +272,9 @@ fn SetupStep(
                     .and_then(|role| role.description.clone())
             }),
             fallbacks: Vec::new(),
+            images: models
+                .view
+                .with_untracked(|view| view.role("default").and_then(|role| role.images)),
         };
         let had_default = models
             .view
@@ -483,6 +486,7 @@ mod tests {
             fallbacks: Vec::new(),
             kind: None,
             description: None,
+            images: None,
             origin: EntryOrigin::Global,
         }
     }

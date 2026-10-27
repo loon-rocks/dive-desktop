@@ -691,6 +691,17 @@ async fn probe_provider(
 }
 
 #[tauri::command]
+async fn model_takes_images(
+    shell: State<'_, Shell>,
+    provider: String,
+    model: String,
+) -> Result<Option<bool>, String> {
+    models::model_takes_images(&shell.root().await, &provider, &model)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
 async fn provider_models(shell: State<'_, Shell>, name: String) -> Result<Vec<String>, String> {
     models::provider_models(&shell.root().await, &name)
         .await
@@ -977,6 +988,7 @@ fn main() {
             reveal_data_dir,
             pick_data_dir,
             provider_models,
+            model_takes_images,
             reveal_thread,
             files::file_data,
             files::attach_image,

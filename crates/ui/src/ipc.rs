@@ -631,6 +631,16 @@ pub async fn provider_models(name: &str) -> Result<Vec<String>, String> {
     invoke("provider_models", &NameArgs { name }).await
 }
 
+#[derive(Serialize)]
+struct ProviderModelArgs<'a> {
+    provider: &'a str,
+    model: &'a str,
+}
+
+pub async fn model_takes_images(provider: &str, model: &str) -> Result<Option<bool>, String> {
+    invoke("model_takes_images", &ProviderModelArgs { provider, model }).await
+}
+
 pub async fn is_fullscreen() -> Result<bool, String> {
     invoke("plugin:window|is_fullscreen", &NoArgs {}).await
 }

@@ -4313,3 +4313,66 @@ button.shape-row:not(:disabled):hover {
 .call-log-child .call-log-model {
   flex: none;
 }
+
+.output-thumb-frame {
+  display: inline-flex;
+  flex: none;
+}
+
+.output-thumb-frame.not-sent,
+.output-file.not-sent figure,
+.named-file.not-sent .named-thumb {
+  opacity: 0.35;
+}
+
+.named-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.named-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.named-thumb {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  object-fit: cover;
+}
+
+.named-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.named-meta code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.named-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--missing-fg);
+}

@@ -1,6 +1,6 @@
 use dive_config::ModelPrice;
 use dive_core::agent::doc::AgentSource;
-use dive_core::files::{refs_in, BlobRef};
+use dive_core::files::{refs_in, refs_in_text, BlobRef};
 use dive_core::{EntryBody, ThreadEntry};
 use dive_llm::types::ChatMessage;
 use dive_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
@@ -388,6 +388,15 @@ fn value_field(key: &str, value: &serde_json::Value) -> ValueField {
             file: Some(file),
             children,
             ..field
+        };
+    }
+    if let serde_json::Value::String(text) = value {
+        return ValueField {
+            named: refs_in_text(text)
+                .iter()
+                .map(|blob| file_view(blob, None))
+                .collect(),
+            ..plain_field(key, value)
         };
     }
     if refs_in(value).is_empty() {
@@ -1388,6 +1397,15 @@ mod tests {
         let input = value_fields(&json!({"image": SHOT, "question": "Which plan?"}));
         assert_eq!(input[0].file.as_ref().unwrap().blob, SHOT);
         assert!(input[1].file.is_none());
+    }
+
+    #[test]
+    fn a_ref_inside_text_is_named_beside_the_text() {
+        let fields = value_fields(&json!({"instruction": format!("What colour fills {SHOT}?")}));
+        assert!(fields[0].file.is_none());
+        assert_eq!(fields[0].named.len(), 1);
+        assert_eq!(fields[0].named[0].blob, SHOT);
+        assert_eq!(fields[0].named[0].mime, "image/png");
     }
 
     #[test]

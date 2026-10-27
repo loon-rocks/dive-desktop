@@ -158,6 +158,14 @@ pub struct FallbackItem {
     pub provider: String,
     pub model: String,
     pub temperature: Option<f32>,
+    #[serde(default)]
+    pub images: Option<bool>,
+}
+
+impl FallbackItem {
+    pub fn takes_images(&self) -> bool {
+        self.images.unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -170,7 +178,15 @@ pub struct RoleItem {
     pub fallbacks: Vec<FallbackItem>,
     pub kind: Option<ModelType>,
     pub description: Option<String>,
+    #[serde(default)]
+    pub images: Option<bool>,
     pub origin: EntryOrigin,
+}
+
+impl RoleItem {
+    pub fn takes_images(&self) -> bool {
+        self.images.unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -272,6 +288,8 @@ pub struct RoleEdit {
     #[serde(default)]
     pub description: Option<String>,
     pub fallbacks: Vec<FallbackItem>,
+    #[serde(default)]
+    pub images: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

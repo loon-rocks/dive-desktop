@@ -321,12 +321,59 @@ fn ValueOutline(fields: Vec<ValueField>) -> impl IntoView {
     }
 }
 
+#[derive(Clone, Default)]
+struct NotSent(Vec<(String, String)>);
+
+impl NotSent {
+    fn role_for(&self, blob: &str) -> Option<String> {
+        self.0
+            .iter()
+            .find(|(seen, _)| seen == blob)
+            .map(|(_, role)| role.clone())
+    }
+}
+
+fn not_sent_to(blob: &str) -> Option<String> {
+    use_context::<NotSent>().and_then(|not_sent| not_sent.role_for(blob))
+}
+
+#[component]
+fn NamedFiles(files: Vec<loon_dive_ipc::FileView>) -> impl IntoView {
+    view! {
+        <ul class="named-files">
+            {files.into_iter().map(|file| {
+                let role = not_sent_to(&file.blob);
+                let dim = role.is_some();
+                let blob = file.blob.clone();
+                let thumb = file.is_image().then(|| view! { <FileImage blob=blob.clone() alt="" class="named-thumb" /> });
+                view! {
+                    <li class="named-file" class:not-sent=dim>
+                        {thumb}
+                        <span class="named-meta">
+                            <code>{blob.clone()}<CopyText text=blob.clone() label="Copy reference" /></code>
+                            <span>{file.summary.clone()}</span>
+                            {role.map(|role| view! { <span class="named-note">{format!("Not sent: {role} takes no images")}</span> })}
+                        </span>
+                    </li>
+                }
+            }).collect_view()}
+        </ul>
+    }
+}
+
 #[component]
 fn OutlineField(field: ValueField) -> impl IntoView {
     let open = RwSignal::new(false);
     let key = field.key.clone();
     let preview = field.preview.clone();
-    let thumb = field.thumb.clone();
+    let thumb = field.thumb.clone().or_else(|| {
+        field
+            .named
+            .iter()
+            .find(|file| file.is_image())
+            .map(|file| file.blob.clone())
+    });
+    let dim = thumb.as_deref().and_then(not_sent_to).is_some();
     let body = StoredValue::new_local(field);
     view! {
         <li class="output-field">
@@ -335,7 +382,7 @@ fn OutlineField(field: ValueField) -> impl IntoView {
                     <path d="M9 6l6 6-6 6" />
                 </svg>
                 <span class="output-name">{key}</span>
-                {thumb.map(|blob| view! { <FileImage blob alt="" class="output-thumb" /> })}
+                {thumb.map(|blob| view! { <span class="output-thumb-frame" class:not-sent=dim><FileImage blob alt="" class="output-thumb" /></span> })}
                 <span class="output-preview">{preview}</span>
             </button>
             <Show when=move || open.get()>
@@ -365,9 +412,12 @@ fn value_body(field: ValueField) -> AnyView {
         let reference = leaves.is_none().then(|| {
             view! { <p class="output-ref">{blob.clone()}<CopyText text=blob.clone() label="Copy reference" /></p> }
         });
+        let role = not_sent_to(&blob);
+        let dim = role.is_some();
         return view! {
-            <div class="output-file">
+            <div class="output-file" class:not-sent=dim>
                 <FileFigure file label />
+                {role.map(|role| view! { <p class="named-note">{format!("Not sent: {role} takes no images")}</p> })}
                 {leaves}
                 {reference}
             </div>
@@ -379,8 +429,14 @@ fn value_body(field: ValueField) -> AnyView {
     }
     if field.structured {
         view! { <Yaml text=field.text.clone() label=field.key.clone() numbered=false /> }.into_any()
-    } else {
+    } else if field.named.is_empty() {
         view! { <pre class="yaml">{field.text}</pre> }.into_any()
+    } else {
+        view! {
+            <pre class="yaml">{field.text}</pre>
+            <NamedFiles files=field.named />
+        }
+        .into_any()
     }
 }
 
@@ -548,6 +604,7 @@ fn CallPane(
     #[prop(default = None)] target: Option<String>,
 ) -> impl IntoView {
     let action = edit_button(&call, edit, target);
+    provide_context(NotSent(call.not_sent.clone()));
     let kind = call_kind(&call.name);
     let (_, name) = crate::chats::turn::labelled(call.name.clone());
     let status = if call.failed {

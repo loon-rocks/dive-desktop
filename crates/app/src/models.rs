@@ -60,6 +60,7 @@ fn fallback(fallback: &FallbackItem) -> ops::Fallback {
         provider: fallback.provider.clone(),
         model: fallback.model.clone(),
         temperature: fallback.temperature,
+        images: fallback.images,
     }
 }
 
@@ -111,10 +112,12 @@ pub fn view(root: &Path) -> ModelsView {
                         provider: f.provider,
                         model: f.model,
                         temperature: f.temperature,
+                        images: f.images,
                     })
                     .collect(),
                 kind: role.kind.map(model_type),
                 description: role.description,
+                images: role.images,
                 origin: origin(role.origin),
             })
             .collect(),
@@ -280,6 +283,7 @@ pub fn save_role(root: &Path, original: Option<&str>, edit: &RoleEdit) -> Result
             temperature: edit.temperature,
             description: edit.description.clone(),
             fallbacks: edit.fallbacks.iter().map(fallback).collect(),
+            images: edit.images,
         },
     )
 }
@@ -352,6 +356,15 @@ pub async fn probe(
         millis: probe.millis,
         error: probe.error,
     })
+}
+
+static CATALOG: tokio::sync::OnceCell<ops::Catalog> = tokio::sync::OnceCell::const_new();
+
+pub async fn model_takes_images(root: &Path, provider: &str, model: &str) -> Result<Option<bool>> {
+    let catalog = CATALOG.get_or_try_init(ops::Catalog::fetch).await?;
+    let workspace = Workspace::new(root);
+    let current = ops::view(&workspace, &Secrets::system());
+    Ok(ops::model_takes_images(catalog, &current, provider, model))
 }
 
 pub async fn provider_models(root: &Path, name: &str) -> Result<Vec<String>> {

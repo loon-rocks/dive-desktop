@@ -789,3 +789,47 @@ select.pm-input {
   gap: 2px;
   font-size: 12px;
 }
+
+.pm-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: -12px;
+}
+
+.pm-modes .toggle-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.pm-modes .toggle-button:disabled:hover {
+  background: transparent;
+}
+
+.pm-fallback-edit.modes li {
+  grid-template-columns: 16px 120px minmax(0, 1fr) auto 32px;
+}
+
+.pm-images-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pm-images-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--ink-2);
+}
+
+.pm-images-toggle[aria-pressed="false"] svg {
+  opacity: 0.5;
+}

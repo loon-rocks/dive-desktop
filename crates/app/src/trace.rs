@@ -45,6 +45,18 @@ fn model(span: &Span) -> Option<SpanModel> {
             .attribute("dive.cost_usd")
             .and_then(Value::as_f64)
             .map(|cost| (cost * 1_000_000.0).round() as u64),
+        withheld: span
+            .input
+            .as_ref()
+            .and_then(|input| input.get("images_not_sent"))
+            .and_then(Value::as_array)
+            .map(|refs| {
+                refs.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -143,6 +155,13 @@ mod tests {
         assert_eq!(view.ms(), Some(1250));
         assert_eq!(view.input[0].key, "messages");
         assert_eq!(view.output[0].key, "content");
+    }
+
+    #[test]
+    fn a_model_span_lists_the_images_its_role_was_not_sent() {
+        let mut call = span(EngineKind::Model, json!({"dive.role": "judge"}));
+        call.input = Some(json!({"messages": [], "images_not_sent": ["blob:sha256-aa.png"]}));
+        assert_eq!(view(&call).model.unwrap().withheld, ["blob:sha256-aa.png"]);
     }
 
     #[test]

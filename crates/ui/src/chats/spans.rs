@@ -305,6 +305,17 @@ pub fn detail(spans: &Spans, span: &SpanView, author: &str) -> CallDetail {
     if let Some(cost) = spans.cost_under(span) {
         facts.push(("cost".to_string(), dollars(cost)));
     }
+    let mut not_sent: Vec<(String, String)> = Vec::new();
+    for model in std::iter::once(span)
+        .chain(spans.descendants(&span.id))
+        .filter_map(|span| span.model.as_ref())
+    {
+        for blob in &model.withheld {
+            if !not_sent.iter().any(|(seen, _)| seen == blob) {
+                not_sent.push((blob.clone(), model.role.clone()));
+            }
+        }
+    }
     CallDetail {
         id: match (&span.call_id, recorded) {
             (Some(call), true) => call.clone(),
@@ -324,6 +335,7 @@ pub fn detail(spans: &Spans, span: &SpanView, author: &str) -> CallDetail {
         facts,
         model: span.model.as_ref().map(|model| model.model_type),
         recorded,
+        not_sent,
     }
 }
 
@@ -481,6 +493,7 @@ pub mod tests {
                 output_tokens: 10,
                 image_tokens: 0,
                 cost_micros: Some(cost),
+                withheld: Vec::new(),
             }),
             ..span(id, Some(parent), SpanKind::Model, from, Some(to))
         }
