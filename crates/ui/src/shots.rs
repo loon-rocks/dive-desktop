@@ -116,6 +116,16 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
             targets.removing.ask(kind, name);
         }
     }
+    if shot.draft.as_deref() == Some("edit-start") {
+        targets.chats.begin_edit(loon_dive_ipc::DraftStart::edit(
+            vec![loon_dive_ipc::EditItem {
+                kind: loon_dive_ipc::DraftKind::Tool,
+                name: "git_diff".into(),
+            }],
+            None,
+        ));
+        return;
+    }
     if let Some((staged, attachments)) = shot
         .draft
         .as_deref()

@@ -1,4 +1,4 @@
-use super::conversation::{ComposerField, MessageInput, SendButton};
+use super::conversation::ComposerField;
 use super::{ChatState, DEFAULT_AGENT};
 use crate::ds::icons::TypeIcon;
 use crate::ds::link::Opener;
@@ -15,7 +15,6 @@ pub struct Starter {
     pub title: &'static str,
     pub detail: &'static str,
     pub prompt: &'static str,
-    pub kinds: &'static [Kind],
 }
 
 pub const STARTERS: [Starter; 4] = [
@@ -23,25 +22,21 @@ pub const STARTERS: [Starter; 4] = [
         title: "Brief me every morning",
         detail: "News, feeds and my calendar in one five-minute read, same shape every day.",
         prompt: "Build me an agent that briefs me every morning: news, feeds and my calendar in one five-minute read, same shape every day.",
-        kinds: &[Kind::Plan, Kind::Tool],
     },
     Starter {
         title: "Build a support agent",
         detail: "Talks customers through answers from your help center, escalates what it can't solve, and follows up.",
         prompt: "Build a support agent that talks customers through answers from our help center, escalates what it can't solve, and follows up.",
-        kinds: &[Kind::Agent, Kind::Tool],
     },
     Starter {
         title: "Enrich inbound leads",
         detail: "Research each new lead as it arrives, score its fit, and route it to the right rep.",
         prompt: "Build an agent that enriches inbound leads: research each new lead as it arrives, score its fit, and route it to the right rep.",
-        kinds: &[Kind::Agent, Kind::Plan, Kind::Tool],
     },
     Starter {
         title: "Watch competitors' pricing pages",
         detail: "Checks a list of pages each week and tells you what changed.",
         prompt: "Build an agent that checks a list of competitors' pricing pages each week and tells me what changed.",
-        kinds: &[Kind::Plan, Kind::Tool],
     },
 ];
 
@@ -101,25 +96,6 @@ pub fn chat_blank(state: ChatState) -> bool {
         && state.pending.get().is_none()
         && state.live.get().is_none()
         && state.error.get().is_none()
-}
-
-#[component]
-fn StartComposer(
-    draft: RwSignal<String>,
-    #[prop(into)] placeholder: Signal<String>,
-    send: Callback<()>,
-    children: Children,
-) -> impl IntoView {
-    view! {
-        <form class="start-composer" on:submit=move |event| { event.prevent_default(); send.run(()); }>
-            <MessageInput draft placeholder send rows=3 />
-            <div class="start-composer-row">
-                {children()}
-                <span class="ds-spacer"></span>
-                <SendButton />
-            </div>
-        </form>
-    }
 }
 
 #[component]
@@ -273,7 +249,6 @@ pub fn draft_heading(start: &DraftStart) -> String {
 
 #[component]
 pub fn DraftStartPage(state: ChatState) -> impl IntoView {
-    let editing = move || state.seed.get().is_some_and(|start| start.is_edit());
     let heading = move || {
         state
             .seed
@@ -281,38 +256,26 @@ pub fn DraftStartPage(state: ChatState) -> impl IntoView {
             .map(|start| draft_heading(&start))
             .unwrap_or_default()
     };
+    Effect::new(move |_| {
+        request_animation_frame(|| {
+            if let Some(input) = document().get_element_by_id("start-composer") {
+                if let Ok(input) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(input) {
+                    let _ = input.focus();
+                }
+            }
+        });
+    });
     view! {
-        <section class="start" aria-label="New draft">
+        <section class="start start-new" aria-label="New edit">
             <div class="start-inner">
                 <h1>{heading}</h1>
-                <StartComposer
-                    draft=state.draft
-                    placeholder=Signal::derive(move || if editing() {
-                        "Describe the change you want…".to_string()
-                    } else {
-                        "Describe the agent you want, in your own words…".to_string()
-                    })
-                    send=Callback::new(move |_| state.send())
-                >
-                    {move || state.sending.get().then(|| view! { <span class="start-note">{if editing() { "Starting the editor…" } else { "Starting the drafter…" }}</span> })}
-                </StartComposer>
-                <Show when=move || !editing()>
-                <div class="start-starters">
-                    {STARTERS.iter().map(|starter| view! {
-                        <button
-                            type="button"
-                            class="start-starter"
-                            title=starter.detail
-                            on:click=move |_| state.draft.set(starter.prompt.to_string())
-                        >
-                            <span class="start-starter-title">{starter.title}</span>
-                            <span class="start-starter-kinds">
-                                {starter.kinds.iter().map(|kind| view! { <TypeIcon kind=*kind size=13 /> }).collect_view()}
-                            </span>
-                        </button>
-                    }).collect_view()}
-                </div>
-                </Show>
+                <ComposerField
+                    state
+                    placeholder="Describe the change you want".to_string()
+                    input_id="start-composer"
+                    class="start-field"
+                />
+                {move || state.sending.get().then(|| view! { <span class="start-note">"Starting the editor\u{2026}"</span> })}
             </div>
         </section>
     }

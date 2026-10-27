@@ -74,41 +74,6 @@ pub fn Conversation(
     }
 }
 
-#[component]
-pub fn MessageInput(
-    draft: RwSignal<String>,
-    #[prop(into)] placeholder: Signal<String>,
-    send: Callback<()>,
-    #[prop(default = 2)] rows: u32,
-    #[prop(default = None)] id: Option<&'static str>,
-) -> impl IntoView {
-    view! {
-        <textarea
-            id=id
-            rows=rows
-            aria-label="Message"
-            placeholder=move || placeholder.get()
-            prop:value=move || draft.get()
-            on:input=move |event| draft.set(event_target_value(&event))
-            on:keydown=move |event| {
-                if event.key() == "Enter" && !event.shift_key() && !event.is_composing() {
-                    event.prevent_default();
-                    send.run(());
-                }
-            }
-        ></textarea>
-    }
-}
-
-#[component]
-pub fn SendButton() -> impl IntoView {
-    view! {
-        <button type="submit" class="composer-send" aria-label="Send" title="Send (Enter)">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
-        </button>
-    }
-}
-
 const IMAGE_TYPES: &str = "image/png,image/jpeg,image/gif,image/webp";
 
 fn files_of(list: Option<web_sys::FileList>) -> Vec<web_sys::File> {

@@ -2,6 +2,11 @@ width = 1440
 height = 900
 
 [[shot]]
+name = "edit-start"
+section = "chats"
+draft = "edit-start"
+
+[[shot]]
 name = "edit-entry"
 section = "chats"
 draft = "edit-entry"
