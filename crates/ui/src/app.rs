@@ -448,6 +448,18 @@ pub fn App() -> impl IntoView {
             current.set(Section::Chats);
             return;
         }
+        if crate::chats::start::command_key(
+            event.meta_key(),
+            event.alt_key(),
+            event.shift_key(),
+            event.ctrl_key(),
+            &event.code(),
+        ) == Some("Comma")
+        {
+            event.prevent_default();
+            current.set(Section::Settings);
+            return;
+        }
         if let Some(pane) = panes::shortcut(
             event.meta_key(),
             event.alt_key(),
@@ -555,7 +567,6 @@ pub fn App() -> impl IntoView {
                         view! {
                             <ChatPage
                                 state=chats
-                                plans
                                 show_detail=Callback::new(move |_| {
                                     reveal();
                                 })

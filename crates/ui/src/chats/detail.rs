@@ -698,11 +698,10 @@ pub fn ChatDetail(
             </section>
         })}
         {move || state.view.get().filter(|_| showing(PaneView::Usage)).map(|view| {
-            let id = view.summary.id.clone();
             let spans = Spans::new(view.spans.clone());
             let wall = turn_time(&spans);
             let (sites, tools) = logs(&spans);
-            let reveal = id.clone();
+            let reveal = view.summary.id.clone();
             let rows = roles(&view);
             view! {
                 <section class="detail-panel thread-agents" aria-labelledby="thread-agents-title">
@@ -740,11 +739,6 @@ pub fn ChatDetail(
                 {(!sites.is_empty()).then(|| view! { <ModelLog rows=sites /> })}
                 {(!tools.is_empty()).then(|| view! { <ToolLog rows=tools /> })}
                 <section class="detail-panel thread-storage">
-                    <p class="hint">
-                        "Stored as entries.jsonl in the data directory, so "
-                        <code>{format!("dive chat --thread {id}")}</code>
-                        " resumes it too."
-                    </p>
                     <Button on_click=Callback::new(move |_| {
                         let id = reveal.clone();
                         spawn_local(async move {

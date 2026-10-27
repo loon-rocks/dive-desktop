@@ -1,11 +1,9 @@
 use super::conversation::ComposerField;
 use super::{ChatState, DEFAULT_AGENT};
 use crate::ds::icons::TypeIcon;
-use crate::ds::link::Opener;
 use crate::ds::Kind;
-use crate::plans::PlansState;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentSummary, DraftStart, Origin, PlanItem};
+use loon_dive_ipc::{AgentSummary, DraftStart};
 
 const BUILT_IN: &str = "Built-in";
 
@@ -43,11 +41,10 @@ pub const STARTERS: [Starter; 4] = [
 #[derive(Debug, Clone, PartialEq)]
 pub enum Quick {
     Agent { name: String, detail: String },
-    Plan { identifier: String, detail: String },
     Draft,
 }
 
-pub fn start_list(agents: &[AgentSummary], plans: &[PlanItem]) -> Vec<Quick> {
+pub fn start_list(agents: &[AgentSummary]) -> Vec<Quick> {
     let quick = |agent: &AgentSummary| Quick::Agent {
         name: agent.name.clone(),
         detail: agent.description.clone(),
@@ -63,16 +60,6 @@ pub fn start_list(agents: &[AgentSummary], plans: &[PlanItem]) -> Vec<Quick> {
             .filter(|agent| agent.name != DEFAULT_AGENT && agent.source != BUILT_IN)
             .take(4)
             .map(quick),
-    );
-    list.extend(
-        plans
-            .iter()
-            .filter(|plan| plan.origin != Origin::Builtin)
-            .take(3)
-            .map(|plan| Quick::Plan {
-                identifier: plan.identifier.clone(),
-                detail: plan.description.clone(),
-            }),
     );
     list.push(Quick::Draft);
     list
@@ -99,9 +86,8 @@ pub fn chat_blank(state: ChatState) -> bool {
 }
 
 #[component]
-pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
-    let opener = use_context::<Opener>();
-    let list = Memo::new(move |_| start_list(&state.agents.get(), &plans.browse.get().plans));
+pub fn ChatStart(state: ChatState) -> impl IntoView {
+    let list = Memo::new(move |_| start_list(&state.agents.get()));
     let focus = || {
         if let Some(input) = document().get_element_by_id("start-composer") {
             if let Ok(input) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(input) {
@@ -119,11 +105,6 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
             state.seed.set(None);
             state.agent.set(name);
             focus();
-        }
-        Quick::Plan { identifier, .. } => {
-            if let Some(Opener(open)) = opener {
-                open.run((Kind::Plan, identifier));
-            }
         }
         Quick::Draft => {
             state.seed.set(None);
@@ -165,15 +146,11 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
                     Kind::Agent,
                     view! { <span class="start-command-name">{name.clone()}</span> }.into_any(),
                     detail.clone(),
-                    Some(Signal::derive(move || !building() && state.agent.get() == chosen)),
+                    Some(Signal::derive(move || {
+                        !building() && state.agent.get() == chosen
+                    })),
                 )
             }
-            Quick::Plan { identifier, detail } => (
-                Kind::Plan,
-                view! { <span>"Run "<span class="start-command-name">{identifier.clone()}</span></span> }.into_any(),
-                detail.clone(),
-                None,
-            ),
             Quick::Draft => (
                 Kind::Agent,
                 view! { <span>"Build something new"</span> }.into_any(),
@@ -226,7 +203,6 @@ pub fn ChatStart(state: ChatState, plans: PlansState) -> impl IntoView {
                         let of = |keep: fn(&Quick) -> bool| indexed.iter().filter(|(_, pick)| keep(pick)).cloned().collect::<Vec<_>>();
                         view! {
                             {group("Agents", of(|pick| matches!(pick, Quick::Agent { .. })))}
-                            {group("Plans", of(|pick| matches!(pick, Quick::Plan { .. })))}
                             {group("Build", of(|pick| matches!(pick, Quick::Draft)))}
                         }
                     }}
@@ -305,50 +281,24 @@ mod tests {
         }
     }
 
-    fn plan(identifier: &str, origin: Origin) -> PlanItem {
-        serde_json::from_value(serde_json::json!({
-            "identifier": identifier,
-            "name": identifier,
-            "description": "",
-            "steps": 1,
-            "origin": origin,
-            "source": "",
-            "official": false,
-        }))
-        .unwrap()
-    }
-
     #[test]
     fn a_new_user_gets_the_default_agent_and_the_drafter() {
         let mut drafter = agent("agent_drafter");
         drafter.source = BUILT_IN.to_string();
-        let list = start_list(
-            &[agent(DEFAULT_AGENT), drafter],
-            &[plan("compose_plan", Origin::Builtin)],
-        );
+        let list = start_list(&[agent(DEFAULT_AGENT), drafter]);
         assert_eq!(list.len(), 2);
         assert_eq!(list[1], Quick::Draft);
     }
 
     #[test]
-    fn the_list_leads_with_the_default_agent_then_your_agents_and_plans_and_ends_on_the_drafter() {
-        let list = start_list(
-            &[agent("morning_brief"), agent(DEFAULT_AGENT)],
-            &[
-                plan("compose_plan", Origin::Builtin),
-                plan("daily_brief", Origin::User),
-            ],
-        );
-        assert_eq!(list.len(), 4);
+    fn the_list_leads_with_the_default_agent_then_your_agents_and_ends_on_the_drafter() {
+        let list = start_list(&[agent("morning_brief"), agent(DEFAULT_AGENT)]);
+        assert_eq!(list.len(), 3);
         assert!(matches!(&list[0], Quick::Agent { name, .. } if name == DEFAULT_AGENT));
         assert!(matches!(&list[1], Quick::Agent { name, .. } if name == "morning_brief"));
-        assert!(matches!(&list[2], Quick::Plan { identifier, .. } if identifier == "daily_brief"));
-        assert_eq!(list[3], Quick::Draft);
-        let crowded = start_list(
-            &["a", "b", "c", "d", "e"].map(agent),
-            &["p", "q", "r", "s"].map(|name| plan(name, Origin::User)),
-        );
-        assert_eq!(crowded.len(), 4 + 3 + 1);
+        assert_eq!(list[2], Quick::Draft);
+        let crowded = start_list(&["a", "b", "c", "d", "e"].map(agent));
+        assert_eq!(crowded.len(), 4 + 1);
     }
 
     #[test]

@@ -7,11 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 #[component]
-pub fn ChatPage(
-    state: ChatState,
-    plans: crate::plans::PlansState,
-    show_detail: Callback<()>,
-) -> impl IntoView {
+pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
     provide_context(state);
     provide_context(crate::shell::activity::TestApprovals(Callback::new(
         move |_| state.approve_tests(),
@@ -74,7 +70,7 @@ pub fn ChatPage(
             fallback=move || if state.seed.get().is_some_and(|start| start.is_edit()) {
                 view! { <super::start::DraftStartPage state /> }.into_any()
             } else {
-                view! { <super::start::ChatStart state plans /> }.into_any()
+                view! { <super::start::ChatStart state /> }.into_any()
             }
         >
         <section class="chat" aria-label="Chat">

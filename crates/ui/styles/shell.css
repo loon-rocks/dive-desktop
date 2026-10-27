@@ -2795,12 +2795,6 @@ button.side-group:hover {
   gap: 10px;
 }
 
-.thread-storage .hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-}
-
 .thread-storage .ds-button {
   justify-content: center;
   min-height: 44px;
