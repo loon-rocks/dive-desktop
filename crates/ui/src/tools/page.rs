@@ -4,7 +4,9 @@ use super::{
 use crate::agents::AgentsState;
 use crate::ds::button::Button;
 use crate::ds::fields::{FieldList, FieldRow};
+use crate::ds::group::BUILT_IN;
 use crate::ds::icons::{PackName, TypeIcon};
+use crate::ds::intro::SectionIntro;
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::Status;
 use crate::ds::status::StatusLabel;
@@ -68,7 +70,15 @@ pub fn ToolPage(
                 },
                 Some(Selection::Server(name)) => view! { <ServerView state name agents plans secrets open_secret /> }.into_any(),
                 Some(Selection::AddServer) => view! { <AddServer state secrets open_secret /> }.into_any(),
-                None => view! { <div class="placeholder"><h1>"Tools"</h1><span>"Pick a tool or an MCP server on the left."</span></div> }.into_any(),
+                None => view! {
+                    <SectionIntro
+                        kind=Kind::Tool
+                        builtin=Signal::derive(move || state.catalog.get().tools.iter().filter(|tool| tool.group == ToolGroup::Builtin).count())
+                        create=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Tool), ..Default::default() }))
+                        browse=Callback::new(move |_| state.groups.expand(BUILT_IN))
+                    />
+                }
+                .into_any(),
             }}
         </section>
     }

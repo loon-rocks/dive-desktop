@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Loon Dive is the desktop app for [Dive](https://github.com/loon-rocks/dive): Tauri 2 core plus a Leptos (wasm) UI, running Dive's engine in-process through `dive-runtime` over the same files the `graph` CLI reads (a project's `./.graph` layered over `~/.config/graph`). Repo: `ssh://git@code.home.davis.cool/loon.rocks/desktop.git` (Forgejo).
+Loon Dive is the desktop app for [Dive](https://github.com/loon-rocks/dive): Tauri 2 core plus a Leptos (wasm) UI, running Dive's engine in-process through `dive-runtime` over the same files the `dive` CLI reads (a project's `./.dive` layered over `~/.config/dive`). Repo: `ssh://git@code.home.davis.cool/loon.rocks/desktop.git` (Forgejo).
 
 ## Commands
 

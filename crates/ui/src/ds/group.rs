@@ -14,6 +14,10 @@ impl Groups {
         self.0.with(|keys| keys.iter().any(|k| k == key))
     }
 
+    pub fn expand(self, key: &str) {
+        self.0.update(|keys| keys.retain(|k| k != key));
+    }
+
     pub fn toggle(self, key: &str) {
         self.0.update(|keys| {
             if keys.iter().any(|k| k == key) {

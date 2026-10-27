@@ -12,6 +12,7 @@ pub mod group;
 pub mod header;
 pub mod icons;
 pub mod identity;
+pub mod intro;
 pub mod link;
 pub mod node;
 pub mod page;

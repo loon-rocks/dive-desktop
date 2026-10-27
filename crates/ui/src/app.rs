@@ -390,6 +390,13 @@ pub fn App() -> impl IntoView {
             save(panes::toggle(&settings.get_untracked(), pane));
         }
     };
+    Effect::new(move |before: Option<Section>| {
+        let now = current.get();
+        if panes::opens_left(before, now, settings.with_untracked(|s| s.left_pane)) {
+            toggle(Pane::Left);
+        }
+        now
+    });
     let reveal = move || {
         if !untrack(right) {
             toggle(Pane::Right);

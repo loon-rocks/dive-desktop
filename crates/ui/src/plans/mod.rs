@@ -8,7 +8,7 @@ pub mod shapes;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{Origin, PlanBrowse, PlanView, RecordedShape};
+use loon_dive_ipc::{PlanBrowse, PlanView, RecordedShape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanTab {
@@ -55,14 +55,8 @@ impl PlansState {
                 .selected
                 .get_untracked()
                 .filter(|id| browse.plans.iter().any(|p| &p.identifier == id));
-            let first = browse
-                .plans
-                .iter()
-                .find(|p| p.origin == Origin::User)
-                .or_else(|| browse.plans.first())
-                .map(|p| p.identifier.clone());
             self.browse.set(browse);
-            match keep.or(first) {
+            match keep {
                 Some(id) => self.open(id),
                 None => {
                     self.selected.set(None);

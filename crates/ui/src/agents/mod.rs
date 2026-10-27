@@ -42,12 +42,7 @@ impl AgentsState {
                 .selected
                 .get_untracked()
                 .filter(|name| agents.iter().any(|a| &a.name == name));
-            let first = agents
-                .iter()
-                .find(|a| a.origin == loon_dive_ipc::Origin::User)
-                .or_else(|| agents.first())
-                .map(|a| a.name.clone());
-            self.selected.set(keep.or(first));
+            self.selected.set(keep);
             self.agents.set(agents);
         });
     }

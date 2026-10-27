@@ -1,6 +1,6 @@
 # Dive
 
-A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's engine in-process (`dive-runtime`) over the same files the `graph` CLI reads: a project's `./.graph` layered over `~/.config/graph`.
+A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's engine in-process (`dive-runtime`) over the same files the `dive` CLI reads: a project's `./.dive` layered over `~/.config/dive`.
 
 ## What it does
 
@@ -18,7 +18,7 @@ A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's eng
 - **Everywhere:**
   - ⌘K jumps to any section, agent, plan, tool or thread;
   - ⌘B and ⌥⌘B hide the side panes;
-  - the workspace switcher opens any project folder, with `~/.config/graph` as the default.
+  - the workspace switcher opens any project folder, with `~/.config/dive` as the default.
 
 ## Run it
 
@@ -57,7 +57,7 @@ Dev builds copy everything the app prints, including panics and MCP servers' std
 
 ## Screenshots
 
-`mise run shots [script] [out]` builds a debug app, opens it, walks through a shot script and writes one PNG per shot and theme. The default script, `shots/all.toml`, covers every section, settings tab, the palette, hidden panes, the minimum window size and the design-system gallery, and opens `~/.config/graph` first, which makes it the app's most recent workspace.
+`mise run shots [script] [out]` builds a debug app, opens it, walks through a shot script and writes one PNG per shot and theme. The default script, `shots/all.toml`, covers every section, settings tab, the palette, hidden panes, the minimum window size and the design-system gallery, and opens `~/.config/dive` first, which makes it the app's most recent workspace.
 
 A script sets `workspace`, `width`, `height`, `themes`, `start_ms` and `settle_ms` at the top, then lists `[[shot]]` entries:
 

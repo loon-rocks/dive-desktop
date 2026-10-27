@@ -3,7 +3,9 @@ use super::network::NetworkView;
 use super::{AgentTab, AgentsState};
 use crate::ds::button::{Button, Variant};
 use crate::ds::fields::{FieldItem, FieldList, FieldRow};
+use crate::ds::group::BUILT_IN;
 use crate::ds::icons::{OfficialBadge, TypeIcon};
+use crate::ds::intro::SectionIntro;
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::used_by::UsedBySection;
 use crate::ds::yaml::Yaml;
@@ -47,16 +49,15 @@ pub fn AgentPage(
     view! {
         <section class="item-page" aria-label="Agents">
             {move || match state.current() {
-                None => {
-                    let any = !state.agents.get().is_empty();
-                    view! {
-                        <div class="placeholder">
-                            <h1>"Agents"</h1>
-                            <span>{if any { "Pick an agent on the left." } else { "No agents in this workspace yet." }}</span>
-                        </div>
-                    }
-                    .into_any()
+                None => view! {
+                    <SectionIntro
+                        kind=Kind::Agent
+                        builtin=Signal::derive(move || state.agents.get().iter().filter(|agent| agent.origin == Origin::Builtin).count())
+                        create=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Agent), ..Default::default() }))
+                        browse=Callback::new(move |_| state.groups.expand(BUILT_IN))
+                    />
                 }
+                .into_any(),
                 Some(agent) => {
                     let name = agent.name.clone();
                     let edit_name = agent.name.clone();

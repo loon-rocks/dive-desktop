@@ -8,8 +8,10 @@ use crate::agents::detail::kind_of;
 use crate::agents::AgentsState;
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
+use crate::ds::group::BUILT_IN;
 use crate::ds::icons::TypeIcon;
 use crate::ds::identity::TypeTile;
+use crate::ds::intro::SectionIntro;
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::{classes, ItemState, Status};
 use crate::ds::status::StatusLabel;
@@ -80,13 +82,16 @@ pub fn PlanPage(
         <section class="item-page" aria-label="Plans">
             {move || state.error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}
             {move || match state.view.get() {
-                None => view! {
-                    <div class="placeholder">
-                        <h1>"Plans"</h1>
-                        <span>{if state.browse.get().plans.is_empty() { "No plans in this workspace yet." } else { "Pick a plan on the left." }}</span>
-                    </div>
+                None if state.selected.with(Option::is_none) => view! {
+                    <SectionIntro
+                        kind=Kind::Plan
+                        builtin=Signal::derive(move || state.browse.get().plans.iter().filter(|plan| plan.origin == Origin::Builtin).count())
+                        create=Callback::new(move |_| start_draft.run(DraftStart { kind: Some(DraftKind::Plan), ..Default::default() }))
+                        browse=Callback::new(move |_| state.groups.expand(BUILT_IN))
+                    />
                 }
                 .into_any(),
+                None => ().into_any(),
                 Some(view) => plan_view(state, agents, view, validated, start_draft, tools, removing).into_any(),
             }}
         </section>

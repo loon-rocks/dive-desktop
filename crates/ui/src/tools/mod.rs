@@ -77,16 +77,12 @@ impl ToolsState {
         spawn_local(async move {
             match ipc::tool_catalog().await {
                 Ok(catalog) => {
-                    let first = catalog
-                        .tools
-                        .first()
-                        .map(|t| Selection::Tool(t.name.clone()));
                     let keep = self.selected.get_untracked().filter(|s| match s {
                         Selection::Tool(name) => catalog.tools.iter().any(|t| &t.name == name),
                         Selection::Server(name) => catalog.servers.iter().any(|s| &s.name == name),
                         Selection::AddServer => true,
                     });
-                    self.selected.set(keep.or(first));
+                    self.selected.set(keep);
                     self.catalog.set(catalog);
                 }
                 Err(problem) => self.error.set(Some(problem)),

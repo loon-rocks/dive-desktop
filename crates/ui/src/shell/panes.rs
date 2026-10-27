@@ -1,3 +1,4 @@
+use crate::section::Section;
 use loon_dive_ipc::Settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,13 +28,19 @@ pub fn right_width(window: f64, left: f64, pointer: f64) -> u32 {
         .round() as u32
 }
 
-pub type Detail = (crate::section::Section, Option<String>);
+pub type Detail = (Section, Option<String>);
 
 pub fn reveals(before: Option<&Detail>, now: &Detail, from_nothing: bool) -> bool {
     let Some((section, key)) = before else {
         return false;
     };
     *section == now.0 && now.1.is_some() && *key != now.1 && (key.is_some() || from_nothing)
+}
+
+pub fn opens_left(before: Option<Section>, now: Section, left_open: bool) -> bool {
+    !left_open
+        && before.is_some_and(|before| before != now)
+        && matches!(now, Section::Agents | Section::Plans | Section::Tools)
 }
 
 pub fn shortcut(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<Pane> {
@@ -67,8 +74,17 @@ mod tests {
     }
 
     #[test]
+    fn arriving_at_agents_plans_or_tools_opens_a_closed_left_pane() {
+        assert!(opens_left(Some(Section::Chats), Section::Agents, false));
+        assert!(opens_left(Some(Section::Agents), Section::Tools, false));
+        assert!(!opens_left(Some(Section::Chats), Section::Plans, true));
+        assert!(!opens_left(Some(Section::Plans), Section::Plans, false));
+        assert!(!opens_left(Some(Section::Agents), Section::Packs, false));
+        assert!(!opens_left(None, Section::Agents, false));
+    }
+
+    #[test]
     fn a_new_selection_in_the_same_section_reveals_the_detail_pane() {
-        use crate::section::Section;
         let step = |key: Option<&str>| (Section::Plans, key.map(str::to_string));
         assert!(reveals(Some(&step(Some("E1"))), &step(Some("E2")), false));
         assert!(reveals(Some(&step(None)), &step(Some("E2")), true));
