@@ -701,6 +701,12 @@ fn push_message(
 ) {
     match message {
         ChatMessage::User { .. } if author.starts_with("context:") => {}
+        ChatMessage::User { content, .. } if author.starts_with("error:") => {
+            views.push(EntryView::Failed {
+                author: author.trim_start_matches("error:").to_string(),
+                error: content.clone(),
+            })
+        }
         ChatMessage::User { content, images } => views.push(EntryView::User {
             text: content.clone(),
             at: Some(at),
@@ -827,6 +833,26 @@ mod tests {
 
     fn message(message: ChatMessage) -> EntryBody {
         EntryBody::Message { message }
+    }
+
+    #[test]
+    fn a_failed_turn_s_error_is_shown_as_its_agent_s_failure() {
+        let thread = vec![
+            entry(0, "user", message(ChatMessage::user("test it"))),
+            entry(
+                1,
+                "error:network_editor",
+                message(ChatMessage::user("LLM call failed: provider returned 400")),
+            ),
+        ];
+        let views = entries(&thread, &BTreeMap::new(), &BTreeMap::new());
+        assert_eq!(
+            views.last(),
+            Some(&EntryView::Failed {
+                author: "network_editor".into(),
+                error: "LLM call failed: provider returned 400".into(),
+            })
+        );
     }
 
     #[test]

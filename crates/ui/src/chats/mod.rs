@@ -759,6 +759,12 @@ impl ChatState {
                 self.seed.set(None);
                 self.selected.set(Some(id.clone()));
                 if let Ok(view) = ipc::thread(&id).await {
+                    if matches!(
+                        view.entries.last(),
+                        Some(loon_dive_ipc::EntryView::Failed { .. })
+                    ) {
+                        self.error.set(None);
+                    }
                     self.view.set(Some(view));
                 }
             }

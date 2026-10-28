@@ -55,6 +55,7 @@ pub enum Part {
     Text(String),
     Card(ToolCard),
     Subagent(Subagent),
+    Failed(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -316,6 +317,9 @@ pub fn group(spans: &Spans, entries: Vec<EntryView>) -> Vec<Block> {
                 seconds: seconds.or(Some(0.0)),
             })),
             EntryView::Agent { author, text } => turn(&mut blocks, &author).push(Part::Text(text)),
+            EntryView::Failed { author, error } => {
+                turn(&mut blocks, &author).push(Part::Failed(error))
+            }
         }
     }
     started(&mut blocks, spans);
@@ -379,6 +383,26 @@ mod tests {
             author: author.into(),
             text: text.into(),
         }
+    }
+
+    #[test]
+    fn a_saved_error_ends_its_agent_s_turn() {
+        let blocks = group(
+            &Spans::default(),
+            vec![
+                tool("network_editor", "test_network"),
+                EntryView::Failed {
+                    author: "network_editor".into(),
+                    error: "provider returned 400".into(),
+                },
+            ],
+        );
+        let [Block::Agent { parts, .. }] = blocks.as_slice() else {
+            panic!("{blocks:?}");
+        };
+        assert!(
+            matches!(parts.last(), Some(Part::Failed(error)) if error == "provider returned 400")
+        );
     }
 
     #[test]

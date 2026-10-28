@@ -213,6 +213,7 @@ fn render_block(key: String, block: Block, end: Option<TurnEnd>, spans: &Spans) 
                         Part::Text(text) => markdown_view(&text).into_any(),
                         Part::Card(card) => card_view(card),
                         Part::Subagent(run) => subagent_view(run),
+                        Part::Failed(error) => view! { <p class="run-error">{error}</p> }.into_any(),
                     }).collect_view()}
                     {end.map(|end| totals(end.stats.as_ref(), None, end.done))}
                 </div>

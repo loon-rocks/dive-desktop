@@ -32,7 +32,8 @@ pub fn participants(view: &ThreadView) -> Vec<String> {
         match entry {
             EntryView::Agent { author, .. }
             | EntryView::Tool { author, .. }
-            | EntryView::Model { author, .. } => add(author),
+            | EntryView::Model { author, .. }
+            | EntryView::Failed { author, .. } => add(author),
             EntryView::Handoff { from, to, .. } => {
                 add(from);
                 add(to);

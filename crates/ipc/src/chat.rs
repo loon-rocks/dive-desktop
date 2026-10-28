@@ -60,6 +60,10 @@ pub enum EntryView {
         author: String,
         text: String,
     },
+    Failed {
+        author: String,
+        error: String,
+    },
     Tool {
         id: String,
         author: String,
