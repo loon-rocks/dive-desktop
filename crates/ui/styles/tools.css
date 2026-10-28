@@ -158,10 +158,6 @@
   background: var(--surface);
 }
 
-.tool-error {
-  margin: 12px 24px 0;
-}
-
 .tool-head {
   display: flex;
   flex: none;

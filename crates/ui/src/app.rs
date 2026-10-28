@@ -18,7 +18,7 @@ use crate::settings::{SettingsPage, Tab};
 use crate::shell::nav::{Nav, NavRail};
 use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
-use crate::shell::screenshot::{ScreenshotNotice, Screenshots};
+use crate::shell::screenshot::Screenshots;
 use crate::shots;
 use crate::theme;
 use crate::tools::page::{ToolDetail, ToolPage};
@@ -38,15 +38,16 @@ pub fn App() -> impl IntoView {
     let ready = RwSignal::new(false);
     let activity = RwSignal::new(Vec::<ActivityItem>::new());
     let palette = Palette::new();
-    let screenshots = Screenshots::new();
+    let toasts = crate::ds::toast::Toasts::new();
+    let screenshots = Screenshots::new(toasts);
     let chats = ChatState::new();
     let agents = AgentsState::new();
     let plans = PlansState::new();
-    let tools = ToolsState::new();
+    let tools = ToolsState::new(toasts);
     let removing = crate::remove::Removing::new();
     let packs = PacksState::new();
     let settings_tab = RwSignal::new(Tab::General);
-    let secrets = SecretsState::new();
+    let secrets = SecretsState::new(toasts);
     provide_context(secrets);
     let models = crate::settings::models::ModelsState::new();
     let themes = theme::ThemesState::new();
@@ -144,11 +145,11 @@ pub fn App() -> impl IntoView {
                     errors: [
                         chats.error.get_untracked(),
                         plans.error.get_untracked(),
-                        tools.error.get_untracked(),
                         removing.error.get_untracked(),
                     ]
                     .into_iter()
                     .flatten()
+                    .chain(toasts.errors())
                     .collect(),
                     window: window_size(),
                 })
@@ -765,7 +766,7 @@ pub fn App() -> impl IntoView {
             />
             <crate::remove::RemoveDialog removing on_removed=refresh_items />
             <PaletteOverlay palette />
-            <ScreenshotNotice screenshots />
+            <crate::ds::toast::ToastStack toasts />
         </div>
     }
 }

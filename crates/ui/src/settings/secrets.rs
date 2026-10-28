@@ -22,18 +22,18 @@ pub struct SecretsState {
     pub selected: RwSignal<Option<String>>,
     pub ask: RwSignal<Option<Ask>>,
     pub revealed: RwSignal<Option<(String, String)>>,
-    pub error: RwSignal<Option<String>>,
+    pub toasts: crate::ds::toast::Toasts,
     pub last_saved: RwSignal<Option<String>>,
 }
 
 impl SecretsState {
-    pub fn new() -> Self {
+    pub fn new(toasts: crate::ds::toast::Toasts) -> Self {
         Self {
             view: RwSignal::new(SecretsView::default()),
             selected: RwSignal::new(None),
             ask: RwSignal::new(None),
             revealed: RwSignal::new(None),
-            error: RwSignal::new(None),
+            toasts,
             last_saved: RwSignal::new(None),
         }
     }
@@ -54,7 +54,6 @@ impl SecretsState {
         self.selected
             .set(keep.or_else(|| view.secrets.first().map(|s| s.name.clone())));
         self.view.set(view);
-        self.error.set(None);
     }
 
     pub fn current(self) -> Option<SecretItem> {
@@ -94,7 +93,9 @@ impl SecretsState {
                         self.revealed.set(None);
                     }
                 }
-                Err(message) => self.error.set(Some(message)),
+                Err(message) => self
+                    .toasts
+                    .error(format!("Couldn't reveal {name}"), message),
             }
         });
     }
@@ -110,7 +111,9 @@ impl SecretsState {
         spawn_local(async move {
             match ipc::remove_secret(&name, scope).await {
                 Ok(next) => self.apply(next),
-                Err(message) => self.error.set(Some(message)),
+                Err(message) => self
+                    .toasts
+                    .error(format!("Couldn't remove {name}"), message),
             }
         });
     }
@@ -119,7 +122,9 @@ impl SecretsState {
         spawn_local(async move {
             match ipc::keep_env_secret(&name, scope).await {
                 Ok(next) => self.apply(next),
-                Err(message) => self.error.set(Some(message)),
+                Err(message) => self
+                    .toasts
+                    .error(format!("Couldn't update {name}"), message),
             }
         });
     }
@@ -254,7 +259,6 @@ pub fn SecretsTab(state: SecretsState) -> impl IntoView {
         {move || (!state.view.get().store_available).then(|| view! {
             <p class="run-error">{format!("The Keychain isn't available: {}", state.view.get().store_reason.unwrap_or_default())}</p>
         })}
-        {move || state.error.get().map(|message| view! { <p class="run-error">{message}</p> })}
         <ul class="secret-list" aria-label="Secrets this project uses">
             {move || {
                 let secrets = state.view.get().secrets;
@@ -501,7 +505,6 @@ pub fn SecretDetail(state: SecretsState) -> impl IntoView {
                         <span>{text}</span>
                     </div>
                 })}
-                {move || state.error.get().map(|message| view! { <p class="run-error">{message}</p> })}
                 <section class="secret-section">
                     <h3>"Value"</h3>
                     {match secret.in_use {

@@ -62,7 +62,6 @@ pub fn ToolPage(
     secrets.reload();
     view! {
         <section class="item-page" aria-label="Tools">
-            {move || state.error.get().map(|problem| view! { <p class="run-error tool-error">{problem}</p> })}
             {move || match state.selected.get() {
                 Some(Selection::Tool(name)) => match state.find(&name) {
                     Some(tool) => view! { <ToolView state tool start_draft agents plans open_pack secrets open_secret removing /> }.into_any(),
@@ -398,9 +397,14 @@ fn ServerView(
         let name = name.clone();
         Callback::new(move |_: ()| state.connect(name.clone()))
     };
+    let removing_server = RwSignal::new(false);
     let remove = {
         let name = name.clone();
         Callback::new(move |_: ()| {
+            if removing_server.get_untracked() {
+                return;
+            }
+            removing_server.set(true);
             let name = name.clone();
             spawn_local(async move {
                 match ipc::remove_mcp_server(&name).await {
@@ -408,8 +412,11 @@ fn ServerView(
                         state.set_catalog(catalog);
                         state.selected.set(None);
                     }
-                    Err(problem) => state.error.set(Some(problem)),
+                    Err(problem) => state
+                        .toasts
+                        .error(format!("Couldn't remove {name}"), problem),
                 }
+                removing_server.set(false);
             });
         })
     };
@@ -429,7 +436,7 @@ fn ServerView(
                         }}
                     </span>
                     <Button on_click=connect>"Test connection"</Button>
-                    <button type="button" class="ds-button secondary danger" on:click=move |_| remove.run(())>"Remove server"</button>
+                    <button type="button" class="ds-button secondary danger" disabled=move || removing_server.get() on:click=move |_| remove.run(())>"Remove server"</button>
                 </header>
                 <div class="tool-body">
                     <div class="tool-overview">

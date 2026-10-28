@@ -1,10 +1,8 @@
-use crate::ds::button::Button;
+use crate::ds::toast::{Action, Toasts};
 use crate::ipc;
 use crate::timing::{next_frame, sleep};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-
-const SHOWN_MS: u32 = 6000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capture {
@@ -21,63 +19,52 @@ impl Capture {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Outcome {
-    Saved(Capture, String),
-    Failed(Capture, String),
-}
-
 #[derive(Clone, Copy)]
 pub struct Screenshots {
-    pub outcome: RwSignal<Option<Outcome>>,
-    shown: RwSignal<u64>,
+    toasts: Toasts,
 }
 
 impl Screenshots {
-    pub fn new() -> Self {
-        Self {
-            outcome: RwSignal::new(None),
-            shown: RwSignal::new(0),
-        }
+    pub fn new(toasts: Toasts) -> Self {
+        Self { toasts }
     }
 
     pub fn take(self) {
-        self.outcome.set(None);
         spawn_local(async move {
             next_frame().await;
             next_frame().await;
             sleep(50).await;
             let file = file_name(&js_sys::Date::new_0());
-            let outcome = match ipc::take_screenshot(&file).await {
-                Ok(path) => Outcome::Saved(Capture::Screenshot, path),
-                Err(problem) => Outcome::Failed(Capture::Screenshot, problem),
-            };
-            self.show(outcome);
+            self.report(Capture::Screenshot, ipc::take_screenshot(&file).await);
         });
     }
 
     pub fn snapshot(self, ui: loon_dive_ipc::UiState) {
-        self.outcome.set(None);
         spawn_local(async move {
             let file = snapshot_name(&js_sys::Date::new_0());
-            let outcome = match ipc::capture_snapshot(&file, &ui).await {
-                Ok(path) => Outcome::Saved(Capture::Snapshot, path),
-                Err(problem) => Outcome::Failed(Capture::Snapshot, problem),
-            };
-            self.show(outcome);
+            self.report(Capture::Snapshot, ipc::capture_snapshot(&file, &ui).await);
         });
     }
 
-    fn show(self, outcome: Outcome) {
-        let generation = self.shown.get_untracked() + 1;
-        self.shown.set(generation);
-        self.outcome.set(Some(outcome));
-        spawn_local(async move {
-            sleep(SHOWN_MS).await;
-            if self.shown.get_untracked() == generation {
-                self.outcome.set(None);
-            }
-        });
+    fn report(self, capture: Capture, outcome: Result<String, String>) {
+        match outcome {
+            Ok(path) => self.toasts.success(
+                format!("{} saved", capture.label()),
+                Some(Action {
+                    label: "Show in Finder".to_string(),
+                    run: Callback::new(move |_| {
+                        let path = path.clone();
+                        spawn_local(async move {
+                            let _ = ipc::reveal_screenshot(&path).await;
+                        });
+                    }),
+                }),
+            ),
+            Err(problem) => self.toasts.error(
+                format!("Couldn't save the {}", capture.label().to_lowercase()),
+                problem,
+            ),
+        }
     }
 }
 
@@ -102,35 +89,6 @@ pub fn snapshot_name(now: &js_sys::Date) -> String {
 
 pub fn stamped(year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> String {
     format!("Dive {year:04}-{month:02}-{day:02} at {hour:02}.{minute:02}.{second:02}.png")
-}
-
-#[component]
-pub fn ScreenshotNotice(screenshots: Screenshots) -> impl IntoView {
-    move || {
-        screenshots.outcome.get().map(|outcome| match outcome {
-            Outcome::Saved(capture, path) => {
-                let reveal = path.clone();
-                view! {
-                    <div class="screenshot-notice" role="status">
-                        <span class="screenshot-notice-text">{format!("{} saved", capture.label())}</span>
-                        <Button on_click=Callback::new(move |_| {
-                            let path = reveal.clone();
-                            spawn_local(async move {
-                                let _ = ipc::reveal_screenshot(&path).await;
-                            });
-                        })>"Show in Finder"</Button>
-                    </div>
-                }
-                .into_any()
-            }
-            Outcome::Failed(capture, problem) => view! {
-                <div class="screenshot-notice failed" role="alert">
-                    <span class="screenshot-notice-text">{format!("{} failed: {problem}", capture.label())}</span>
-                </div>
-            }
-            .into_any(),
-        })
-    }
 }
 
 #[cfg(test)]

@@ -28,21 +28,21 @@ pub struct ToolsState {
     pub selected: RwSignal<Option<Selection>>,
     pub connections: RwSignal<BTreeMap<String, McpConnection>>,
     pub connecting: RwSignal<Option<String>>,
-    pub error: RwSignal<Option<String>>,
+    pub toasts: crate::ds::toast::Toasts,
     pub tab: RwSignal<ToolTab>,
     pub trial: RwSignal<Option<String>>,
     pub open_packs: RwSignal<Vec<String>>,
 }
 
 impl ToolsState {
-    pub fn new() -> Self {
+    pub fn new(toasts: crate::ds::toast::Toasts) -> Self {
         Self {
             groups: crate::ds::group::Groups::new(),
             catalog: RwSignal::new(ToolCatalog::default()),
             selected: RwSignal::new(None),
             connections: RwSignal::new(BTreeMap::new()),
             connecting: RwSignal::new(None),
-            error: RwSignal::new(None),
+            toasts,
             tab: RwSignal::new(ToolTab::Overview),
             trial: RwSignal::new(None),
             open_packs: RwSignal::new(Vec::new()),
@@ -85,7 +85,7 @@ impl ToolsState {
                     self.selected.set(keep);
                     self.catalog.set(catalog);
                 }
-                Err(problem) => self.error.set(Some(problem)),
+                Err(problem) => self.toasts.error("Couldn't load tools", problem),
             }
         });
     }

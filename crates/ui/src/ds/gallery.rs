@@ -14,6 +14,7 @@ use super::state::ItemState;
 use super::state::Status;
 use super::status::StatusLabel;
 use super::tag::Tag;
+use super::toast::{preview, ToastCards};
 use super::Kind;
 use leptos::prelude::*;
 
@@ -57,6 +58,11 @@ fn ThemeColumn(theme: &'static str) -> impl IntoView {
                     after="steps:\n  - id: search\n    input:\n      time_range: \"{{input.time_range | default: null}}\"\n"
                     label="scored_search.yaml"
                 />
+            </Board>
+            <Board title="Toasts">
+                <div class="gallery-toasts">
+                    <ToastCards toasts=preview() />
+                </div>
             </Board>
             <Board title="Tags and badges">
                 <div class="gallery-row">

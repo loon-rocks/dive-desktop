@@ -22,6 +22,7 @@ pub mod source;
 pub mod state;
 pub mod status;
 pub mod tag;
+pub mod toast;
 pub mod trail;
 pub mod used_by;
 pub mod yaml;
