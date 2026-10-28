@@ -312,8 +312,32 @@ struct SignInArgs<'a> {
 pub async fn mcp_sign_in(
     server: &str,
     scope: Option<loon_dive_ipc::SignInScope>,
-) -> Result<String, String> {
+) -> Result<loon_dive_ipc::SignInStart, String> {
     invoke("mcp_sign_in", &SignInArgs { server, scope }).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppArgs<'a> {
+    server: &'a str,
+    client_id: &'a str,
+    client_secret: &'a str,
+}
+
+pub async fn mcp_set_app(
+    server: &str,
+    client_id: &str,
+    client_secret: &str,
+) -> Result<ToolCatalog, String> {
+    invoke(
+        "mcp_set_app",
+        &AppArgs {
+            server,
+            client_id,
+            client_secret,
+        },
+    )
+    .await
 }
 
 pub async fn mcp_sign_in_finish(server: &str) -> Result<ToolCatalog, String> {

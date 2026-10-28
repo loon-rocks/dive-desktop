@@ -202,6 +202,7 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
             span: Some(span),
             input: Vec::new(),
             error: None,
+            needs_sign_in: None,
             output: Vec::new(),
         });
     };

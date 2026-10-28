@@ -1020,3 +1020,51 @@
   background: var(--failed-surface);
   color: var(--ink);
 }
+
+.turn-sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 520px;
+  padding: 10px 12px;
+  border: 1px solid var(--missing-border);
+  border-radius: var(--radius);
+  background: var(--missing-surface);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.turn-sign-in-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sign-in-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sign-in-field input {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sign-in-field small {
+  font-weight: 400;
+  color: var(--muted);
+}

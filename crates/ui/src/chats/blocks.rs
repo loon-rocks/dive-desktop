@@ -56,6 +56,7 @@ pub enum Part {
     Card(ToolCard),
     Subagent(Subagent),
     Failed(String),
+    SignIn(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -271,6 +272,7 @@ pub fn group(spans: &Spans, entries: Vec<EntryView>) -> Vec<Block> {
                 span,
                 input,
                 error,
+                needs_sign_in,
                 output,
             } => {
                 add_call(
@@ -288,6 +290,15 @@ pub fn group(spans: &Spans, entries: Vec<EntryView>) -> Vec<Block> {
                         output,
                     },
                 );
+                if let Some(server) = needs_sign_in {
+                    let parts = turn(&mut blocks, &author);
+                    if !parts
+                        .iter()
+                        .any(|part| matches!(part, Part::SignIn(named) if named == &server))
+                    {
+                        parts.push(Part::SignIn(server));
+                    }
+                }
                 if let Some(card) = card {
                     let part = match card {
                         ToolCard::Reply { text } if text.trim().is_empty() => continue,
@@ -374,6 +385,7 @@ mod tests {
             span: None,
             input: Vec::new(),
             error: None,
+            needs_sign_in: None,
             output: Vec::new(),
         }
     }
@@ -383,6 +395,40 @@ mod tests {
             author: author.into(),
             text: text.into(),
         }
+    }
+
+    #[test]
+    fn calls_that_need_sign_in_add_one_sign_in_card_per_server() {
+        let needs = |id: &str| {
+            let mut call = tool("chat", id);
+            if let EntryView::Tool {
+                state,
+                error,
+                needs_sign_in,
+                ..
+            } = &mut call
+            {
+                *state = ToolCallState::Failed;
+                *error = Some("mcp server 'linear' needs sign-in".into());
+                *needs_sign_in = Some("linear".into());
+            }
+            call
+        };
+        let blocks = group(
+            &Spans::default(),
+            vec![needs("linear__list_issues"), needs("linear__get_issue")],
+        );
+        let Some(Block::Agent { parts, .. }) = blocks.last() else {
+            panic!("expected an agent turn");
+        };
+        let sign_ins: Vec<&str> = parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::SignIn(server) => Some(server.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sign_ins, vec!["linear"]);
     }
 
     #[test]
@@ -492,6 +538,7 @@ mod tests {
             span: None,
             input: Vec::new(),
             error: None,
+            needs_sign_in: None,
             output: Vec::new(),
         };
         let interview = ToolCard::Interview {

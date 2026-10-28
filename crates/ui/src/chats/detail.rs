@@ -815,6 +815,7 @@ mod tests {
                     span: None,
                     input: Vec::new(),
                     error: None,
+                    needs_sign_in: None,
                     output: Vec::new(),
                 },
                 EntryView::Handoff {

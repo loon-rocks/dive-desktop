@@ -1,5 +1,5 @@
 use dive_runtime::runtime::{Runtime, Workspace};
-use loon_dive_ipc::{McpSignIn, SignInScope};
+use loon_dive_ipc::{McpSignIn, SignInScope, SignInStart};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use tokio::task::JoinHandle;
 
 #[derive(Default)]
 pub struct SignIns {
-    waiting: Mutex<HashMap<String, JoinHandle<Result<(), String>>>>,
+    waiting: Mutex<HashMap<String, JoinHandle<anyhow::Result<()>>>>,
     cancels: Mutex<HashMap<String, oneshot::Sender<()>>>,
 }
 
@@ -37,7 +37,7 @@ impl SignIns {
         root: PathBuf,
         server: String,
         scope: Option<SignInScope>,
-    ) -> Result<String, String> {
+    ) -> Result<SignInStart, String> {
         self.cancel(&server).await;
         let (address_tx, address_rx) = oneshot::channel::<String>();
         let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
@@ -63,19 +63,23 @@ impl SignIns {
             )
             .await
             .map(|_| ())
-            .map_err(|error| format!("{error:#}"))
         });
         match address_rx.await {
             Ok(address) => {
                 self.waiting.lock().await.insert(server.clone(), task);
                 self.cancels.lock().await.insert(server, cancel_tx);
-                Ok(address)
+                Ok(SignInStart::Opened { address })
             }
-            Err(_) => Err(match task.await {
-                Ok(Err(problem)) => problem,
-                Ok(Ok(())) => "the sign-in ended before opening the browser".to_string(),
-                Err(error) => error.to_string(),
-            }),
+            Err(_) => match task.await {
+                Ok(Err(error)) if error.downcast_ref::<dive_mcp::NeedsApp>().is_some() => {
+                    Ok(SignInStart::NeedsApp {
+                        callback: dive_mcp::APP_CALLBACK.to_string(),
+                    })
+                }
+                Ok(Err(error)) => Err(format!("{error:#}")),
+                Ok(Ok(())) => Err("the sign-in ended before opening the browser".to_string()),
+                Err(error) => Err(error.to_string()),
+            },
         }
     }
 
@@ -88,7 +92,7 @@ impl SignIns {
             .ok_or_else(|| format!("no sign-in to {server} is waiting"))?;
         let result = task.await.map_err(|error| error.to_string());
         self.cancels.lock().await.remove(server);
-        result?
+        result?.map_err(|error| format!("{error:#}"))
     }
 
     pub async fn cancel(&self, server: &str) {

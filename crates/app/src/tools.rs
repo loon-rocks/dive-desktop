@@ -439,6 +439,60 @@ pub fn add_server(path: &Path, server: &NewMcpServer) -> Result<()> {
     Ok(())
 }
 
+pub fn app_secret_name(server: &str) -> String {
+    let mut name: String = server
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if name.starts_with(|ch: char| ch.is_ascii_digit()) {
+        name.insert(0, '_');
+    }
+    format!("{name}_OAUTH_SECRET")
+}
+
+pub fn set_app(root: &Path, server: &str, client_id: &str, client_secret: &str) -> Result<()> {
+    let path = defining_layer(root, server)
+        .with_context(|| format!("{server} isn't defined in this workspace's config files"))?;
+    let client_id = client_id.trim();
+    anyhow::ensure!(!client_id.is_empty(), "the client ID is empty");
+    let secret = (!client_secret.trim().is_empty()).then(|| app_secret_name(server));
+    if let Some(name) = &secret {
+        let scope = if path == global_config() {
+            loon_dive_ipc::SecretScope::Shared
+        } else {
+            loon_dive_ipc::SecretScope::Project
+        };
+        crate::secrets::set(root, name, client_secret.trim(), scope)?;
+    }
+    write_app(&path, server, client_id, secret.as_deref())
+}
+
+fn write_app(path: &Path, server: &str, client_id: &str, secret: Option<&str>) -> Result<()> {
+    let raw =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut doc: toml_edit::DocumentMut = raw
+        .parse()
+        .with_context(|| format!("parsing {}", path.display()))?;
+    let entry = doc
+        .get_mut("mcp")
+        .and_then(|mcp| mcp.get_mut(server))
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .with_context(|| format!("[mcp.{server}] isn't a table in {}", path.display()))?;
+    let mut app = toml_edit::Table::new();
+    app.insert("client_id", toml_edit::value(client_id));
+    if let Some(name) = secret {
+        app.insert("client_secret", toml_edit::value(format!("${{{name}}}")));
+    }
+    entry.insert("oauth", toml_edit::Item::Table(app));
+    std::fs::write(path, doc.to_string()).with_context(|| format!("writing {}", path.display()))
+}
+
 pub fn remove_server(path: &Path, name: &str) -> Result<()> {
     let text =
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
@@ -517,6 +571,37 @@ mod tests {
         assert!(!valid_server_name("Linear"));
         assert!(!valid_server_name("a__b"));
         assert!(!valid_server_name(""));
+    }
+
+    #[test]
+    fn an_app_goes_under_the_servers_oauth_table_with_its_secret_as_a_reference() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "# mine\n[mcp.github]\nurl = \"https://api.githubcopilot.com/mcp/\"\n",
+        )
+        .unwrap();
+        write_app(&path, "github", "Ov23liApp", Some("GITHUB_OAUTH_SECRET")).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.starts_with("# mine\n"));
+        let table: toml::Table = written.parse().unwrap();
+        assert_eq!(
+            table["mcp"]["github"]["oauth"]["client_id"].as_str(),
+            Some("Ov23liApp")
+        );
+        assert_eq!(
+            table["mcp"]["github"]["oauth"]["client_secret"].as_str(),
+            Some("${GITHUB_OAUTH_SECRET}")
+        );
+        assert!(write_app(&path, "ghost", "x", None).is_err());
+    }
+
+    #[test]
+    fn app_secrets_are_named_after_the_server() {
+        assert_eq!(app_secret_name("github"), "GITHUB_OAUTH_SECRET");
+        assert_eq!(app_secret_name("my-gh.2"), "MY_GH_2_OAUTH_SECRET");
+        assert_eq!(app_secret_name("9x"), "_9X_OAUTH_SECRET");
     }
 
     #[test]

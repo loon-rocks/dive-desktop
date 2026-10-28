@@ -280,7 +280,13 @@ pub fn error_text(content: &serde_json::Value) -> String {
     let text = match content {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Object(fields) => match fields.get("error") {
-            Some(serde_json::Value::String(text)) if fields.len() == 1 => text.clone(),
+            Some(serde_json::Value::String(text))
+                if fields
+                    .keys()
+                    .all(|key| key == "error" || key == "needs_sign_in") =>
+            {
+                text.clone()
+            }
             _ => return arguments_yaml(content).unwrap_or_default(),
         },
         other => return arguments_yaml(other).unwrap_or_else(|| other.to_string()),
@@ -734,6 +740,7 @@ fn push_message(
                 span: None,
                 input: value_fields(&call.arguments),
                 error: None,
+                needs_sign_in: None,
                 output: Vec::new(),
             }));
         }
@@ -752,11 +759,13 @@ fn push_message(
                 ms,
                 card,
                 error,
+                needs_sign_in,
                 output,
                 ..
             }) = pending
             {
                 *error = is_error.then(|| error_text(content));
+                *needs_sign_in = content["needs_sign_in"].as_str().map(str::to_string);
                 if !*is_error {
                     *output = value_fields(content);
                 }
@@ -1361,6 +1370,12 @@ mod tests {
         assert_eq!(
             error_text(&json!({"error": "tool transport failed"})),
             "tool transport failed"
+        );
+        assert_eq!(
+            error_text(
+                &json!({"error": "mcp server 'linear' needs sign-in", "needs_sign_in": "linear"})
+            ),
+            "mcp server 'linear' needs sign-in"
         );
     }
 

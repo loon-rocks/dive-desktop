@@ -214,6 +214,7 @@ fn render_block(key: String, block: Block, end: Option<TurnEnd>, spans: &Spans) 
                         Part::Card(card) => card_view(card),
                         Part::Subagent(run) => subagent_view(run),
                         Part::Failed(error) => view! { <p class="run-error">{error}</p> }.into_any(),
+                        Part::SignIn(server) => sign_in_notice(server),
                     }).collect_view()}
                     {end.map(|end| totals(end.stats.as_ref(), None, end.done))}
                 </div>
@@ -221,6 +222,23 @@ fn render_block(key: String, block: Block, end: Option<TurnEnd>, spans: &Spans) 
             .into_any()
         }
     }
+}
+
+fn sign_in_notice(server: String) -> AnyView {
+    let opener = use_context::<crate::tools::SignInOpener>();
+    let target = server.clone();
+    view! {
+        <div class="turn-sign-in" role="status">
+            <span class="turn-sign-in-head"><span class="server-dot sign-in" aria-hidden="true"></span>{format!("{server} needs sign-in")}</span>
+            <span>{format!("A call to {server} couldn't run because it isn't signed in here. Sign in, then send your message again.")}</span>
+            {opener.map(|opener| view! {
+                <span class="sign-in-actions">
+                    <button type="button" class="ds-button primary small" on:click=move |_| opener.0.run(target.clone())>{format!("Sign in to {server}")}</button>
+                </span>
+            })}
+        </div>
+    }
+    .into_any()
 }
 
 fn user_message(text: String, images: Vec<String>) -> AnyView {

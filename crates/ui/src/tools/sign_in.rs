@@ -9,6 +9,7 @@ pub enum Stage {
     Waiting(Option<String>),
     Failed(String),
     Needed(NeedsSignIn),
+    NeedsApp(String),
 }
 
 pub fn stage(state: ToolsState, server: &str) -> Option<Stage> {
@@ -17,6 +18,9 @@ pub fn stage(state: ToolsState, server: &str) -> Option<Stage> {
     }
     if let Some(problem) = state.sign_in_failures.get().get(server).cloned() {
         return Some(Stage::Failed(problem));
+    }
+    if let Some(callback) = state.apps_needed.get().get(server).cloned() {
+        return Some(Stage::NeedsApp(callback));
     }
     state
         .connections
@@ -32,6 +36,7 @@ pub fn headline(stage: &Stage) -> &'static str {
         Stage::Failed(_) => "Sign-in failed",
         Stage::Needed(NeedsSignIn::First) => "Needs sign-in",
         Stage::Needed(NeedsSignIn::Expired) => "Sign-in expired",
+        Stage::NeedsApp(_) => "Needs an OAuth app",
     }
 }
 
@@ -44,7 +49,7 @@ pub fn header(stage: Stage) -> AnyView {
             <span class="server-live failed"><span class="server-dot failed" aria-hidden="true"></span>{headline(&stage)}</span>
         }
         .into_any(),
-        Stage::Needed(_) => view! {
+        Stage::Needed(_) | Stage::NeedsApp(_) => view! {
             <span class="server-live sign-in"><span class="server-dot sign-in" aria-hidden="true"></span>{headline(&stage)}</span>
         }
         .into_any(),
@@ -109,6 +114,62 @@ pub fn SignInCard(state: ToolsState, server: McpServerInfo, stage: Stage) -> imp
                     <span class="server-error">{problem}</span>
                     <span class="sign-in-actions">
                         <button type="button" class="ds-button primary" on:click=move |_| again(None)>"Try again"</button>
+                    </span>
+                </div>
+            }
+            .into_any()
+        }
+        Stage::NeedsApp(callback) => {
+            let client_id = RwSignal::new(String::new());
+            let client_secret = RwSignal::new(String::new());
+            let copied = callback.clone();
+            let save = {
+                let name = name.clone();
+                move |_| {
+                    state.save_app(
+                        name.clone(),
+                        client_id.get_untracked(),
+                        client_secret.get_untracked(),
+                    )
+                }
+            };
+            view! {
+                <div class="server-card needs-sign-in">
+                    <span class="server-card-head"><span class="server-dot sign-in" aria-hidden="true"></span><b>{title}</b></span>
+                    <span>{format!("{name}'s sign-in doesn't let apps register themselves. Create an OAuth app in its developer settings with this callback URL, then paste its details here.")}</span>
+                    <span class="sign-in-link">
+                        <code>{callback}</code>
+                        <button type="button" class="ds-button secondary small" on:click=move |_| copy(&copied)>"Copy"</button>
+                    </span>
+                    <label class="sign-in-field">
+                        <span>"Client ID"</span>
+                        <input
+                            id="sign-in-client-id"
+                            type="text"
+                            autocomplete="off"
+                            spellcheck="false"
+                            prop:value=move || client_id.get()
+                            on:input=move |event| client_id.set(event_target_value(&event))
+                        />
+                    </label>
+                    <label class="sign-in-field">
+                        <span>"Client secret"</span>
+                        <input
+                            id="sign-in-client-secret"
+                            type="password"
+                            autocomplete="off"
+                            prop:value=move || client_secret.get()
+                            on:input=move |event| client_secret.set(event_target_value(&event))
+                        />
+                        <small>"Saved as a secret, not in the server's config file."</small>
+                    </label>
+                    <span class="sign-in-actions">
+                        <button
+                            type="button"
+                            class="ds-button primary"
+                            disabled=move || client_id.get().trim().is_empty()
+                            on:click=save
+                        >"Save and sign in"</button>
                     </span>
                 </div>
             }

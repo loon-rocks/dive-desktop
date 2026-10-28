@@ -132,7 +132,7 @@ enum Line {
     Agent(&'static str),
     Tool(&'static str, Option<bool>),
     Card(&'static str, ToolCard),
-    Subagent(EntryView),
+    Subagent(Box<EntryView>),
 }
 
 fn agent(text: &'static str) -> Line {
@@ -370,6 +370,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     span: Some(span),
                     input: Vec::new(),
                     error: None,
+                    needs_sign_in: None,
                     output: Vec::new(),
                 });
             }
@@ -391,12 +392,13 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                     span: Some(span),
                     input: Vec::new(),
                     error: None,
+                    needs_sign_in: None,
                     output: Vec::new(),
                 });
             }
             Line::Subagent(run) => {
                 turn_open = true;
-                if let EntryView::Subagent { agent, seconds, .. } = &run {
+                if let EntryView::Subagent { agent, seconds, .. } = run.as_ref() {
                     ids += 1;
                     let ms = (seconds.unwrap_or(0.0) * 1000.0) as i64;
                     let parent = trace.parent();
@@ -460,10 +462,11 @@ fn thread(lines: Vec<Line>) -> ThreadView {
                         span: Some(span),
                         input: Vec::new(),
                         error: None,
+                        needs_sign_in: None,
                         output: Vec::new(),
                     });
                 }
-                entries.push(run);
+                entries.push(*run);
             }
         }
     }
@@ -537,7 +540,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
     };
     let subagent =
         |agent: &str, node: &str, tools: &[&str], status: &str, summary: &str, seconds: f64| {
-            Line::Subagent(EntryView::Subagent {
+            Line::Subagent(Box::new(EntryView::Subagent {
                 caller: DRAFTER.into(),
                 agent: agent.into(),
                 finished: true,
@@ -548,7 +551,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                 summary: Some(summary.into()),
                 is_error: false,
                 seconds: Some(seconds),
-            })
+            }))
         };
     Some(match name {
         "empty" => (DraftNetwork::default(), thread(Vec::new())),

@@ -82,6 +82,8 @@ pub enum EntryView {
         #[serde(default)]
         error: Option<String>,
         #[serde(default)]
+        needs_sign_in: Option<String>,
+        #[serde(default)]
         output: Vec<ValueField>,
     },
     Handoff {
@@ -252,6 +254,7 @@ mod tests {
                         ..Default::default()
                     }],
                     error: None,
+                    needs_sign_in: Some("linear".to_string()),
                     output: Vec::new(),
                 },
             ],

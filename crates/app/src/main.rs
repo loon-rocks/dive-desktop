@@ -467,7 +467,7 @@ async fn mcp_sign_in(
     sign_ins: State<'_, Arc<sign_in::SignIns>>,
     server: String,
     scope: Option<loon_dive_ipc::SignInScope>,
-) -> Result<String, String> {
+) -> Result<loon_dive_ipc::SignInStart, String> {
     let runtime = open_runtime(&shell).await?;
     sign_ins
         .start(runtime, shell.root().await, server, scope)
@@ -497,6 +497,21 @@ async fn mcp_sign_in_cancel(
 ) -> Result<(), String> {
     sign_ins.cancel(&server).await;
     Ok(())
+}
+
+#[tauri::command]
+async fn mcp_set_app(
+    shell: State<'_, Shell>,
+    server: String,
+    client_id: String,
+    client_secret: String,
+) -> Result<ToolCatalog, String> {
+    let root = shell.root().await;
+    tools::set_app(&root, &server, &client_id, &client_secret)
+        .map_err(|error| format!("{error:#}"))?;
+    shell.open(Some(root.clone())).await;
+    let runtime = open_runtime(&shell).await?;
+    tools::catalog(&runtime, &root).map_err(|error| format!("{error:#}"))
 }
 
 #[tauri::command]
@@ -1077,6 +1092,7 @@ fn main() {
             mcp_sign_in_finish,
             mcp_sign_in_cancel,
             mcp_sign_out,
+            mcp_set_app,
             try_tool,
             add_mcp_server,
             remove_mcp_server,

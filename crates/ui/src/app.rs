@@ -59,6 +59,13 @@ pub fn App() -> impl IntoView {
     provide_context(crate::chats::turn::OpenGroups(RwSignal::new(
         std::collections::HashSet::new(),
     )));
+    provide_context(crate::tools::SignInOpener(Callback::new(
+        move |server: String| {
+            tools.select(crate::tools::Selection::Server(server.clone()));
+            current.set(Section::Tools);
+            tools.sign_in(server, None);
+        },
+    )));
     provide_context(crate::ds::link::Opener(Callback::new(
         move |(kind, name): (crate::ds::Kind, String)| match kind {
             crate::ds::Kind::Agent => {

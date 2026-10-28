@@ -6,7 +6,7 @@ pub mod sign_in;
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{McpConnection, SignInScope, ToolCatalog, ToolInfo};
+use loon_dive_ipc::{McpConnection, SignInScope, SignInStart, ToolCatalog, ToolInfo};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +35,11 @@ pub struct ToolsState {
     pub open_packs: RwSignal<Vec<String>>,
     pub signing_in: RwSignal<Option<SigningIn>>,
     pub sign_in_failures: RwSignal<BTreeMap<String, String>>,
+    pub apps_needed: RwSignal<BTreeMap<String, String>>,
 }
+
+#[derive(Clone, Copy)]
+pub struct SignInOpener(pub Callback<String>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SigningIn {
@@ -57,6 +61,7 @@ impl ToolsState {
             open_packs: RwSignal::new(Vec::new()),
             signing_in: RwSignal::new(None),
             sign_in_failures: RwSignal::new(BTreeMap::new()),
+            apps_needed: RwSignal::new(BTreeMap::new()),
         }
     }
 
@@ -122,18 +127,28 @@ impl ToolsState {
         self.sign_in_failures.update(|all| {
             all.remove(&server);
         });
+        self.apps_needed.update(|all| {
+            all.remove(&server);
+        });
         self.signing_in.set(Some(SigningIn {
             server: server.clone(),
             address: None,
         }));
         spawn_local(async move {
             let finished = match ipc::mcp_sign_in(&server, scope).await {
-                Ok(address) => {
+                Ok(SignInStart::Opened { address }) => {
                     self.signing_in.set(Some(SigningIn {
                         server: server.clone(),
                         address: Some(address),
                     }));
                     ipc::mcp_sign_in_finish(&server).await
+                }
+                Ok(SignInStart::NeedsApp { callback }) => {
+                    self.signing_in.set(None);
+                    self.apps_needed.update(|all| {
+                        all.insert(server, callback);
+                    });
+                    return;
                 }
                 Err(problem) => Err(problem),
             };
@@ -147,6 +162,20 @@ impl ToolsState {
                 Err(problem) => self.sign_in_failures.update(|all| {
                     all.insert(server, problem);
                 }),
+            }
+        });
+    }
+
+    pub fn save_app(self, server: String, client_id: String, client_secret: String) {
+        spawn_local(async move {
+            match ipc::mcp_set_app(&server, &client_id, &client_secret).await {
+                Ok(catalog) => {
+                    self.set_catalog(catalog);
+                    self.sign_in(server, None);
+                }
+                Err(problem) => self
+                    .toasts
+                    .error(format!("Couldn't save {server}'s OAuth app"), problem),
             }
         });
     }
