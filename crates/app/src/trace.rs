@@ -66,6 +66,7 @@ fn facts(span: &Span) -> Vec<(String, String)> {
         ("plan", "dive.plan.stack"),
         ("agent", "gen_ai.agent.name"),
         ("provider", "gen_ai.provider.name"),
+        ("repairing", "dive.repair.reason"),
     ]
     .into_iter()
     .filter_map(|(label, key)| {
@@ -162,6 +163,21 @@ mod tests {
         let mut call = span(EngineKind::Model, json!({"dive.role": "judge"}));
         call.input = Some(json!({"messages": [], "images_not_sent": ["blob:sha256-aa.png"]}));
         assert_eq!(view(&call).model.unwrap().withheld, ["blob:sha256-aa.png"]);
+    }
+
+    #[test]
+    fn a_repair_call_lists_why_it_ran() {
+        let view = view(&span(
+            EngineKind::Model,
+            json!({"dive.role": "repair", "dive.repair.reason": "\"severity\" is a required property"}),
+        ));
+        assert_eq!(
+            view.facts,
+            [(
+                "repairing".to_string(),
+                "\"severity\" is a required property".to_string()
+            )]
+        );
     }
 
     #[test]
