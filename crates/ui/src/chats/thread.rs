@@ -291,7 +291,7 @@ fn turn_improve(parts: &[Part], spans: &Spans) -> Option<AnyView> {
     let (verb, icon) = super::detail::verb_icon(failed);
     Some(
         view! {
-            <button type="button" class="turn-improve" class:fix=failed on:click=move |_| state.edit_target(&target)>
+            <button type="button" class="turn-improve" class:fix=failed title=format!("{verb} this turn (\u{2318}E)") on:click=move |_| state.edit_target(&target)>
                 {icon}{format!("{verb} this turn")}
             </button>
         }

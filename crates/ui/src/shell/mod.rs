@@ -1,10 +1,13 @@
 pub mod activity;
 pub mod ask;
+pub mod commands;
 pub mod icons;
+pub mod keys;
 pub mod nav;
 pub mod palette;
 pub mod panes;
 pub mod screenshot;
+pub mod shortcuts;
 pub mod switcher;
 pub mod test_run;
 pub mod titlebar;

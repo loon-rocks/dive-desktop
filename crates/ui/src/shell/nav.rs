@@ -52,13 +52,13 @@ pub fn NavRail(
     }
 }
 
-fn new_button(label: &'static str, on_click: Callback<()>) -> AnyView {
+fn new_button(label: &'static str, title: String, on_click: Callback<()>) -> AnyView {
     view! {
         <button
             type="button"
             class="icon-button"
             aria-label=label
-            title=label
+            title=title
             on:click=move |_| on_click.run(())
         >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -125,14 +125,17 @@ pub fn Nav(
     let action = move || match current.get() {
         Section::Chats => Some(new_button(
             "New chat",
+            crate::shell::keys::title("New chat", crate::shell::keys::Command::NewChat),
             Callback::new(move |_| chats.new_chat()),
         )),
         Section::Agents => Some(new_button(
             "Draft a new agent",
+            "Draft a new agent".to_string(),
             draft(loon_dive_ipc::DraftKind::Agent),
         )),
         Section::Plans => Some(new_button(
             "Draft a new plan",
+            "Draft a new plan".to_string(),
             draft(loon_dive_ipc::DraftKind::Plan),
         )),
         Section::Tools => Some(

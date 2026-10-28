@@ -685,27 +685,48 @@ body {
   background: var(--shadow);
 }
 
-.palette {
+.palette,
+.shortcuts {
   position: fixed;
   top: 96px;
   left: 50%;
   z-index: 21;
   display: flex;
   flex-direction: column;
-  width: min(560px, calc(100vw - 32px));
-  max-height: 420px;
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(480px, calc(100vh - 128px));
   transform: translateX(-50%);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 12px 32px var(--shadow);
+  box-shadow: 0 16px 48px var(--shadow-modal);
   overflow: hidden;
 }
 
-.palette-input {
-  padding: 12px 14px;
-  border: 0;
+.palette-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--border);
+}
+
+.palette-crumb {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 0;
+  border: 0;
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -713,19 +734,31 @@ body {
   outline: none;
 }
 
+.palette-input::placeholder {
+  color: var(--faint);
+}
+
 .palette-list {
+  flex: 1;
   margin: 0;
-  padding: 4px;
+  padding: 4px 6px 6px;
   list-style: none;
   overflow-y: auto;
 }
 
+.palette-group {
+  padding: 10px 8px 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .palette-item {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 8px;
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -734,20 +767,257 @@ body {
   background: var(--raised);
 }
 
+.palette-glyph,
+.palette-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+
+.palette-tile {
+  border-radius: 50%;
+  background: var(--raised);
+}
+
 .palette-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.palette-label.name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.palette-label-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.palette-detail,
-.palette-empty {
-  font-size: 12px;
+.palette-detail {
+  max-width: 45%;
+  overflow: hidden;
   color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-more {
+  color: var(--faint);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.palette-number {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.palette-number kbd {
+  color: var(--faint);
 }
 
 .palette-empty {
-  padding: 8px 10px;
+  padding: 20px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.palette-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--pane);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.palette-hint.second {
+  color: var(--ink);
+}
+
+.keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.keys-or,
+.keys-then {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.palette kbd,
+.shortcuts kbd,
+.composer-menu-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--pane);
+  color: var(--muted);
+  font: 500 11px/1 var(--font-mono);
+}
+
+.composer-menu-key {
+  margin-left: auto;
+}
+
+.shortcuts {
+  max-height: calc(100vh - 160px);
+}
+
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+}
+
+.shortcuts-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shortcuts-close {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.shortcuts-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--pane);
+  color: var(--muted);
+}
+
+.shortcuts-search:focus-within {
+  border-color: var(--accent);
+}
+
+.shortcuts-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.shortcuts-count {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shortcuts-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 16px 14px;
+  overflow-y: auto;
+}
+
+.shortcuts-group h3 {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--row-divider);
+}
+
+.shortcuts-row:last-child {
+  border-bottom: 0;
+}
+
+.shortcuts-label {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.shortcuts-note {
+  display: block;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.shortcuts-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.shortcuts-keys.hit kbd {
+  border-color: var(--accent);
+  background: var(--testing-bg);
+  color: var(--ink);
+}
+
+.shortcuts mark {
+  border-radius: 2px;
+  background: var(--line-highlight);
+  color: inherit;
+}
+
+.shortcuts-empty {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .threads {

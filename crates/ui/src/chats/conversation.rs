@@ -195,6 +195,7 @@ pub fn ComposerField(
                                 >
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="m21 16-5-5-9 9"></path></svg>
                                     "Add image"
+                                    <kbd class="composer-menu-key">"\u{2318}U"</kbd>
                                 </button>
                             </div>
                         </Show>
@@ -239,7 +240,7 @@ pub fn ComposerField(
                             type="button"
                             class="composer-send"
                             aria-label="Stop"
-                            title="Stop"
+                            title="Stop (\u{2318}.)"
                             on:click=move |_| state.stop()
                         >
                             <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"></rect></svg>
@@ -249,7 +250,7 @@ pub fn ComposerField(
                 <input
                     type="file"
                     node_ref=picker
-                    class="visually-hidden"
+                    class="visually-hidden composer-picker"
                     tabindex="-1"
                     aria-hidden="true"
                     accept=IMAGE_TYPES

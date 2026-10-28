@@ -15,10 +15,13 @@ use crate::plans::PlansState;
 use crate::section::Section;
 use crate::settings::secrets::{self, SecretDetail, SecretDialog, SecretsState};
 use crate::settings::{SettingsPage, Tab};
+use crate::shell::commands::Commands;
+use crate::shell::keys;
 use crate::shell::nav::{Nav, NavRail};
-use crate::shell::palette::{self, Palette, PaletteEntry, PaletteOverlay};
+use crate::shell::palette::{Palette, PaletteOverlay};
 use crate::shell::panes::{self, Pane};
 use crate::shell::screenshot::Screenshots;
+use crate::shell::shortcuts::ShortcutsSheet;
 use crate::shots;
 use crate::theme;
 use crate::tools::page::{ToolDetail, ToolPage};
@@ -96,119 +99,42 @@ pub fn App() -> impl IntoView {
         }
         root
     });
-    Effect::new(move |_| {
-        let mut entries: Vec<PaletteEntry> = Section::PRIMARY
+    let sheet = RwSignal::new(false);
+    let snapshot = Callback::new(move |_: ()| {
+        screenshots.snapshot(loon_dive_ipc::UiState {
+            section: current.get_untracked().label().to_string(),
+            thread: chats.selected.get_untracked(),
+            agent: agents.selected.get_untracked(),
+            plan: plans.selected.get_untracked(),
+            plan_step: plans.step.get_untracked(),
+            tool: tools
+                .selected
+                .get_untracked()
+                .map(|selection| match selection {
+                    crate::tools::Selection::Tool(name) => format!("tool {name}"),
+                    crate::tools::Selection::Server(name) => format!("server {name}"),
+                    crate::tools::Selection::AddServer => "add server".to_string(),
+                }),
+            sending: chats.sending.get_untracked(),
+            errors: [
+                chats.error.get_untracked(),
+                plans.error.get_untracked(),
+                removing.error.get_untracked(),
+            ]
             .into_iter()
-            .chain([Section::Settings])
-            .map(|section| PaletteEntry {
-                label: section.label().to_string(),
-                detail: "Section".to_string(),
-                action: Callback::new(move |_| current.set(section)),
-            })
-            .collect();
-        entries.push(PaletteEntry {
-            label: "Show onboarding".to_string(),
-            detail: "Walks through the basics and setup again".to_string(),
-            action: Callback::new(move |_| {
-                let mut next = settings.get_untracked();
-                next.onboarding = crate::onboarding::at(0);
-                settings.set(next.clone());
-                spawn_local(async move {
-                    let _ = ipc::update_settings(&next).await;
-                });
-            }),
+            .flatten()
+            .chain(toasts.errors())
+            .collect(),
+            window: window_size(),
+        })
+    });
+    let onboarding = Callback::new(move |_: ()| {
+        let mut next = settings.get_untracked();
+        next.onboarding = crate::onboarding::at(0);
+        settings.set(next.clone());
+        spawn_local(async move {
+            let _ = ipc::update_settings(&next).await;
         });
-        entries.push(PaletteEntry {
-            label: "Take screenshot".to_string(),
-            detail: "Saves a PNG of the window".to_string(),
-            action: Callback::new(move |_| screenshots.take()),
-        });
-        entries.push(PaletteEntry {
-            label: "Capture snapshot".to_string(),
-            detail: "Saves diagnostics to send with a bug report".to_string(),
-            action: Callback::new(move |_| {
-                screenshots.snapshot(loon_dive_ipc::UiState {
-                    section: current.get_untracked().label().to_string(),
-                    thread: chats.selected.get_untracked(),
-                    agent: agents.selected.get_untracked(),
-                    plan: plans.selected.get_untracked(),
-                    plan_step: plans.step.get_untracked(),
-                    tool: tools
-                        .selected
-                        .get_untracked()
-                        .map(|selection| match selection {
-                            crate::tools::Selection::Tool(name) => format!("tool {name}"),
-                            crate::tools::Selection::Server(name) => format!("server {name}"),
-                            crate::tools::Selection::AddServer => "add server".to_string(),
-                        }),
-                    sending: chats.sending.get_untracked(),
-                    errors: [
-                        chats.error.get_untracked(),
-                        plans.error.get_untracked(),
-                        removing.error.get_untracked(),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .chain(toasts.errors())
-                    .collect(),
-                    window: window_size(),
-                })
-            }),
-        });
-        if cfg!(debug_assertions) {
-            entries.push(PaletteEntry {
-                label: Section::DesignSystem.label().to_string(),
-                detail: "Dev builds".to_string(),
-                action: Callback::new(move |_| current.set(Section::DesignSystem)),
-            });
-        }
-        entries.extend(agents.agents.get().into_iter().map(|agent| {
-            let name = agent.name.clone();
-            PaletteEntry {
-                label: agent.name.clone(),
-                detail: format!("Agent · {}", agent.source),
-                action: Callback::new(move |_| {
-                    agents.selected.set(Some(name.clone()));
-                    current.set(Section::Agents);
-                }),
-            }
-        }));
-        entries.extend(plans.browse.get().plans.into_iter().map(|plan| {
-            let id = plan.identifier.clone();
-            PaletteEntry {
-                label: plan.identifier.clone(),
-                detail: format!("Plan · {}", plan.name),
-                action: Callback::new(move |_| {
-                    plans.open(id.clone());
-                    current.set(Section::Plans);
-                }),
-            }
-        }));
-        entries.extend(tools.catalog.get().tools.into_iter().map(|tool| {
-            let name = tool.name.clone();
-            PaletteEntry {
-                label: tool.name.clone(),
-                detail: "Tool".to_string(),
-                action: Callback::new(move |_| {
-                    tools
-                        .selected
-                        .set(Some(crate::tools::Selection::Tool(name.clone())));
-                    current.set(Section::Tools);
-                }),
-            }
-        }));
-        entries.extend(chats.threads.get().into_iter().map(|thread| {
-            let id = thread.id.clone();
-            PaletteEntry {
-                label: thread.title.clone(),
-                detail: format!("Thread · {}", thread.active),
-                action: Callback::new(move |_| {
-                    chats.open(id.clone());
-                    current.set(Section::Chats);
-                }),
-            }
-        }));
-        palette.entries.set(entries);
     });
 
     spawn_local(async move {
@@ -431,52 +357,74 @@ pub fn App() -> impl IntoView {
 
     crate::shell::titlebar::install();
     let fullscreen = crate::shell::titlebar::fullscreen();
+    let commands = Commands {
+        current,
+        settings_tab,
+        workspace,
+        chats,
+        agents,
+        plans,
+        tools,
+        packs,
+        secrets,
+        removing,
+        palette,
+        sheet,
+        toasts,
+        toggle: Callback::new(move |pane: Pane| toggle(pane)),
+        reveal: Callback::new(move |_: ()| reveal()),
+        screenshot: Callback::new(move |_: ()| screenshots.take()),
+        snapshot,
+        onboarding,
+    };
+    Effect::new(move |_| {
+        if palette.open.get() {
+            palette.entries.set(commands.entries());
+        }
+    });
+    let sequence = StoredValue::new(keys::Sequence::default());
     let _shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
-        if palette::is_shortcut(
-            event.meta_key(),
-            event.alt_key(),
-            event.shift_key(),
-            event.ctrl_key(),
-            &event.code(),
-        ) {
-            event.prevent_default();
-            palette.open.update(|open| *open = !*open);
+        let typing = keys::typing(event.target());
+        let code = event.code();
+        let key = event.key();
+        let plain = !event.meta_key() && !event.ctrl_key() && !event.alt_key();
+        let overlaid = commands.overlaid();
+        if key == "Escape" && sheet.get_untracked() {
+            sheet.set(false);
             return;
         }
-        if crate::chats::start::command_key(
-            event.meta_key(),
-            event.alt_key(),
-            event.shift_key(),
-            event.ctrl_key(),
-            &event.code(),
-        ) == Some("KeyN")
-        {
-            event.prevent_default();
-            chats.new_chat();
-            current.set(Section::Chats);
+        if plain && !typing && !overlaid && !event.repeat() {
+            if let Some(letter) = keys::letter(&code).filter(|_| !event.shift_key()) {
+                let held = sequence.with_value(keys::Sequence::pending);
+                if held || letter == 'g' {
+                    let now = js_sys::Date::now();
+                    let found = sequence
+                        .try_update_value(|sequence| sequence.press(letter, now))
+                        .flatten();
+                    if let Some(command) = found {
+                        event.prevent_default();
+                        commands.run(command);
+                    }
+                    return;
+                }
+            }
+        }
+        let Some(command) = keys::chord(keys::Press {
+            meta: event.meta_key(),
+            alt: event.alt_key(),
+            shift: event.shift_key(),
+            ctrl: event.ctrl_key(),
+            code: &code,
+            key: &key,
+            typing,
+        }) else {
+            return;
+        };
+        if overlaid && !matches!(command, keys::Command::Palette | keys::Command::Shortcuts) {
             return;
         }
-        if crate::chats::start::command_key(
-            event.meta_key(),
-            event.alt_key(),
-            event.shift_key(),
-            event.ctrl_key(),
-            &event.code(),
-        ) == Some("Comma")
-        {
+        if commands.run(command) {
             event.prevent_default();
-            current.set(Section::Settings);
-            return;
-        }
-        if let Some(pane) = panes::shortcut(
-            event.meta_key(),
-            event.alt_key(),
-            event.shift_key(),
-            event.ctrl_key(),
-            &event.code(),
-        ) {
-            event.prevent_default();
-            toggle(pane);
         }
     });
 
@@ -766,6 +714,7 @@ pub fn App() -> impl IntoView {
             />
             <crate::remove::RemoveDialog removing on_removed=refresh_items />
             <PaletteOverlay palette />
+            <ShortcutsSheet open=sheet />
             <crate::ds::toast::ToastStack toasts />
         </div>
     }

@@ -28,22 +28,35 @@ pub fn entries(state: &WorkspaceState) -> Vec<Entry> {
     entries
 }
 
+pub fn switch(workspace: RwSignal<Option<WorkspaceState>>, entry: Entry) {
+    spawn_local(async move {
+        let next = match entry {
+            Entry::NewProject => ipc::new_workspace().await.ok().flatten(),
+            Entry::OpenFolder => ipc::pick_workspace().await.ok().flatten(),
+            Entry::Global => ipc::open_workspace(None).await.ok(),
+            Entry::Recent { root, .. } => ipc::open_workspace(Some(root)).await.ok(),
+        };
+        if let Some(state) = next {
+            workspace.set(Some(state));
+        }
+    });
+}
+
+pub fn describe(entry: &Entry) -> (String, Option<String>) {
+    match entry {
+        Entry::NewProject => ("New project\u{2026}".to_string(), None),
+        Entry::OpenFolder => ("Open folder\u{2026}".to_string(), None),
+        Entry::Global => ("Global".to_string(), Some("~/.config/dive".to_string())),
+        Entry::Recent { name, display, .. } => (name.clone(), Some(display.clone())),
+    }
+}
+
 #[component]
 pub fn ProjectPicker(workspace: RwSignal<Option<WorkspaceState>>) -> impl IntoView {
     let open = RwSignal::new(false);
     let choose = move |entry: Entry| {
         open.set(false);
-        spawn_local(async move {
-            let next = match entry {
-                Entry::NewProject => ipc::new_workspace().await.ok().flatten(),
-                Entry::OpenFolder => ipc::pick_workspace().await.ok().flatten(),
-                Entry::Global => ipc::open_workspace(None).await.ok(),
-                Entry::Recent { root, .. } => ipc::open_workspace(Some(root)).await.ok(),
-            };
-            if let Some(state) = next {
-                workspace.set(Some(state));
-            }
-        });
+        switch(workspace, entry);
     };
     let label = move || {
         workspace
@@ -96,16 +109,8 @@ pub fn ProjectPicker(workspace: RwSignal<Option<WorkspaceState>>) -> impl IntoVi
 }
 
 fn menu_item(entry: Entry, choose: impl Fn(Entry) + Copy + 'static) -> impl IntoView {
-    let (title, detail, separated) = match &entry {
-        Entry::NewProject => ("New project…".to_string(), None, false),
-        Entry::OpenFolder => ("Open folder…".to_string(), None, false),
-        Entry::Global => (
-            "Global".to_string(),
-            Some("~/.config/dive".to_string()),
-            false,
-        ),
-        Entry::Recent { name, display, .. } => (name.clone(), Some(display.clone()), true),
-    };
+    let (title, detail) = describe(&entry);
+    let separated = matches!(entry, Entry::Recent { .. });
     let hover = detail.clone().unwrap_or_default();
     view! {
         <button

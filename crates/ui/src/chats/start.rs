@@ -65,10 +65,6 @@ pub fn start_list(agents: &[AgentSummary]) -> Vec<Quick> {
     list
 }
 
-pub fn command_key(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<&str> {
-    (meta && !alt && !shift && !ctrl).then_some(code)
-}
-
 pub fn shortcut_index(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<usize> {
     if !meta || alt || shift || ctrl {
         return None;
@@ -113,21 +109,15 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
         }
     };
     let keys = window_event_listener(leptos::ev::keydown, move |event| {
-        let code = event.code();
-        let (meta, alt, shift, ctrl) = (
+        let pick = shortcut_index(
             event.meta_key(),
             event.alt_key(),
             event.shift_key(),
             event.ctrl_key(),
-        );
-        if command_key(meta, alt, shift, ctrl, &code) == Some("KeyB") {
-            event.prevent_default();
-            choose(Quick::Draft);
-            return;
-        }
-        let pick = shortcut_index(meta, alt, shift, ctrl, &code)
-            .and_then(|index| list.get_untracked().get(index).cloned())
-            .filter(|pick| *pick != Quick::Draft);
+            &event.code(),
+        )
+        .and_then(|index| list.get_untracked().get(index).cloned())
+        .filter(|pick| *pick != Quick::Draft);
         if let Some(pick) = pick {
             event.prevent_default();
             choose(pick);
@@ -136,7 +126,7 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
     on_cleanup(move || keys.remove());
     let row = move |index: usize, pick: Quick| {
         let key = match pick {
-            Quick::Draft => Some("\u{2318}B".to_string()),
+            Quick::Draft => Some("\u{2318}\u{21e7}N".to_string()),
             _ => (index < 9).then(|| format!("\u{2318}{}", index + 1)),
         };
         let (icon, label, detail, pressed) = match &pick {
@@ -299,13 +289,6 @@ mod tests {
         assert_eq!(list[2], Quick::Draft);
         let crowded = start_list(&["a", "b", "c", "d", "e"].map(agent));
         assert_eq!(crowded.len(), 4 + 1);
-    }
-
-    #[test]
-    fn only_a_bare_command_chord_counts() {
-        assert_eq!(command_key(true, false, false, false, "KeyB"), Some("KeyB"));
-        assert_eq!(command_key(true, false, true, false, "KeyB"), None);
-        assert_eq!(command_key(false, false, false, false, "KeyB"), None);
     }
 
     #[test]

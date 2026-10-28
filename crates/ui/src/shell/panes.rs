@@ -43,35 +43,9 @@ pub fn opens_left(before: Option<Section>, now: Section, left_open: bool) -> boo
         && matches!(now, Section::Agents | Section::Plans | Section::Tools)
 }
 
-pub fn shortcut(meta: bool, alt: bool, shift: bool, ctrl: bool, code: &str) -> Option<Pane> {
-    if !meta || alt || shift || ctrl {
-        return None;
-    }
-    match code {
-        "BracketLeft" => Some(Pane::Left),
-        "BracketRight" => Some(Pane::Right),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn command_brackets_toggle_the_left_and_right_panes() {
-        assert_eq!(
-            shortcut(true, false, false, false, "BracketLeft"),
-            Some(Pane::Left)
-        );
-        assert_eq!(
-            shortcut(true, false, false, false, "BracketRight"),
-            Some(Pane::Right)
-        );
-        assert_eq!(shortcut(false, false, false, false, "BracketLeft"), None);
-        assert_eq!(shortcut(true, true, false, false, "BracketLeft"), None);
-        assert_eq!(shortcut(true, false, false, false, "KeyB"), None);
-    }
 
     #[test]
     fn arriving_at_agents_plans_or_tools_opens_a_closed_left_pane() {
