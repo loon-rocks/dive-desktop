@@ -61,8 +61,8 @@ pub use themes::{
     DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME,
 };
 pub use tools::{
-    McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
-    ToolSecret, TryResult,
+    McpConnection, McpServerInfo, McpSignIn, NeedsSignIn, NewMcpServer, SignInScope, ToolCatalog,
+    ToolGroup, ToolInfo, ToolRuns, ToolSecret, TryResult,
 };
 pub use trace::{SpanKind, SpanModel, SpanView};
 pub use workspace::{RecentWorkspace, WorkspaceState, WorkspaceStatus};

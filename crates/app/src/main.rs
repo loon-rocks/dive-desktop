@@ -23,6 +23,7 @@ mod secrets;
 mod settings;
 mod shell;
 mod shots;
+mod sign_in;
 mod snapshot;
 mod storage;
 mod themes;
@@ -458,6 +459,63 @@ async fn tool_catalog(shell: State<'_, Shell>) -> Result<ToolCatalog, String> {
 async fn mcp_connect(shell: State<'_, Shell>, server: String) -> Result<McpConnection, String> {
     let runtime = open_runtime(&shell).await?;
     Ok(tools::connect(&runtime, &server).await)
+}
+
+#[tauri::command]
+async fn mcp_sign_in(
+    shell: State<'_, Shell>,
+    sign_ins: State<'_, Arc<sign_in::SignIns>>,
+    server: String,
+    scope: Option<loon_dive_ipc::SignInScope>,
+) -> Result<String, String> {
+    let runtime = open_runtime(&shell).await?;
+    sign_ins
+        .start(runtime, shell.root().await, server, scope)
+        .await
+}
+
+#[tauri::command]
+async fn mcp_sign_in_finish(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    sign_ins: State<'_, Arc<sign_in::SignIns>>,
+    server: String,
+) -> Result<ToolCatalog, String> {
+    let finished = sign_ins.finish(&server).await;
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+    }
+    finished?;
+    let runtime = open_runtime(&shell).await?;
+    tools::catalog(&runtime, &shell.root().await).map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn mcp_sign_in_cancel(
+    sign_ins: State<'_, Arc<sign_in::SignIns>>,
+    server: String,
+) -> Result<(), String> {
+    sign_ins.cancel(&server).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn mcp_sign_out(
+    shell: State<'_, Shell>,
+    server: String,
+    scope: Option<loon_dive_ipc::SignInScope>,
+) -> Result<ToolCatalog, String> {
+    let runtime = open_runtime(&shell).await?;
+    let root = shell.root().await;
+    dive_runtime::ops::mcp::sign_out(
+        &runtime.registry,
+        &dive_runtime::runtime::Workspace::new(&root),
+        &server,
+        scope.map(sign_in::engine),
+    )
+    .await
+    .map_err(|error| format!("{error:#}"))?;
+    tools::catalog(&runtime, &root).map_err(|error| format!("{error:#}"))
 }
 
 #[tauri::command]
@@ -945,6 +1003,7 @@ fn main() {
             }
             app.manage(Arc::new(Runs::default()));
             app.manage(Arc::new(Asks::default()));
+            app.manage(Arc::new(sign_in::SignIns::default()));
             let mut shots = shots::from_env().unwrap_or_else(|problem| {
                 eprintln!("shots: {problem}");
                 std::process::exit(2);
@@ -1014,6 +1073,10 @@ fn main() {
             remove_pack,
             tool_catalog,
             mcp_connect,
+            mcp_sign_in,
+            mcp_sign_in_finish,
+            mcp_sign_in_cancel,
+            mcp_sign_out,
             try_tool,
             add_mcp_server,
             remove_mcp_server,

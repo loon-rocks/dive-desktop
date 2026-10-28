@@ -304,6 +304,34 @@ pub async fn mcp_connect(server: &str) -> Result<McpConnection, String> {
 }
 
 #[derive(Serialize)]
+struct SignInArgs<'a> {
+    server: &'a str,
+    scope: Option<loon_dive_ipc::SignInScope>,
+}
+
+pub async fn mcp_sign_in(
+    server: &str,
+    scope: Option<loon_dive_ipc::SignInScope>,
+) -> Result<String, String> {
+    invoke("mcp_sign_in", &SignInArgs { server, scope }).await
+}
+
+pub async fn mcp_sign_in_finish(server: &str) -> Result<ToolCatalog, String> {
+    invoke("mcp_sign_in_finish", &ServerArgs { server }).await
+}
+
+pub async fn mcp_sign_in_cancel(server: &str) -> Result<(), String> {
+    invoke("mcp_sign_in_cancel", &ServerArgs { server }).await
+}
+
+pub async fn mcp_sign_out(
+    server: &str,
+    scope: Option<loon_dive_ipc::SignInScope>,
+) -> Result<ToolCatalog, String> {
+    invoke("mcp_sign_out", &SignInArgs { server, scope }).await
+}
+
+#[derive(Serialize)]
 struct TryArgs<'a> {
     name: &'a str,
     input: serde_json::Value,

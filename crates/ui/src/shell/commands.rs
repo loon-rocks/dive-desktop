@@ -559,6 +559,25 @@ impl Commands {
                 })),
             ),
         ];
+        list.extend(
+            self.tools
+                .connections
+                .get_untracked()
+                .into_values()
+                .filter(|connection| connection.needs_sign_in.is_some())
+                .map(|connection| {
+                    let server = connection.server;
+                    PaletteEntry::command(
+                        format!("Sign in to {server}"),
+                        Glyph::Server,
+                        Act::Run(Callback::new(move |_| {
+                            self.tools.select(Selection::Server(server.clone()));
+                            self.current.set(Section::Tools);
+                            self.tools.sign_in(server.clone(), None);
+                        })),
+                    )
+                }),
+        );
         list.extend(Section::PRIMARY.into_iter().map(|section| {
             PaletteEntry::command(
                 format!("Go to {}", section.label()),

@@ -50,6 +50,27 @@ pub struct ToolRuns {
     pub env: Vec<(String, String)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInScope {
+    Project,
+    Global,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpSignIn {
+    pub scope: SignInScope,
+    pub signed_in_at: u64,
+    pub access: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NeedsSignIn {
+    First,
+    Expired,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpServerInfo {
     pub name: String,
@@ -66,6 +87,8 @@ pub struct McpServerInfo {
     pub saved_in: Option<String>,
     #[serde(default)]
     pub everywhere: bool,
+    #[serde(default)]
+    pub sign_in: Option<McpSignIn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -77,6 +100,8 @@ pub struct ToolCatalog {
     pub project_config: String,
     #[serde(default)]
     pub global_config: String,
+    #[serde(default)]
+    pub in_project: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,6 +111,8 @@ pub struct McpConnection {
     pub tools: Vec<ToolInfo>,
     #[serde(default)]
     pub millis: u64,
+    #[serde(default)]
+    pub needs_sign_in: Option<NeedsSignIn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,12 +181,19 @@ mod tests {
                 env: Vec::new(),
                 saved_in: Some("./.dive/config.toml".to_string()),
                 everywhere: false,
+                sign_in: Some(McpSignIn {
+                    scope: SignInScope::Project,
+                    signed_in_at: 1_793_150_000,
+                    access: vec!["read".to_string()],
+                }),
             }],
             config_path: "~/.config/dive/config.toml".to_string(),
             project_config: "./.dive/config.toml".to_string(),
             global_config: "~/.config/dive/config.toml".to_string(),
+            in_project: true,
         };
         let text = serde_json::to_string(&catalog).unwrap();
         assert_eq!(serde_json::from_str::<ToolCatalog>(&text).unwrap(), catalog);
+        assert!(text.contains(r#""scope":"project""#));
     }
 }

@@ -4,8 +4,8 @@ use dive_core::user_tools::{ExecOutput, ToolKind};
 use dive_core::{NullSink, ToolDef, ToolRegistry};
 use dive_runtime::runtime::{Runtime, Workspace};
 use loon_dive_ipc::{
-    McpConnection, McpServerInfo, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo, ToolRuns,
-    ToolSecret, TryResult,
+    McpConnection, McpServerInfo, NeedsSignIn, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo,
+    ToolRuns, ToolSecret, TryResult,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -258,12 +258,18 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
             false,
         )
     }));
+    let sign_ins = runtime.registry.sign_ins();
     let servers = runtime
         .config
         .mcp
         .iter()
         .map(|(name, server)| {
             let layer = defining_layer(root, name);
+            let sign_in = sign_ins
+                .as_ref()
+                .zip(server.url.as_deref())
+                .and_then(|(sign_ins, url)| sign_ins.status(url).ok().flatten())
+                .map(crate::sign_in::shown);
             McpServerInfo {
                 name: name.clone(),
                 transport: if server.url.is_some() {
@@ -293,6 +299,7 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
                     .unwrap_or_default(),
                 saved_in: layer.as_deref().map(|layer| shown(root, layer)),
                 everywhere: layer.as_deref() == Some(global_config().as_path()),
+                sign_in,
             }
         })
         .collect();
@@ -302,6 +309,7 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
         config_path: crate::workspace::abbreviate(&config_target(root)),
         project_config: shown(root, &project_config(root)),
         global_config: crate::workspace::abbreviate(&global_config()),
+        in_project: !dive_runtime::runtime::Workspace::new(root).is_global(),
     })
 }
 
@@ -315,9 +323,17 @@ pub async fn connect(runtime: &Runtime, server: &str) -> McpConnection {
             error: None,
             tools: defs.iter().map(|def| from_def(def, server)).collect(),
             millis,
+            needs_sign_in: None,
         },
         Err(error) => McpConnection {
             server: server.to_string(),
+            needs_sign_in: match &error {
+                dive_core::ToolError::NeedsSignIn { expired: true, .. } => {
+                    Some(NeedsSignIn::Expired)
+                }
+                dive_core::ToolError::NeedsSignIn { .. } => Some(NeedsSignIn::First),
+                _ => None,
+            },
             error: Some(error.to_string()),
             tools: Vec::new(),
             millis,

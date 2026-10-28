@@ -397,6 +397,10 @@ fn ServerView(
         let name = name.clone();
         Callback::new(move |_: ()| state.connect(name.clone()))
     };
+    let signing = {
+        let name = name.clone();
+        Memo::new(move |_| super::sign_in::stage(state, &name))
+    };
     let removing_server = RwSignal::new(false);
     let remove = {
         let name = name.clone();
@@ -423,16 +427,18 @@ fn ServerView(
     move || {
         info().map(|server| {
             let missing = server.missing.clone();
+            let shown = server.clone();
             view! {
                 <header class="tool-head">
                     <h1 class="server-name">{server.name.clone()}</h1>
                     <span class="server-tag">"MCP server"</span>
                     <span class="server-state">
-                        {move || match connection.get() {
+                        {move || match (signing.get(), connection.get()) {
+                            (Some(stage), _) => super::sign_in::header(stage),
                             _ if busy.get() => view! { <StatusLabel status=Status::Running text="Connecting" /> }.into_any(),
-                            Some(c) if c.error.is_none() => view! { <span class="server-live"><span class="server-dot connected" aria-hidden="true"></span>{format!("Connected \u{b7} {}", count(c.tools.len(), "tool", "tools"))}</span> }.into_any(),
-                            Some(_) => view! { <span class="server-live failed"><span class="server-dot failed" aria-hidden="true"></span>"Failed"</span> }.into_any(),
-                            None => view! { <span class="server-idle"><span class="server-dot" aria-hidden="true"></span>"Not connected yet"</span> }.into_any(),
+                            (_, Some(c)) if c.error.is_none() => view! { <span class="server-live"><span class="server-dot connected" aria-hidden="true"></span>{format!("Connected \u{b7} {}", count(c.tools.len(), "tool", "tools"))}</span> }.into_any(),
+                            (_, Some(_)) => view! { <span class="server-live failed"><span class="server-dot failed" aria-hidden="true"></span>"Failed"</span> }.into_any(),
+                            (_, None) => view! { <span class="server-idle"><span class="server-dot" aria-hidden="true"></span>"Not connected yet"</span> }.into_any(),
                         }}
                     </span>
                     <Button on_click=connect>"Test connection"</Button>
@@ -442,15 +448,18 @@ fn ServerView(
                     <div class="tool-overview">
                         <section class="overview-section">
                             <h2 class="page-section">"Status"</h2>
-                            {move || match connection.get() {
-                                Some(c) if c.error.is_none() => view! {
+                            {move || match (signing.get(), connection.get()) {
+                                (Some(stage), _) => {
+                                    view! { <super::sign_in::SignInCard state server=shown.clone() stage /> }.into_any()
+                                }
+                                (_, Some(c)) if c.error.is_none() => view! {
                                     <div class="server-card connected">
                                         <span class="server-card-head"><span class="server-dot connected" aria-hidden="true"></span><b>"Connected"</b></span>
                                         <span>{if c.millis > 0 { format!("Initialized in {} \u{b7} {}.", duration(c.millis), count(c.tools.len(), "tool", "tools")) } else { format!("{} listed.", count(c.tools.len(), "tool", "tools")) }}</span>
                                     </div>
                                 }
                                 .into_any(),
-                                Some(c) => {
+                                (_, Some(c)) => {
                                     let missing = missing.clone();
                                     view! {
                                         <div class="server-card failed">
@@ -464,7 +473,7 @@ fn ServerView(
                                     }
                                     .into_any()
                                 }
-                                None => {
+                                (_, None) => {
                                     let missing = missing.clone();
                                     view! {
                                         <div class="server-card">
@@ -486,6 +495,9 @@ fn ServerView(
                                 }
                             }}
                         </section>
+                        {server.sign_in.clone().map(|sign_in| view! {
+                            <super::sign_in::SignInSection state server=server.clone() sign_in />
+                        })}
                         <ServerConfig server=server.clone() secrets open_secret />
                         {move || connection.get().filter(|c| c.error.is_none()).map(|c| {
                             let total = c.tools.len();

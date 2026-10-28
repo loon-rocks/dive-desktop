@@ -1,11 +1,12 @@
 pub mod list;
 pub mod page;
 pub mod secrets;
+pub mod sign_in;
 
 use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{McpConnection, ToolCatalog, ToolInfo};
+use loon_dive_ipc::{McpConnection, SignInScope, ToolCatalog, ToolInfo};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +33,14 @@ pub struct ToolsState {
     pub tab: RwSignal<ToolTab>,
     pub trial: RwSignal<Option<String>>,
     pub open_packs: RwSignal<Vec<String>>,
+    pub signing_in: RwSignal<Option<SigningIn>>,
+    pub sign_in_failures: RwSignal<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SigningIn {
+    pub server: String,
+    pub address: Option<String>,
 }
 
 impl ToolsState {
@@ -46,6 +55,8 @@ impl ToolsState {
             tab: RwSignal::new(ToolTab::Overview),
             trial: RwSignal::new(None),
             open_packs: RwSignal::new(Vec::new()),
+            signing_in: RwSignal::new(None),
+            sign_in_failures: RwSignal::new(BTreeMap::new()),
         }
     }
 
@@ -104,6 +115,59 @@ impl ToolsState {
                 });
             }
             self.connecting.set(None);
+        });
+    }
+
+    pub fn sign_in(self, server: String, scope: Option<SignInScope>) {
+        self.sign_in_failures.update(|all| {
+            all.remove(&server);
+        });
+        self.signing_in.set(Some(SigningIn {
+            server: server.clone(),
+            address: None,
+        }));
+        spawn_local(async move {
+            let finished = match ipc::mcp_sign_in(&server, scope).await {
+                Ok(address) => {
+                    self.signing_in.set(Some(SigningIn {
+                        server: server.clone(),
+                        address: Some(address),
+                    }));
+                    ipc::mcp_sign_in_finish(&server).await
+                }
+                Err(problem) => Err(problem),
+            };
+            self.signing_in.set(None);
+            match finished {
+                Ok(catalog) => {
+                    self.set_catalog(catalog);
+                    self.connect(server);
+                }
+                Err(problem) if problem == "sign-in cancelled" => {}
+                Err(problem) => self.sign_in_failures.update(|all| {
+                    all.insert(server, problem);
+                }),
+            }
+        });
+    }
+
+    pub fn cancel_sign_in(self, server: String) {
+        spawn_local(async move {
+            let _ = ipc::mcp_sign_in_cancel(&server).await;
+        });
+    }
+
+    pub fn sign_out(self, server: String, scope: SignInScope) {
+        spawn_local(async move {
+            match ipc::mcp_sign_out(&server, Some(scope)).await {
+                Ok(catalog) => {
+                    self.set_catalog(catalog);
+                    self.connect(server);
+                }
+                Err(problem) => self
+                    .toasts
+                    .error(format!("Couldn't sign out of {server}"), problem),
+            }
         });
     }
 

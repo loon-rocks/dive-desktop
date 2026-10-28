@@ -13,6 +13,7 @@ enum Link {
     Connected,
     Idle,
     Failed,
+    SignIn,
 }
 
 pub fn pack_rows(tools: &[ToolInfo], selected: Option<&str>, all: bool) -> (Vec<ToolInfo>, usize) {
@@ -139,6 +140,7 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
     };
     let link = move |name: &str| match state.connections.get().get(name) {
         Some(connection) if connection.error.is_none() => Link::Connected,
+        Some(connection) if connection.needs_sign_in.is_some() => Link::SignIn,
         Some(_) => Link::Failed,
         None => Link::Idle,
     };
@@ -286,12 +288,15 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
                             let name = name.clone();
                             move || match state.connections.get().get(&name) {
                                 Some(connection) if connection.error.is_none() => count(connection.tools.len(), "tool", "tools"),
+                                Some(connection) if connection.needs_sign_in.is_some() => "sign in".to_string(),
                                 Some(_) => "failed".to_string(),
                                 None if state.connecting.get().as_deref() == Some(name.as_str()) => "connecting".to_string(),
                                 None => "not connected".to_string(),
                             }
                         };
                         let failed = status.clone();
+                        let signing = status.clone();
+                        let noted = status.clone();
                         let expanded = open.clone();
                         let node = NodeRef::<leptos::html::Button>::new();
                         let watched = selected.clone();
@@ -338,10 +343,11 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
                                     class="server-dot"
                                     class:connected=move || status() == Link::Connected
                                     class:failed=move || failed() == Link::Failed
+                                    class:sign-in=move || signing() == Link::SignIn
                                     aria-hidden="true"
                                 ></span>
                                 <span class="side-name">{server.name.clone()}</span>
-                                <span class="side-count">{note}</span>
+                                <span class="side-count" class:sign-in=move || noted() == Link::SignIn>{note}</span>
                             </button>
                             {move || open().then(|| {
                                 let tools = tools();
