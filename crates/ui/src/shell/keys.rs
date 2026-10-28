@@ -205,6 +205,17 @@ pub fn typing(target: Option<web_sys::EventTarget>) -> bool {
             .is_some()
 }
 
+pub fn unfocus() {
+    use wasm_bindgen::JsCast;
+    if let Some(element) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.active_element())
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        let _ = element.blur();
+    }
+}
+
 const LIST_ROWS: &str = ".pane-slot.left:not(.collapsed) :is(.side-row, .thread-row)";
 
 pub fn step_list(down: bool) -> bool {

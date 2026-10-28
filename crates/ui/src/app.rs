@@ -400,6 +400,10 @@ pub fn App() -> impl IntoView {
             sheet.set(false);
             return;
         }
+        if key == "Escape" && typing && !event.default_prevented() {
+            keys::unfocus();
+            return;
+        }
         if plain && !typing && !overlaid && !event.repeat() {
             if let Some(letter) = keys::letter(&code).filter(|_| !event.shift_key()) {
                 let held = sequence.with_value(keys::Sequence::pending);
