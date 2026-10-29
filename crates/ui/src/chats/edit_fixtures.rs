@@ -796,6 +796,27 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             });
             (staged, attachments)
         }
+        "files-reply" => (
+            Staged {
+                view: thread(
+                    "Back up the Dotwork page",
+                    vec![
+                        Line::User("Back up every surface before you change anything."),
+                        Line::Tool("plan__launchnotes_snapshot"),
+                        Line::Agent(
+                            "Backed up all seven surfaces of What's new at Dotwork. Each one is a file you can open or restore:\n\n- [Custom CSS](blob:sha256-7bea05ce21c2e67abe5d8f31e0eb403557451d7ec38e3db665cd3bfc85d13887.json)\n- [Colors](blob:sha256-847a878a670c9053f6b3de496b8d8bb7103145eed3fb238478cea17026c2bbfb.json)\n- ![Index hero markup](blob:sha256-c343f6c14d2091877eb271c2821bf735e8311146609163e439215c4081a52c04.html)\n\nNothing on the page has changed yet.",
+                        ),
+                    ],
+                ),
+                source: None,
+                pane: PaneView::Evidence,
+                question: None,
+                skipped: false,
+                ran: Vec::new(),
+                call: None,
+            },
+            Vec::new(),
+        ),
         _ => return None,
     })
 }

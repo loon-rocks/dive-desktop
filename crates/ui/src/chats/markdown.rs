@@ -2,6 +2,10 @@ use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 
 pub const BLOB_IMAGE: &str = "img[data-blob]";
 
+pub const BLOB_FILE: &str = "[data-file]";
+
+const INLINE_IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"];
+
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('"', "&quot;")
@@ -17,31 +21,60 @@ fn is_blob(url: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit())
 }
 
+fn extension(url: &str) -> &str {
+    url.rsplit_once('.').map_or("", |(_, extension)| extension)
+}
+
+fn shows_inline(url: &str) -> bool {
+    INLINE_IMAGES.contains(&extension(url).to_ascii_lowercase().as_str())
+}
+
+fn file_row(url: &str, label: &str) -> String {
+    let kind = extension(url).to_ascii_uppercase();
+    let label = if label.trim().is_empty() {
+        format!("{kind} file")
+    } else {
+        label.to_string()
+    };
+    format!(
+        "<button type=\"button\" class=\"md-file\" data-file=\"{}\"><span class=\"md-file-name\">{}</span><span class=\"md-file-type\">{}</span></button>",
+        escape(url),
+        escape(&label),
+        escape(&kind)
+    )
+}
+
 pub fn to_html(text: &str) -> String {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut events = Vec::new();
-    let mut image: Option<(String, String)> = None;
+    let mut pending: Option<(String, String)> = None;
     for event in Parser::new_ext(text, options) {
-        if let Some((_, alt)) = image.as_mut() {
+        if let Some((url, label)) = pending.as_mut() {
             match event {
-                Event::End(pulldown_cmark::TagEnd::Image) => {
-                    let (url, alt) = image.take().unwrap_or_default();
+                Event::End(pulldown_cmark::TagEnd::Image) if shows_inline(url) => {
                     events.push(Event::Html(CowStr::from(format!(
                         "<img class=\"md-image\" data-blob=\"{}\" alt=\"{}\">",
-                        escape(&url),
-                        escape(&alt)
+                        escape(url),
+                        escape(label)
                     ))));
+                    pending = None;
                 }
-                Event::Text(part) | Event::Code(part) => alt.push_str(&part),
+                Event::End(pulldown_cmark::TagEnd::Image | pulldown_cmark::TagEnd::Link) => {
+                    events.push(Event::Html(CowStr::from(file_row(url, label))));
+                    pending = None;
+                }
+                Event::Text(part) | Event::Code(part) => label.push_str(&part),
                 _ => {}
             }
             continue;
         }
         events.push(match event {
             Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
-            Event::Start(Tag::Image { dest_url, .. }) if is_blob(&dest_url) => {
-                image = Some((dest_url.to_string(), String::new()));
+            Event::Start(Tag::Image { dest_url, .. } | Tag::Link { dest_url, .. })
+                if is_blob(&dest_url) =>
+            {
+                pending = Some((dest_url.to_string(), String::new()));
                 continue;
             }
             Event::Start(Tag::Image { dest_url, .. }) => {
@@ -96,6 +129,43 @@ mod tests {
     fn a_reference_that_is_not_a_full_hash_stays_text() {
         let out = to_html("![x](blob:sha256-abc.png)");
         assert!(!out.contains("<img"), "{out}");
+    }
+
+    const BACKUP: &str =
+        "blob:sha256-4466be3b7a0e51778f8634f5e984197ec35c748caf4c3b32763f89c577d29614.json";
+
+    #[test]
+    fn a_file_that_is_not_an_image_becomes_a_row_that_opens_it() {
+        let out = to_html(&format!("Saved: ![The backup]({BACKUP})"));
+        assert!(
+            out.contains(&format!(
+                "<button type=\"button\" class=\"md-file\" data-file=\"{BACKUP}\"><span class=\"md-file-name\">The backup</span><span class=\"md-file-type\">JSON</span></button>"
+            )),
+            "{out}"
+        );
+        assert!(!out.contains("<img"), "{out}");
+    }
+
+    #[test]
+    fn a_link_to_a_file_becomes_the_same_row() {
+        let out = to_html(&format!(
+            "See [the **backup**]({BACKUP}) and [the image]({SHOT})."
+        ));
+        assert!(
+            out.contains("<span class=\"md-file-name\">the backup</span>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<span class=\"md-file-type\">PNG</span>"),
+            "{out}"
+        );
+        assert!(!out.contains("href=\"blob:"), "{out}");
+    }
+
+    #[test]
+    fn a_file_row_without_a_label_names_the_type() {
+        let out = to_html(&format!("![]({BACKUP})"));
+        assert!(out.contains("JSON file</span>"), "{out}");
     }
 
     #[test]

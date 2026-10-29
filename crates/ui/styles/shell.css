@@ -1434,6 +1434,43 @@ body {
   cursor: default;
 }
 
+.markdown .md-file {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.markdown .md-file:hover {
+  background: var(--raised);
+}
+
+.markdown .md-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.markdown .md-file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.markdown .md-file-type {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
 .markdown code {
   font-family: var(--font-mono);
   font-size: 13px;

@@ -355,6 +355,12 @@ fn file_view(
         .unwrap_or(blob.mime())
         .to_string();
     let mut parts = Vec::new();
+    if let Some(name) = details
+        .and_then(|fields| fields.get("name"))
+        .and_then(serde_json::Value::as_str)
+    {
+        parts.push(name.to_string());
+    }
     if let (Some(width), Some(height)) = (number("width"), number("height")) {
         parts.push(format!("{width}\u{a0}\u{d7}\u{a0}{height}"));
     }
@@ -1409,6 +1415,17 @@ mod tests {
         assert_eq!(keys, vec!["bytes", "height", "mime", "ref", "width"]);
         assert!(item.children.iter().all(|child| child.file.is_none()));
         assert!(fields[1].children.is_empty() && fields[1].file.is_none());
+    }
+
+    #[test]
+    fn a_named_file_leads_its_summary_with_its_name() {
+        let fields = value_fields(&json!({
+            "files": [{"name": "page", "ref": SHOT, "mime": "image/png", "bytes": 48213}]
+        }));
+        assert_eq!(
+            fields[0].preview,
+            "1 image \u{b7} page \u{b7} PNG \u{b7} 48\u{a0}KB"
+        );
     }
 
     #[test]

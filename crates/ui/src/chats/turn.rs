@@ -28,6 +28,14 @@ fn open_links(event: leptos::ev::MouseEvent) {
     let Ok(element) = target.dyn_into::<web_sys::Element>() else {
         return;
     };
+    if let Ok(Some(file)) = element.closest(markdown::BLOB_FILE) {
+        if let Some(blob) = file.get_attribute("data-file") {
+            spawn_local(async move {
+                let _ = ipc::open_file(&blob).await;
+            });
+        }
+        return;
+    }
     if let Ok(Some(image)) = element.closest(markdown::BLOB_IMAGE) {
         if let Some(blob) = image.get_attribute("data-blob") {
             spawn_local(async move {
