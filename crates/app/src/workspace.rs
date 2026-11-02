@@ -63,7 +63,16 @@ pub fn load(root: &Path, options: RuntimeOptions) -> Loaded {
     if !root.is_dir() {
         return Loaded::Failed(vec![format!("{} is not a folder", root.display())]);
     }
-    match Runtime::open(&Workspace::new(root), options) {
+    let workspace = Workspace::new(root);
+    let opened = Runtime::open(&workspace, options).and_then(|runtime| {
+        if !workspace.is_global() {
+            dive_config::ensure_project_id(&workspace.project_dir().join("config.toml"))?;
+        }
+        Ok(runtime
+            .in_project(workspace.project())
+            .signing_in_for(&workspace))
+    });
+    match opened {
         Ok(runtime) => Loaded::Ready(Box::new(runtime)),
         Err(error) => Loaded::Failed(vec![format!("{error:#}")]),
     }
@@ -234,6 +243,84 @@ mod tests {
             Loaded::Failed(problems) => assert_eq!(problems, vec![expected]),
             Loaded::Ready(_) => panic!("the workspace should fail to open"),
         }
+    }
+
+    fn id_of(root: &Path) -> Option<String> {
+        dive_runtime::secrets::project_id(&Workspace::new(root))
+    }
+
+    #[test]
+    fn loading_a_project_gives_it_an_id_and_keeps_it() {
+        let root = tempfile::tempdir().unwrap();
+        create(root.path()).unwrap();
+        assert_eq!(id_of(root.path()), None);
+        let Loaded::Ready(runtime) = load(root.path(), RuntimeOptions::default()) else {
+            panic!("the project should open");
+        };
+        let id = id_of(root.path()).expect("loading should create the id");
+        assert_eq!(
+            runtime.project(),
+            Workspace::new(root.path()).project().as_deref()
+        );
+        assert!(matches!(
+            load(root.path(), RuntimeOptions::default()),
+            Loaded::Ready(_)
+        ));
+        assert_eq!(id_of(root.path()), Some(id));
+    }
+
+    #[test]
+    fn a_plain_folder_becomes_a_project_when_loaded() {
+        let root = tempfile::tempdir().unwrap();
+        let Loaded::Ready(runtime) = load(root.path(), RuntimeOptions::default()) else {
+            panic!("the folder should open");
+        };
+        assert!(id_of(root.path()).is_some());
+        assert!(runtime.project().is_some());
+    }
+
+    #[test]
+    fn a_project_that_cannot_store_its_id_fails_on_load() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        create(root.path()).unwrap();
+        let dir = root.path().join(".dive");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let loaded = load(root.path(), RuntimeOptions::default());
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(loaded, Loaded::Failed(_)));
+    }
+
+    #[test]
+    fn a_read_only_project_that_has_an_id_still_opens() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        create(root.path()).unwrap();
+        assert!(matches!(
+            load(root.path(), RuntimeOptions::default()),
+            Loaded::Ready(_)
+        ));
+        let dir = root.path().join(".dive");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let loaded = load(root.path(), RuntimeOptions::default());
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(loaded, Loaded::Ready(_)));
+    }
+
+    #[test]
+    fn a_broken_config_is_not_written_to() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join(".dive")).unwrap();
+        let broken = "version = 4\ndata_dir = \"/tmp\"\n";
+        std::fs::write(root.path().join(".dive/config.toml"), broken).unwrap();
+        assert!(matches!(
+            load(root.path(), RuntimeOptions::default()),
+            Loaded::Failed(_)
+        ));
+        assert_eq!(
+            std::fs::read_to_string(root.path().join(".dive/config.toml")).unwrap(),
+            broken
+        );
     }
 
     #[test]
