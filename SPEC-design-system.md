@@ -22,7 +22,7 @@ The rules already decided:
   - Each has a Dimmed equivalent, already in `tokens.css`.
 - **Uniform types:** the three types get identical treatments. The filled icon (person, steps, wrench) and the colour carry the type; the shape never does.
 - **Names:** long names ellipsize and show the full name as a title. They never wrap or spill.
-- **Official packs:** marked with the blue rosette, titled "Official pack, from the graph-packs registry".
+- **Official packs:** marked with the blue rosette, titled "Official pack, from the loon-rocks/packs registry".
 - **Wording:** "draft" for unsaved items, "testing" for an in-progress test, "User" for the user's own items.
 
 ### Components

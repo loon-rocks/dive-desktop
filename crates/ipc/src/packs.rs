@@ -85,7 +85,7 @@ mod tests {
             description: "Pull requests, releases and history.".to_string(),
             layer: "global".to_string(),
             tag: Some("v1.0.0".to_string()),
-            git: "github.com/tylerdavis/graph-packs".to_string(),
+            git: "github.com/loon-rocks/packs".to_string(),
             official: true,
             license: Some("MIT".to_string()),
             dir: "~/.config/dive/packs/github".to_string(),

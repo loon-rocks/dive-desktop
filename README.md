@@ -13,7 +13,7 @@ A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's eng
 - **Tools:**
   - browse user, pack, MCP and built-in tools, and try any of them;
   - connect, inspect and remove MCP servers. Servers connect only when opened.
-- **Packs:** see installed packs and their requirements; install from the graph-packs registry or a git URL; update and remove.
+- **Packs:** see installed packs and their requirements; install from the loon-rocks/packs registry or a git URL; update and remove.
 - **Settings:** appearance (System, Light, Dark), seven built-in light and dark themes each, and custom themes, models, providers, config layers, and secrets (environment, then macOS Keychain).
 - **Everywhere:**
   - ⌘K jumps to any section, agent, plan, tool or thread;
