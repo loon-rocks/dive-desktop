@@ -175,7 +175,7 @@ pub fn PackPage(state: PacksState, show_detail: Callback<()>) -> impl IntoView {
                             PackTab::Updates => "Every installed pack is up to date.",
                             PackTab::Installed => "No packs installed yet. Pick one under All to install it.",
                             PackTab::All => match state.registry.get() {
-                                None => "Checking the graph-packs registry…",
+                                None => "Checking the loon-rocks/packs registry…",
                                 Some(_) => "No packs found. Add one from a git URL above.",
                             },
                         };
@@ -612,7 +612,7 @@ pub fn PackDetail(
             view! {
                 <span>
                     {format!("Official pack{} · ", pack.license.as_ref().map(|l| format!(" · {l}")).unwrap_or_default())}
-                    <a href=pack.homepage.clone().unwrap_or_else(|| format!("https://github.com/tylerdavis/graph-packs/tree/main/{}", pack.name)) target="_blank">{format!("graph-packs/{}", pack.name)}</a>
+                    <a href=pack.homepage.clone().unwrap_or_else(|| format!("https://github.com/loon-rocks/packs/tree/main/{}", pack.name)) target="_blank">{format!("loon-rocks/packs/{}", pack.name)}</a>
                 </span>
             }
             .into_any()

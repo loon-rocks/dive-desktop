@@ -1,6 +1,6 @@
 # Spec: packs
 
-Module `packs` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Packs stays its own section, pack tools are read-only, and the graph-packs repo is the registry (DACI). Canvas: Packs boards.
+Module `packs` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Packs stays its own section, pack tools are read-only, and the loon-rocks/packs repo is the registry (DACI). Canvas: Packs boards.
 
 ## v1 part 1 (shipped)
 
@@ -14,7 +14,7 @@ Module `packs` from [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Packs stays its own 
 
 ## v1 part 2 (shipped)
 
-- **Available packs:** read from the graph-packs registry's tags, with the newest version of each.
+- **Available packs:** read from the loon-rocks/packs registry's tags, with the newest version of each.
 - **Install:** from the registry or a git URL, to this project (when it has `./.graph`) or everywhere. Uses graph-runtime's `ops::pack::add`.
 - **Update and remove:** from an installed pack's page.
 - **After a change:** a report shows unmet requirements, warnings and MCP snippets. A missing secret links to Settings › Secrets.
