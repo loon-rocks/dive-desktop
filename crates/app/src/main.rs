@@ -5,6 +5,7 @@ mod attachment;
 mod bridge;
 mod chat;
 mod config;
+mod config_watch;
 mod diagnostics;
 mod draft;
 mod edit;
@@ -1019,6 +1020,7 @@ fn main() {
             app.manage(Arc::new(Runs::default()));
             app.manage(Arc::new(Asks::default()));
             app.manage(Arc::new(sign_in::SignIns::default()));
+            config_watch::watch(app.handle().clone());
             let mut shots = shots::from_env().unwrap_or_else(|problem| {
                 eprintln!("shots: {problem}");
                 std::process::exit(2);

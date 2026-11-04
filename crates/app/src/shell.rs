@@ -1,7 +1,8 @@
+use crate::config_watch::{self, Signature};
 use crate::workspace::{self, Loaded, Remembered};
 use dive_runtime::runtime::{Runtime, RuntimeOptions};
 use loon_dive_ipc::{WorkspaceState, WorkspaceStatus};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -16,6 +17,7 @@ struct Inner {
     runtime: Option<Arc<Runtime>>,
     status: WorkspaceStatus,
     remembered: Remembered,
+    seen: Signature,
 }
 
 impl Shell {
@@ -30,6 +32,7 @@ impl Shell {
                 runtime: None,
                 status: WorkspaceStatus::Ready,
                 remembered,
+                seen: Signature::new(),
             }),
         }
     }
@@ -42,6 +45,34 @@ impl Shell {
     pub async fn open(&self, root: Option<PathBuf>) -> WorkspaceState {
         let root = root.unwrap_or_else(|| self.default_root.clone());
         let mut inner = self.inner.lock().await;
+        self.load(&mut inner, root).await
+    }
+
+    pub async fn reload(&self, root: &Path) -> Option<WorkspaceState> {
+        let mut inner = self.inner.lock().await;
+        if inner.root != root {
+            return None;
+        }
+        Some(self.load(&mut inner, root.to_path_buf()).await)
+    }
+
+    pub async fn watched(&self) -> (PathBuf, Vec<PathBuf>, Signature) {
+        let inner = self.inner.lock().await;
+        (
+            inner.root.clone(),
+            self.config_dirs(&inner.root),
+            inner.seen.clone(),
+        )
+    }
+
+    fn config_dirs(&self, root: &Path) -> Vec<PathBuf> {
+        vec![
+            self.default_root.clone(),
+            dive_config::legacy::project_dir(root),
+        ]
+    }
+
+    async fn load(&self, inner: &mut Inner, root: PathBuf) -> WorkspaceState {
         if let Some(previous) = inner.runtime.take() {
             previous.shutdown().await;
         }
@@ -53,6 +84,7 @@ impl Shell {
             inner.remembered.opened(&root, &self.default_root);
             let _ = inner.remembered.save(&self.data_dir);
         }
+        inner.seen = config_watch::signature(&self.config_dirs(&root));
         let (runtime, status) = match workspace::load(&root, RuntimeOptions::default()) {
             Loaded::Ready(runtime) => (Some(Arc::from(runtime)), WorkspaceStatus::Ready),
             Loaded::Failed(problems) => (None, WorkspaceStatus::Failed { problems }),
@@ -61,7 +93,7 @@ impl Shell {
         inner.root = root;
         inner.runtime = runtime;
         inner.status = status;
-        self.describe(&inner)
+        self.describe(inner)
     }
 
     pub async fn runtime(&self) -> Option<Arc<Runtime>> {

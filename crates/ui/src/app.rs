@@ -177,6 +177,18 @@ pub fn App() -> impl IntoView {
         })
         .await;
     });
+    spawn_local(async move {
+        ipc::listen(CONFIG_CHANGED, move |state: WorkspaceState| {
+            workspace.set(Some(state));
+            packs.reload();
+            chats.reload_agents();
+            agents.reload();
+            plans.reload();
+            tools.reload();
+            models.reload();
+        })
+        .await;
+    });
     watch_os_theme(os_dark);
     shots::run(shots::Targets {
         current,
@@ -732,6 +744,7 @@ pub fn App() -> impl IntoView {
 }
 
 pub const PACKS_CHANGED: &str = "packs-changed";
+pub const CONFIG_CHANGED: &str = "config-changed";
 
 const NAV_RAIL: f64 = 52.0;
 
