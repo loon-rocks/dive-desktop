@@ -1,6 +1,7 @@
 use super::AgentsState;
 use crate::ds::group::{origin_key, GroupHead};
-use crate::ds::icons::OfficialBadge;
+use crate::ds::icons::{OfficialBadge, TypeIcon};
+use crate::ds::Kind;
 use leptos::prelude::*;
 use loon_dive_ipc::{AgentInfo, Origin};
 
@@ -95,6 +96,7 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
                                                 title=agent.description.clone()
                                                 on:click=move |_| state.selected.set(Some(name.clone()))
                                             >
+                                                <TypeIcon kind=Kind::Agent size=15 />
                                                 <span class="side-name">{agent.name.clone()}</span>
                                                 {agent.official.then(|| view! { <OfficialBadge /> })}
                                             </button>
