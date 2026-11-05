@@ -23,12 +23,15 @@ fn via_tag(via: Via) -> impl IntoView {
 }
 
 #[component]
-pub fn UsedByRow(kind: Kind, user: User) -> impl IntoView {
+pub fn UsedByRow(kind: Kind, user: User, #[prop(optional)] cant_run: bool) -> impl IntoView {
     let name = user.name.clone();
     let inner = view! {
         <TypeIcon kind size=12 />
         <span class="ds-name" title=name.clone()>{name.clone()}</span>
-        <span class="ds-vias">{user.via.into_iter().map(via_tag).collect_view()}</span>
+        <span class="ds-vias">
+            {cant_run.then(|| view! { <super::missing::CantRunTag /> })}
+            {user.via.into_iter().map(via_tag).collect_view()}
+        </span>
     };
     let class = format!("ds-used-by-row {}", kind.class());
     match opener() {
@@ -48,7 +51,10 @@ pub fn UsedByRow(kind: Kind, user: User) -> impl IntoView {
 }
 
 #[component]
-pub fn UsedBySection(used: UsedBy) -> impl IntoView {
+pub fn UsedBySection(
+    used: UsedBy,
+    #[prop(optional)] cant_run: Vec<(Kind, String)>,
+) -> impl IntoView {
     let heading = match used.len() {
         0 => "Used by".to_string(),
         n => format!("Used by \u{b7} {n}"),
@@ -61,7 +67,10 @@ pub fn UsedBySection(used: UsedBy) -> impl IntoView {
             } else {
                 view! {
                     <div class="ds-used-by">
-                        {users(used).map(|(kind, user)| view! { <UsedByRow kind user /> }).collect_view()}
+                        {users(used).map(|(kind, user)| {
+                            let cant_run = cant_run.iter().any(|(k, name)| *k == kind && *name == user.name);
+                            view! { <UsedByRow kind user cant_run /> }
+                        }).collect_view()}
                     </div>
                 }
                 .into_any()

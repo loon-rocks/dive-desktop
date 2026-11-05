@@ -40,7 +40,11 @@ pub const STARTERS: [Starter; 4] = [
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Quick {
-    Agent { name: String, detail: String },
+    Agent {
+        name: String,
+        detail: String,
+        cant_run: bool,
+    },
     Draft,
 }
 
@@ -48,6 +52,7 @@ pub fn start_list(agents: &[AgentSummary]) -> Vec<Quick> {
     let quick = |agent: &AgentSummary| Quick::Agent {
         name: agent.name.clone(),
         detail: agent.description.clone(),
+        cant_run: !agent.missing.is_empty(),
     };
     let mut list: Vec<Quick> = agents
         .iter()
@@ -97,6 +102,7 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
     });
     let building = move || state.seed.get().is_some() || state.agent.get() == BUILDER;
     let choose = move |pick: Quick| match pick {
+        Quick::Agent { cant_run: true, .. } => {}
         Quick::Agent { name, .. } => {
             state.seed.set(None);
             state.agent.set(name);
@@ -117,7 +123,9 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
             &event.code(),
         )
         .and_then(|index| list.get_untracked().get(index).cloned())
-        .filter(|pick| *pick != Quick::Draft);
+        .filter(|pick| {
+            *pick != Quick::Draft && !matches!(pick, Quick::Agent { cant_run: true, .. })
+        });
         if let Some(pick) = pick {
             event.prevent_default();
             choose(pick);
@@ -129,8 +137,9 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
             Quick::Draft => Some("\u{2318}\u{21e7}N".to_string()),
             _ => (index < 9).then(|| format!("\u{2318}{}", index + 1)),
         };
+        let blocked = matches!(pick, Quick::Agent { cant_run: true, .. });
         let (icon, label, detail, pressed) = match &pick {
-            Quick::Agent { name, detail } => {
+            Quick::Agent { name, detail, .. } => {
                 let chosen = name.clone();
                 (
                     Kind::Agent,
@@ -152,13 +161,20 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
             <button
                 type="button"
                 class="start-command"
+                class:cant-run=blocked
+                aria-disabled=blocked.then_some("true")
+                title=blocked.then_some("Can't run in this project: something it reaches is missing")
                 aria-pressed=move || pressed.map(|pressed| pressed.get().to_string())
                 on:click=move |_| choose(pick.clone())
             >
                 <TypeIcon kind=icon size=14 />
                 <span class="start-command-label">
                     {label}
-                    {(!detail.is_empty()).then(|| view! { <span class="start-command-detail">{detail}</span> })}
+                    {if blocked {
+                        view! { <span class="cant-run-tag">"missing dependency"</span> }.into_any()
+                    } else {
+                        (!detail.is_empty()).then(|| view! { <span class="start-command-detail">{detail}</span> }).into_any()
+                    }}
                 </span>
                 {key.map(|key| view! { <kbd>{key}</kbd> })}
             </button>
@@ -187,6 +203,7 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
                     input_id="start-composer"
                     class="start-field"
                 />
+                {move || state.blocked_agent().map(|agent| view! { <BlockedAgent agent /> })}
                 <div class="start-commands">
                     {move || {
                         let indexed: Vec<(usize, Quick)> = list.get().into_iter().enumerate().collect();
@@ -199,6 +216,34 @@ pub fn ChatStart(state: ChatState) -> impl IntoView {
                 </div>
             </div>
         </section>
+    }
+}
+
+#[component]
+fn BlockedAgent(agent: AgentSummary) -> impl IntoView {
+    let project = crate::ds::missing::project_name();
+    let chain = agent
+        .missing
+        .first()
+        .map(|entry| entry.chain())
+        .unwrap_or_default();
+    let name = agent.name.clone();
+    let open = crate::ds::link::opener();
+    view! {
+        <p class="start-blocked" role="status">
+            <b>{format!("{} can't run in {project}.", agent.name)}</b>
+            " "<code>{chain}</code>" isn't in this project's catalog. Pick another agent, or "
+            {match open {
+                Some(crate::ds::link::Opener(open)) => view! {
+                    <button type="button" class="link-button" on:click=move |_| open.run((Kind::Agent, name.clone()))>
+                        {format!("open {}", agent.name)}
+                    </button>
+                }
+                .into_any(),
+                None => view! { <span>{format!("open {}", agent.name)}</span> }.into_any(),
+            }}
+            " to fix it."
+        </p>
     }
 }
 
@@ -265,6 +310,8 @@ mod tests {
 
     fn agent(name: &str) -> AgentSummary {
         AgentSummary {
+            scope: Default::default(),
+            missing: Vec::new(),
             name: name.to_string(),
             description: format!("{name} does things"),
             source: String::new(),
@@ -289,6 +336,41 @@ mod tests {
         assert_eq!(list[2], Quick::Draft);
         let crowded = start_list(&["a", "b", "c", "d", "e"].map(agent));
         assert_eq!(crowded.len(), 4 + 1);
+    }
+
+    fn broken(name: &str) -> AgentSummary {
+        let mut summary = agent(name);
+        summary.missing = vec![serde_json::from_value(serde_json::json!({
+            "item": {"kind": "tool", "name": "user__crawl4ai_markdown"},
+            "reason": "not_in_catalog",
+            "path": [{"item": {"kind": "agent", "name": "researcher"}, "via": "subagent"}]
+        }))
+        .unwrap()];
+        summary
+    }
+
+    #[test]
+    fn an_agent_that_cant_run_stays_in_the_list_marked_as_unable_to_run() {
+        let list = start_list(&[broken(DEFAULT_AGENT)]);
+        assert!(matches!(&list[0], Quick::Agent { cant_run: true, .. }));
+    }
+
+    #[test]
+    fn a_new_chat_with_an_agent_that_cant_run_is_blocked() {
+        let agents = [broken(DEFAULT_AGENT)];
+        assert!(super::super::blocked(&agents, DEFAULT_AGENT, false, false).is_some());
+    }
+
+    #[test]
+    fn an_open_thread_is_never_blocked_by_the_new_chat_picker() {
+        let agents = [broken(DEFAULT_AGENT)];
+        assert!(super::super::blocked(&agents, DEFAULT_AGENT, true, false).is_none());
+    }
+
+    #[test]
+    fn a_new_chat_with_an_agent_that_can_run_is_not_blocked() {
+        let agents = [agent("image_maker")];
+        assert!(super::super::blocked(&agents, "image_maker", false, false).is_none());
     }
 
     #[test]

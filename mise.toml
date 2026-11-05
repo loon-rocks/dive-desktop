@@ -31,9 +31,9 @@ description = "CI only: when main has feat, fix, perf, refactor, revert or break
 run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
-description = "Run all workspace tests (never touching the real Keychain)"
+description = "Run all workspace tests (never touching the real Keychain or ~/.config/dive)"
 env = { DIVE_SECRET_STORE = "none" }
-run = "cargo test --workspace"
+run = 'CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$(mktemp -d)" cargo test --workspace'
 
 [tasks.lint]
 description = "Check formatting and run clippy for the core and the wasm UI"

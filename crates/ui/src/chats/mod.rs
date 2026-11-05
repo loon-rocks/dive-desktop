@@ -568,7 +568,29 @@ impl ChatState {
         self.error.set(None);
     }
 
+    pub fn blocked_agent(self) -> Option<AgentSummary> {
+        let agents = self.agents.get();
+        blocked(
+            &agents,
+            &self.agent.get(),
+            self.selected.get().is_some(),
+            self.seed.get().is_some(),
+        )
+        .cloned()
+    }
+
     pub fn send(self) {
+        let agents = self.agents.get_untracked();
+        if blocked(
+            &agents,
+            &self.agent.get_untracked(),
+            self.selected.get_untracked().is_some(),
+            self.seed.get_untracked().is_some(),
+        )
+        .is_some()
+        {
+            return;
+        }
         let text = self.draft.get_untracked().trim().to_string();
         let images: Vec<String> = self
             .attached
@@ -817,6 +839,20 @@ pub fn ago(now_ms: f64, then_ms: i64) -> String {
         s if s < 172_800 => "yesterday".to_string(),
         s => format!("{}d", s / 86_400),
     }
+}
+
+pub fn blocked<'a>(
+    agents: &'a [AgentSummary],
+    agent: &str,
+    thread_open: bool,
+    seeded: bool,
+) -> Option<&'a AgentSummary> {
+    if thread_open || seeded {
+        return None;
+    }
+    agents
+        .iter()
+        .find(|summary| summary.name == agent && !summary.missing.is_empty())
 }
 
 #[cfg(test)]

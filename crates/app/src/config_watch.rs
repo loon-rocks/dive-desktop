@@ -21,6 +21,30 @@ pub fn signature(dirs: &[PathBuf]) -> Signature {
     entries
 }
 
+pub fn configured_dirs(
+    config: &dive_config::Config,
+    root: &Path,
+    watched: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = config
+        .plans
+        .paths
+        .iter()
+        .chain(&config.tools.paths)
+        .map(|path| root.join(dive_config::expand_tilde(path)))
+        .filter(|dir| !watched.iter().any(|base| dir.starts_with(base)))
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
+pub fn merged(mut left: Signature, right: Signature) -> Signature {
+    left.extend(right);
+    left.sort();
+    left
+}
+
 fn collect(dir: &Path, entries: &mut Signature) {
     let Ok(read) = std::fs::read_dir(dir) else {
         return;
@@ -113,6 +137,51 @@ mod tests {
         write(&dir.path().join("packs/web/target/out.toml"), "");
         write(&dir.path().join(".git/config.yaml"), "");
         assert_eq!(before, signature(&[dir.path().to_path_buf()]));
+    }
+
+    #[test]
+    fn a_configured_plan_folder_outside_the_dive_folders_is_watched() {
+        let mut config = dive_config::Config::default();
+        config.plans.paths = vec![PathBuf::from("/srv/plans")];
+        config.tools.paths = Vec::new();
+        let dirs = configured_dirs(&config, Path::new("/work/site"), &[]);
+        assert_eq!(dirs, [PathBuf::from("/srv/plans")]);
+    }
+
+    #[test]
+    fn a_configured_folder_inside_a_watched_folder_is_not_watched_twice() {
+        let mut config = dive_config::Config::default();
+        config.plans.paths = vec![PathBuf::from("./.dive/plans")];
+        config.tools.paths = Vec::new();
+        let dirs = configured_dirs(
+            &config,
+            Path::new("/work/site"),
+            &[PathBuf::from("/work/site/./.dive")],
+        );
+        assert!(dirs.is_empty());
+    }
+
+    #[test]
+    fn a_relative_configured_folder_resolves_against_the_workspace_root() {
+        let mut config = dive_config::Config::default();
+        config.plans.paths = Vec::new();
+        config.tools.paths = vec![PathBuf::from("shared/tools")];
+        let dirs = configured_dirs(&config, Path::new("/work/site"), &[]);
+        assert_eq!(dirs, [PathBuf::from("/work/site/shared/tools")]);
+    }
+
+    #[test]
+    fn merging_the_signatures_of_two_folder_sets_matches_one_signature_over_both() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a/config.toml"), "");
+        write(&dir.path().join("b/plans/p.yaml"), "");
+        let base = vec![dir.path().join("a"), dir.path().join("a")];
+        let extra = vec![dir.path().join("b")];
+        let both: Vec<PathBuf> = base.iter().chain(&extra).cloned().collect();
+        assert_eq!(
+            merged(signature(&base), signature(&extra)),
+            signature(&both)
+        );
     }
 
     #[test]

@@ -12,6 +12,9 @@ use crate::ds::group::BUILT_IN;
 use crate::ds::icons::TypeIcon;
 use crate::ds::identity::TypeTile;
 use crate::ds::intro::SectionIntro;
+use crate::ds::missing::{
+    cant_run_users, is_missing_tool_line, missing_steps, reached_by, MissingNotice,
+};
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::state::{classes, ItemState, Status};
 use crate::ds::status::StatusLabel;
@@ -26,7 +29,10 @@ use wasm_bindgen::JsCast;
 
 pub fn origin_label(item: &PlanItem) -> String {
     match item.origin {
-        Origin::User => "Plan \u{b7} User".to_string(),
+        Origin::User => format!(
+            "Plan \u{b7} {}",
+            crate::ds::group::source_label(item.scope, item.overrides)
+        ),
         Origin::Pack => format!("Plan \u{b7} {}", item.source),
         Origin::Builtin => "Plan \u{b7} Built-in".to_string(),
     }
@@ -114,6 +120,9 @@ fn plan_view(
     let shown_id = view.item.identifier.clone();
     let edit_id = view.item.identifier.clone();
     let description = view.item.description.clone();
+    let cant_run = !view.item.missing.is_empty();
+    let warning =
+        cant_run.then(|| crate::ds::missing::cant_run_here(&crate::ds::missing::project_name()));
     let body = view.clone();
     view! {
         <ItemHead
@@ -127,6 +136,7 @@ fn plan_view(
                 Tab::later("Graph"),
                 Tab::later("Runs"),
             ]
+            warning=Signal::derive(move || warning.clone())
         >
             {move || (validated.get().as_deref() == Some(shown_id.as_str())).then(|| {
                 let ok = state.view.get().map(|v| v.ok).unwrap_or(false);
@@ -136,7 +146,7 @@ fn plan_view(
                     view! { <StatusLabel status=Status::Failed text="not valid" /> }.into_any()
                 }
             })}
-            <Button variant=Variant::Primary on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
+            <Button variant=Variant::Primary disabled=cant_run on_click=Callback::new(move |_| state.run.open.set(true))>"Run"</Button>
             <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Plan, name: edit_id.clone() }], None)))>
                 {if origin == Origin::Builtin { "Override in chat" } else { "Edit in chat" }}
             </Button>
@@ -150,11 +160,14 @@ fn plan_view(
                 <crate::remove::RemoveButton kind=DraftKind::Plan name=remove_id overrides removing />
             })}
         </ItemHead>
-        {(!view.problems.is_empty()).then(|| view! {
-            <ul class="problem-list plan-notice">
-                {view.problems.iter().map(|p| view! { <li>{p.clone()}</li> }).collect_view()}
-            </ul>
-        })}
+        {
+            let problems = crate::ds::missing::unexplained_problems(&view.problems, &view.item.missing);
+            (!problems.is_empty()).then(|| view! {
+                <ul class="problem-list plan-notice">
+                    {problems.into_iter().map(|p| view! { <li>{p}</li> }).collect_view()}
+                </ul>
+            })
+        }
         {(!view.notes.is_empty()).then(|| view! {
             <ul class="note-list plan-notice">
                 {view.notes.iter().map(|n| view! { <li>{n.clone()}</li> }).collect_view()}
@@ -282,7 +295,28 @@ fn yaml_tab(state: PlansState, view: PlanView) -> impl IntoView {
         view.inputs.join(", ")
     };
     let output_note = output_names(&view);
+    let blocked = missing_steps(&view.item.missing);
+    let project = crate::ds::missing::project_name();
+    let raw: Vec<String> = view.yaml.lines().map(str::to_string).collect();
+    let notice = (!view.item.missing.is_empty()).then(|| {
+        if blocked.is_empty() {
+            view! { <MissingNotice kind=Kind::Plan name=view.item.identifier.clone() missing=view.item.missing.clone() /> }.into_any()
+        } else {
+            view! {
+                <section class="missing-notice plan-notice" aria-label="Missing requirements">
+                    <p class="missing-title">
+                        <b>{format!("{} can't run in {project}.", view.item.identifier)}</b>
+                        {blocked.iter().map(|step| view! {
+                            " Step "<code>{step.step.replace('/', " \u{203a} ")}</code>" calls "<code>{step.tool.clone()}</code>", which isn't in this project's catalog."
+                        }).collect_view()}
+                    </p>
+                </section>
+            }
+            .into_any()
+        }
+    });
     view! {
+        {notice}
         <div class="plan-body">
             <ol class="plan-steps" aria-label="Steps">
                 {bookend(state, INPUTS, "Inputs", input_note)}
@@ -303,11 +337,14 @@ fn yaml_tab(state: PlansState, view: PlanView) -> impl IntoView {
                         let toggle = selected.clone();
                         let gate = outline::gate(&step);
                         let nested = depth > 0;
+                        let step_missing = blocked.iter().any(|missing| missing.tool == step.tool);
+                        let not_found = format!("Tool not found in {project}");
                         view! {
                             <li class:plan-nested=nested style=nested.then(|| format!("--depth: {depth}"))>
                                 <button
                                     type="button"
                                     class="plan-step"
+                                    class:missing=step_missing
                                     class:selected=selected
                                     aria-current=move || current().then_some("true")
                                     on:click=move |_| {
@@ -330,6 +367,9 @@ fn yaml_tab(state: PlansState, view: PlanView) -> impl IntoView {
                                         }}
                                         {gate.map(|gate| view! { <span class="plan-step-gate" class:infer=gate != "gate">{gate}</span> })}
                                     </span>
+                                    {step_missing.then(|| view! {
+                                        <span class="plan-step-note missing">{not_found.clone()}</span>
+                                    })}
                                     {(!step.reasoning.is_empty()).then(|| view! {
                                         <span class="plan-step-note">{step.reasoning.clone()}</span>
                                     })}
@@ -348,9 +388,11 @@ fn yaml_tab(state: PlansState, view: PlanView) -> impl IntoView {
                     let owner = outline::owner(&spans, number).cloned();
                     let active = move || chosen.get().is_some_and(|(first, last)| (first..=last).contains(&number));
                     let pick = owner.clone();
+                    let missing_line = raw.get(index).is_some_and(|line| is_missing_tool_line(line, &blocked));
                     view! {
                         <span
                             class="plan-line"
+                            class:missing=missing_line
                             class:active=active
                             class:in-step=owner.is_some()
                             id=format!("plan-line-{number}")
@@ -362,6 +404,7 @@ fn yaml_tab(state: PlansState, view: PlanView) -> impl IntoView {
                         >
                             <span class="plan-line-no" aria-hidden="true">{number}</span>
                             {yaml::code(tokens)}
+                            {missing_line.then(|| view! { <span class="plan-line-tag">"missing"</span> })}
                         </span>
                     }
                 }).collect_view()}
@@ -381,6 +424,8 @@ fn Overview(
     let inputs = shapes::input_shape(view.input_schema.as_ref(), &view.steps, &view.item.output);
     let mode = view.item.mode.clone();
     let description = view.item.description.clone();
+    let missing = view.item.missing.clone();
+    let missing_name = view.item.identifier.clone();
     let about = view.clone();
     let rows = move || {
         let recorded = state.recorded.get();
@@ -401,6 +446,7 @@ fn Overview(
     view! {
         <div class="item-overview">
             <div class="item-overview-body">
+                {(!missing.is_empty()).then(|| view! { <MissingNotice kind=Kind::Plan name=missing_name.clone() missing=missing.clone() /> })}
                 {(!description.is_empty()).then(|| view! { <p class="item-purpose">{description.clone()}</p> })}
                 <section class="overview-section">
                     <h2 class="page-section">"Inputs"</h2>
@@ -413,8 +459,11 @@ fn Overview(
                     }}
                 </section>
                 {move || {
-                    let used = used_by(Referenced::Plan(&identifier), &agents.agents.get(), &state.browse.get().plans);
-                    view! { <UsedBySection used /> }
+                    let all_agents = agents.agents.get();
+                    let all_plans = state.browse.get().plans;
+                    let used = used_by(Referenced::Plan(&identifier), &all_agents, &all_plans);
+                    let cant_run = cant_run_users(&all_agents, &all_plans);
+                    view! { <UsedBySection used cant_run /> }
                 }}
                 <section class="overview-section">
                     <h2 class="page-section">"About"</h2>
@@ -435,7 +484,11 @@ fn Overview(
 }
 
 #[component]
-pub fn PlanDetail(state: PlansState, tools: crate::tools::ToolsState) -> impl IntoView {
+pub fn PlanDetail(
+    state: PlansState,
+    tools: crate::tools::ToolsState,
+    agents: AgentsState,
+) -> impl IntoView {
     view! {
         {move || state.view.get().map(|view| {
             if state.run.open.get() {
@@ -444,6 +497,15 @@ pub fn PlanDetail(state: PlansState, tools: crate::tools::ToolsState) -> impl In
             let catalog = tools.catalog.get();
             let recorded = state.recorded.get();
             let plans = state.browse.get().plans;
+            let all_agents = agents.agents.get();
+            let blocked = missing_steps(&view.item.missing);
+            let note = |tool: &str| {
+                blocked.iter().any(|step| step.tool == tool).then(|| StepNote {
+                    tool: tool.to_string(),
+                    plan_scope: view.item.scope,
+                    reached_by: reached_by(&view.item.identifier, tool, &all_agents, &plans),
+                })
+            };
             let catalog = shapes::Catalog { tools: &catalog.tools, recorded: &recorded, plans: &plans };
             match state.step.get().as_deref() {
                 Some(INPUTS) => {
@@ -475,12 +537,14 @@ pub fn PlanDetail(state: PlansState, tools: crate::tools::ToolsState) -> impl In
                 Some(id) => match view.steps.iter().position(|s| s.id == id) {
                     Some(index) => {
                         let shape = shapes::step_shape(&view.steps, index, &view.item.output, &catalog);
-                        step_detail(state, &view.steps, index, shape).into_any()
+                        let note = note(&view.steps[index].tool);
+                        step_detail(state, &view.steps, index, shape, note).into_any()
                     }
                     None => match outline::find(&view.steps, id) {
                         Some((group, index)) => {
                             let shape = shapes::step_shape(&group, index, &serde_json::Value::Null, &catalog);
-                            step_detail(state, &group, index, shape).into_any()
+                            let note = note(&group[index].tool);
+                            step_detail(state, &group, index, shape, note).into_any()
                         }
                         None => plan_detail(&view).into_any(),
                     },
@@ -511,9 +575,40 @@ fn plan_detail(view: &PlanView) -> impl IntoView {
                 <dd class="mono">{if view.item.mode.is_empty() { "solver".to_string() } else { view.item.mode.clone() }}</dd>
                 <dt>"steps"</dt>
                 <dd>{outline::shape(&view.steps)}</dd>
+                {(!view.item.missing.is_empty()).then(|| view! {
+                    <dt>"missing"</dt>
+                    <dd class="mono missing-reason">
+                        {view.item.missing.iter().map(|entry| entry.item.name.clone()).collect::<Vec<_>>().join(", ")}
+                    </dd>
+                })}
             </dl>
             <p class="detail-hint">"Pick a step to see what it reads and does."</p>
         </section>
+    }
+}
+
+struct StepNote {
+    tool: String,
+    plan_scope: loon_dive_ipc::Scope,
+    reached_by: Vec<String>,
+}
+
+fn step_note(note: StepNote) -> impl IntoView {
+    let project = crate::ds::missing::project_name();
+    let scope = match note.plan_scope {
+        loon_dive_ipc::Scope::Project => "This plan is in this project",
+        loon_dive_ipc::Scope::Global => "This plan is global",
+        loon_dive_ipc::Scope::Pack => "This plan comes from a pack",
+        loon_dive_ipc::Scope::Builtin => "This plan is built in",
+    };
+    view! {
+        <p class="missing-step-note">
+            "No tool named "<code>{note.tool.clone()}</code>{format!(" loads in {project}. {scope}, but nothing in this project's catalog provides that tool.")}
+            {(!note.reached_by.is_empty()).then(|| format!(
+                " Every plan and agent that reaches this step can't run here: {}.",
+                note.reached_by.join(", ")
+            ))}
+        </p>
     }
 }
 
@@ -522,6 +617,7 @@ fn step_detail(
     steps: &[StepItem],
     index: usize,
     shape: shapes::Shape,
+    note: Option<StepNote>,
 ) -> impl IntoView {
     let step = steps[index].clone();
     let control = outline::is_control(&step.tool);
@@ -539,7 +635,10 @@ fn step_detail(
                 <dd>{outline::kind(&step)}</dd>
                 {(!control).then(|| view! {
                     <dt>"tool"</dt>
-                    <dd class="chips"><Chip kind=kind_of(&step.tool) name=step.tool.clone() /></dd>
+                    <dd class="chips">
+                        <Chip kind=kind_of(&step.tool) name=step.tool.clone() />
+                        {note.is_some().then(|| view! { <span class="missing-reason">"not found"</span> })}
+                    </dd>
                 })}
                 {outline::condition(&step).map(|text| view! {
                     <dt>"condition"</dt>
@@ -566,6 +665,7 @@ fn step_detail(
                     <dd class="mono">{text}</dd>
                 })}
             </dl>
+            {note.map(step_note)}
             <OutputSection
                 shape
                 expand=state.expand.get()

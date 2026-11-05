@@ -249,8 +249,11 @@ fn ToolOverview(
                 </dl>
             </section>
             {move || {
-                let used = used_by(Referenced::Tool(&name), &agents.agents.get(), &plans.browse.get().plans);
-                view! { <UsedBySection used /> }
+                let all_agents = agents.agents.get();
+                let all_plans = plans.browse.get().plans;
+                let used = used_by(Referenced::Tool(&name), &all_agents, &all_plans);
+                let cant_run = crate::ds::missing::cant_run_users(&all_agents, &all_plans);
+                view! { <UsedBySection used cant_run /> }
             }}
             <section class="overview-section">
                 <h2 class="page-section">"About"</h2>
@@ -275,7 +278,7 @@ fn ToolOverview(
                                 }
                                 .into_any()
                             }
-                            ToolGroup::User => "User".into_any(),
+                            ToolGroup::User => crate::ds::group::scope_name(about.scope).into_any(),
                             ToolGroup::Mcp => format!("MCP server {}", about.owner).into_any(),
                             ToolGroup::Builtin => "Built-in".into_any(),
                         }}
@@ -953,6 +956,7 @@ fn TryPane(tool: ToolInfo) -> impl IntoView {
 #[cfg(test)]
 pub fn sample_tool() -> ToolInfo {
     ToolInfo {
+        scope: Default::default(),
         name: "user__changelog_section".into(),
         short: "changelog_section".into(),
         description: String::new(),
@@ -982,6 +986,7 @@ mod tests {
     #[test]
     fn limits_name_access_and_timeout() {
         let mut tool = ToolInfo {
+            scope: Default::default(),
             name: "user__changelog_section".into(),
             short: "changelog_section".into(),
             description: String::new(),

@@ -175,6 +175,7 @@ mod tests {
     fn a_required_secret_nobody_set_is_missing_and_a_default_never_is() {
         let view = listing(vec![item("KEY", None), item("URL", None)]);
         let tool = ToolInfo {
+            scope: Default::default(),
             secrets: vec![secret("KEY", None), secret("URL", Some("http://x"))],
             ..crate::tools::page::sample_tool()
         };
@@ -197,6 +198,7 @@ mod tests {
     #[test]
     fn nothing_counts_as_missing_before_the_secrets_listing_loads() {
         let tool = ToolInfo {
+            scope: Default::default(),
             secrets: vec![secret("KEY", None)],
             ..crate::tools::page::sample_tool()
         };

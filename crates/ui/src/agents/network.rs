@@ -30,6 +30,21 @@ pub struct Link {
     pub to: (Kind, String),
     pub edge: Edge,
     pub label: String,
+    pub broken: bool,
+}
+
+fn cant_run(
+    kind: Kind,
+    name: &str,
+    agents: &HashMap<&str, &AgentInfo>,
+    plans: &HashMap<&str, &PlanItem>,
+) -> bool {
+    match kind {
+        Kind::Plan => plans.get(name).is_none_or(|plan| !plan.missing.is_empty()),
+        _ => agents
+            .get(name)
+            .is_none_or(|agent| !agent.missing.is_empty()),
+    }
 }
 
 pub fn layout(
@@ -99,11 +114,13 @@ pub fn layout(
             }
         }
         for (to, edge, label) in next {
+            let broken = cant_run(to.0, &to.1, &agent_by, &plan_by);
             links.push(Link {
                 from: (kind, name.clone()),
                 to: to.clone(),
                 edge,
                 label,
+                broken,
             });
             if depth + 1 < DEPTH {
                 queue.push_back((to, depth + 1));
@@ -117,6 +134,14 @@ pub fn layout(
     });
     links.dedup();
     (placed, links)
+}
+
+struct Drawn {
+    path: String,
+    mid: (f64, f64),
+    edge: Edge,
+    label: String,
+    broken: bool,
 }
 
 pub fn origin(place: &Placed) -> (f64, f64) {
@@ -189,6 +214,12 @@ pub fn subtitle(agent: Option<&AgentInfo>) -> String {
     parts.join(" \u{b7} ")
 }
 
+pub fn cant_run_subtitle(missing: &[loon_dive_ipc::MissingItem]) -> Option<String> {
+    let next = missing.first()?.next_hop();
+    let short = next.rsplit("__").next().unwrap_or(next);
+    Some(format!("can't run \u{b7} {short}"))
+}
+
 pub fn plan_subtitle(plan: Option<&PlanItem>) -> String {
     match plan {
         None => "not found".to_string(),
@@ -207,12 +238,63 @@ pub fn plan_subtitle(plan: Option<&PlanItem>) -> String {
     }
 }
 
-fn marker_id(edge: Edge) -> &'static str {
-    match edge {
-        Edge::Handoff => "net-arrow-handoff",
-        Edge::Subagent => "net-arrow-subagent",
-        Edge::Uses => "net-arrow-uses",
-        _ => "net-arrow-step",
+fn marker_id(edge: Edge, broken: bool) -> String {
+    let kind = match edge {
+        Edge::Handoff => "handoff",
+        Edge::Subagent => "subagent",
+        Edge::Uses => "uses",
+        _ => "step",
+    };
+    if broken {
+        format!("net-arrow-{kind}-broken")
+    } else {
+        format!("net-arrow-{kind}")
+    }
+}
+
+pub fn returns(edge: Edge) -> bool {
+    matches!(edge, Edge::Subagent | Edge::Uses)
+}
+
+fn edge_class(edge: Edge, broken: bool) -> String {
+    if broken {
+        format!("{} broken", edge.class())
+    } else {
+        edge.class().to_string()
+    }
+}
+
+#[component]
+fn ArrowHead(edge: Edge, broken: bool) -> impl IntoView {
+    view! {
+        <g class=edge_class(edge, broken)>
+            <defs>
+                <marker id=marker_id(edge, broken) viewBox="0 0 8 10" refX="8" refY="5" markerWidth="10" markerHeight="12.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                    <path d="M0 1 L8 5 L0 9 Z" fill="currentColor" />
+                </marker>
+            </defs>
+        </g>
+    }
+}
+
+#[component]
+fn LegendLine(edge: Edge, #[prop(optional)] broken: bool) -> impl IntoView {
+    let id = format!("{}-key", marker_id(edge, broken));
+    view! {
+        <svg class=edge_class(edge, broken) width="40" height="14" viewBox="0 0 40 14" aria-hidden="true">
+            <defs>
+                <marker id=id.clone() viewBox="0 0 8 10" refX="8" refY="5" markerWidth="8" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                    <path d="M0 1 L8 5 L0 9 Z" fill="currentColor" />
+                </marker>
+            </defs>
+            <path
+                class="line"
+                d="M2 7 H38"
+                stroke-dasharray=dash(edge)
+                marker-start=returns(edge).then(|| format!("url(#{id})"))
+                marker-end=format!("url(#{id})")
+            />
+        </svg>
     }
 }
 
@@ -250,22 +332,30 @@ pub fn NetworkView(
             .find(|p| p.kind == *kind && &p.name == name)
             .cloned()
     };
-    let routes: Vec<(String, (f64, f64), Edge, String)> = links
+    let any_broken = links.iter().any(|link| link.broken);
+    let routes: Vec<Drawn> = links
         .iter()
         .filter_map(|link| {
-            let (d, mid) = route(&find(&link.from)?, &find(&link.to)?);
-            Some((d, mid, link.edge, link.label.clone()))
+            let (path, mid) = route(&find(&link.from)?, &find(&link.to)?);
+            Some(Drawn {
+                path,
+                mid,
+                edge: link.edge,
+                label: link.label.clone(),
+                broken: link.broken,
+            })
         })
         .collect();
     let labels = routes
         .iter()
-        .map(|(_, (x, y), edge, label)| {
+        .map(|drawn| {
+            let (x, y) = drawn.mid;
             view! {
                 <span
-                    class=format!("network-label {}", edge.class())
+                    class=format!("network-label {}", edge_class(drawn.edge, drawn.broken))
                     style=format!("left: {}px; top: {}px; width: {LABEL_WIDTH}px", x - LABEL_WIDTH / 2.0, y - 8.0)
                 >
-                    {label.clone()}
+                    {drawn.label.clone()}
                 </span>
             }
         })
@@ -279,15 +369,22 @@ pub fn NetworkView(
                 (true, true) => ItemState::Selected,
                 (false, true) => ItemState::Default,
             };
-            let sub = match p.kind {
+            let missing = match p.kind {
+                Kind::Plan => plans.iter().find(|plan| plan.identifier == p.name).map(|plan| plan.missing.clone()),
+                _ => agents.iter().find(|a| a.name == p.name).map(|agent| agent.missing.clone()),
+            }
+            .unwrap_or_default();
+            let blocked = !missing.is_empty();
+            let sub = cant_run_subtitle(&missing).unwrap_or_else(|| match p.kind {
                 Kind::Plan => plan_subtitle(plans.iter().find(|plan| plan.identifier == p.name)),
                 _ => subtitle(agents.iter().find(|a| a.name == p.name)),
-            };
+            });
             let target = (p.kind, p.name.clone());
             view! {
                 <button
                     type="button"
                     class="network-node"
+                    class:cant-run=blocked
                     style=format!("left: {x}px; top: {y}px; width: {NODE_WIDTH}px; height: {NODE_HEIGHT}px")
                     aria-label=format!("{} {}", p.kind.label(), p.name)
                     disabled=!p.known
@@ -302,19 +399,22 @@ pub fn NetworkView(
         <div class="network">
             <div class="network-canvas" style=format!("width: {width}px; height: {height}px")>
                 <svg class="network-edges" width=width height=height aria-hidden="true">
-                    {[Edge::Handoff, Edge::Subagent, Edge::Uses, Edge::StepOrder].into_iter().map(|edge| view! {
-                        <g class=edge.class()>
-                            <defs>
-                                <marker id=marker_id(edge) viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-                                    <path d="M0 0 L8 4 L0 8 Z" fill="currentColor" />
-                                </marker>
-                            </defs>
-                        </g>
-                    }).collect_view()}
-                    {routes.into_iter().map(|(d, _, edge, _)| view! {
-                        <g class=edge.class()>
-                            <path class="line" d=d stroke-dasharray=dash(edge) marker-end=format!("url(#{})", marker_id(edge)) />
-                        </g>
+                    {[Edge::Handoff, Edge::Subagent, Edge::Uses, Edge::StepOrder].into_iter().flat_map(|edge| [false, true].map(|broken| view! {
+                        <ArrowHead edge broken />
+                    })).collect_view()}
+                    {routes.into_iter().map(|drawn| {
+                        let marker = format!("url(#{})", marker_id(drawn.edge, drawn.broken));
+                        view! {
+                            <g class=edge_class(drawn.edge, drawn.broken)>
+                                <path
+                                    class="line"
+                                    d=drawn.path
+                                    stroke-dasharray=dash(drawn.edge)
+                                    marker-start=returns(drawn.edge).then(|| marker.clone())
+                                    marker-end=marker.clone()
+                                />
+                            </g>
+                        }
                     }).collect_view()}
                 </svg>
                 {labels}
@@ -322,21 +422,31 @@ pub fn NetworkView(
             </div>
             <div class="network-legend">
                 <span class="network-key">
-                    <svg class="ds-edge handoff" width="32" height="8" viewBox="0 0 32 8" aria-hidden="true"><path class="line" d="M0 4 H32" /></svg>
-                    "Handoff: takes over the conversation"
+                    <LegendLine edge=Edge::Handoff />
+                    "Handoff: takes over, never returns"
                 </span>
                 <span class="network-key">
-                    <svg class="ds-edge subagent" width="32" height="8" viewBox="0 0 32 8" aria-hidden="true"><path class="line" d="M0 4 H32" stroke-dasharray="6 6" /></svg>
-                    "Subagent: does one job and returns"
+                    <LegendLine edge=Edge::Subagent />
+                    "Subagent: does one job, returns a summary"
                 </span>
                 {with_plans.then(|| view! {
                     <span class="network-key">
-                        <svg class="ds-edge uses" width="32" height="8" viewBox="0 0 32 8" aria-hidden="true"><path class="line" d="M0 4 H32" stroke-dasharray="2 5" /></svg>
-                        "Calls a plan as a tool"
+                        <LegendLine edge=Edge::Uses />
+                        "Plan as a tool: returns its result"
                     </span>
                     <span class="network-key">
-                        <svg class="ds-edge step-order" width="32" height="8" viewBox="0 0 32 8" aria-hidden="true"><path class="line" d="M0 4 H32" /></svg>
+                        <LegendLine edge=Edge::StepOrder />
                         "A plan step runs an agent"
+                    </span>
+                })}
+                {any_broken.then(|| view! {
+                    <span class="network-key">
+                        <LegendLine edge=Edge::Subagent broken=true />
+                        "Yellow: the path to what's missing"
+                    </span>
+                    <span class="network-key">
+                        <span class="network-key-node" aria-hidden="true"></span>
+                        "Can't run here: something it reaches is missing"
                     </span>
                 })}
             </div>
@@ -354,6 +464,8 @@ mod tests {
 
     fn agent(name: &str, handoffs: &[&str], subagents: &[&str]) -> AgentInfo {
         AgentInfo {
+            scope: Default::default(),
+            missing: Vec::new(),
             name: name.to_string(),
             description: String::new(),
             model: "chat".to_string(),
@@ -372,6 +484,8 @@ mod tests {
 
     fn plan(identifier: &str, steps: usize, mode: &str, runs: &[(&str, &str)]) -> PlanItem {
         PlanItem {
+            scope: Default::default(),
+            missing: Vec::new(),
             identifier: identifier.to_string(),
             name: identifier.to_string(),
             description: String::new(),
@@ -486,6 +600,48 @@ mod tests {
             plan_subtitle(Some(&plan("weekly", 3, "solver", &[]))),
             "3 steps \u{b7} solver"
         );
+    }
+
+    #[test]
+    fn an_edge_into_an_agent_that_cant_run_is_broken() {
+        let mut researcher = agent("researcher", &[], &[]);
+        researcher.missing = vec![serde_json::from_value(serde_json::json!({
+            "item": {"kind": "tool", "name": "user__crawl4ai_markdown"},
+            "reason": "not_in_catalog",
+            "path": [{"item": {"kind": "plan", "name": "read_sources"}, "via": "tool"}]
+        }))
+        .unwrap()];
+        let agents = vec![
+            agent("chat", &["network_drafter"], &["researcher"]),
+            agent("network_drafter", &[], &[]),
+            researcher,
+        ];
+        let (_, links) = layout("chat", &agents, &[], false);
+        let broken: Vec<&str> = links
+            .iter()
+            .filter(|l| l.broken)
+            .map(|l| l.to.1.as_str())
+            .collect();
+        assert_eq!(broken, ["researcher"]);
+    }
+
+    #[test]
+    fn a_node_that_cant_run_names_its_next_hop_without_the_namespace() {
+        let missing: Vec<loon_dive_ipc::MissingItem> = vec![serde_json::from_value(serde_json::json!({
+            "item": {"kind": "tool", "name": "user__crawl4ai_markdown"},
+            "reason": "not_in_catalog",
+            "path": [{"item": {"kind": "tool", "name": "user__crawl4ai_markdown"}, "via": "step", "step": "sources/page"}]
+        }))
+        .unwrap()];
+        assert_eq!(
+            cant_run_subtitle(&missing).as_deref(),
+            Some("can't run \u{b7} crawl4ai_markdown")
+        );
+    }
+
+    #[test]
+    fn subagent_and_tool_edges_return_and_handoffs_do_not() {
+        assert!(returns(Edge::Subagent) && returns(Edge::Uses) && !returns(Edge::Handoff));
     }
 
     #[test]

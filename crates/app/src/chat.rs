@@ -790,10 +790,13 @@ fn push_message(
 }
 
 pub fn agents(runtime: &Runtime) -> Vec<AgentSummary> {
+    let context = runtime.list_context_or_default();
     let mut agents: Vec<AgentSummary> = runtime
         .agent_set()
         .iter()
         .map(|doc| AgentSummary {
+            scope: crate::catalog::agent_scope(&context, &doc),
+            missing: crate::catalog::agent_missing(&context, &doc.name),
             name: doc.name.clone(),
             description: doc.description.clone(),
             source: match &doc.source {

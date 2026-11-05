@@ -1,5 +1,6 @@
 use dive_core::agent::doc::{AgentDoc, AgentSource};
 use dive_runtime::runtime::Runtime;
+use dive_runtime::scope::ListContext;
 use loon_dive_ipc::{AgentInfo, Origin};
 
 pub fn official_pack(runtime: &Runtime, name: &str) -> bool {
@@ -15,7 +16,7 @@ pub fn builtin_names() -> Vec<String> {
         .collect()
 }
 
-pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
+pub fn info(runtime: &Runtime, context: &ListContext, doc: &AgentDoc) -> AgentInfo {
     let (origin, source, official, path) = match &doc.source {
         AgentSource::Builtin => (Origin::Builtin, "Built-in".to_string(), false, None),
         AgentSource::File(path) => (
@@ -37,6 +38,8 @@ pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
         .or_else(|| serde_yaml::to_string(doc).ok())
         .unwrap_or_default();
     AgentInfo {
+        scope: crate::catalog::agent_scope(context, doc),
+        missing: crate::catalog::agent_missing(context, &doc.name),
         name: doc.name.clone(),
         description: doc.description.clone(),
         model: doc.model.clone(),
@@ -55,10 +58,11 @@ pub fn info(runtime: &Runtime, doc: &AgentDoc) -> AgentInfo {
 }
 
 pub fn infos(runtime: &Runtime) -> Vec<AgentInfo> {
+    let context = runtime.list_context_or_default();
     let mut infos: Vec<AgentInfo> = runtime
         .agent_set()
         .iter()
-        .map(|doc| info(runtime, &doc))
+        .map(|doc| info(runtime, &context, &doc))
         .collect();
     infos.sort_by(|a, b| a.name.cmp(&b.name));
     infos

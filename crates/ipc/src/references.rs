@@ -165,6 +165,8 @@ mod tests {
     fn agent(name: &str, tools: &[&str], subagents: &[&str], handoffs: &[&str]) -> AgentInfo {
         let strings = |items: &[&str]| items.iter().map(|s| s.to_string()).collect();
         AgentInfo {
+            scope: Default::default(),
+            missing: Vec::new(),
             name: name.into(),
             description: String::new(),
             model: "chat".into(),
@@ -183,6 +185,8 @@ mod tests {
 
     fn plan(identifier: &str, calls: &[(&str, &str, bool)]) -> PlanItem {
         PlanItem {
+            scope: Default::default(),
+            missing: Vec::new(),
             identifier: identifier.into(),
             name: identifier.into(),
             description: String::new(),

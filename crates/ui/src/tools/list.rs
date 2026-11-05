@@ -3,7 +3,7 @@ use crate::ds::group::{GroupHead, BUILT_IN};
 use crate::ds::icons::{PackName, TypeIcon};
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{DraftKind, DraftStart, ToolGroup, ToolInfo};
+use loon_dive_ipc::{DraftKind, DraftStart, Scope, ToolGroup, ToolInfo};
 use wasm_bindgen::JsCast;
 
 const PACK_PREVIEW: usize = 3;
@@ -51,7 +51,7 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
     let filter = RwSignal::new(String::new());
     let full = RwSignal::new(Vec::<String>::new());
     let filtering = move || !filter.get().trim().is_empty();
-    let shown = move |group: ToolGroup| {
+    let shown_in = move |group: ToolGroup, scope: Option<Scope>| {
         let text = filter.get();
         state
             .catalog
@@ -59,8 +59,10 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
             .tools
             .into_iter()
             .filter(|tool| tool.group == group && matches(tool, &text))
+            .filter(|tool| scope.is_none_or(|scope| tool.scope == scope))
             .collect::<Vec<_>>()
     };
+    let shown = move |group: ToolGroup| shown_in(group, None);
     let selected_name = move || match state.selected.get() {
         Some(Selection::Tool(name)) => Some(name),
         _ => None,
@@ -106,20 +108,20 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
         }
     };
     let open = move |key: &str| filtering() || !state.groups.collapsed(key);
-    let flat = move |group: ToolGroup, key: &'static str| {
+    let flat = move |group: ToolGroup, scope: Option<Scope>, key: &'static str| {
         view! {
-            <Show when=move || !shown(group).is_empty()>
+            <Show when=move || !shown_in(group, scope).is_empty()>
                 <GroupHead
                     groups=state.groups
                     key
                     label=key.to_string()
                     open=Signal::derive(move || open(key))
-                    count=Signal::derive(move || shown(group).len())
+                    count=Signal::derive(move || shown_in(group, scope).len())
                 />
                 {move || {
                     let open = open(key);
                     let selected = selected_name();
-                    shown(group)
+                    shown_in(group, scope)
                         .into_iter()
                         .filter(|tool| open || selected.as_ref() == Some(&tool.name))
                         .map(|tool| row(tool, false))
@@ -181,7 +183,8 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
                 on:input=move |event| filter.set(event_target_value(&event))
             />
             <div class="side-list">
-                {flat(ToolGroup::User, "User")}
+                {flat(ToolGroup::User, Some(Scope::Project), "This project")}
+                {flat(ToolGroup::User, Some(Scope::Global), "Global")}
                 <Show when=move || !packs().is_empty()>
                     <GroupHead
                         groups=state.groups
@@ -370,7 +373,7 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
                         }
                     }).collect_view())}
                 </Show>
-                {flat(ToolGroup::Builtin, BUILT_IN)}
+                {flat(ToolGroup::Builtin, None, BUILT_IN)}
                 <Show when=nothing>
                     <p class="threads-empty">"No tools match."</p>
                 </Show>
@@ -438,6 +441,7 @@ mod tests {
 
     fn tool(name: &str) -> ToolInfo {
         ToolInfo {
+            scope: Default::default(),
             name: name.to_string(),
             short: name.to_string(),
             description: String::new(),

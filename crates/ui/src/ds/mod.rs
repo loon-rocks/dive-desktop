@@ -14,6 +14,7 @@ pub mod icons;
 pub mod identity;
 pub mod intro;
 pub mod link;
+pub mod missing;
 pub mod node;
 pub mod page;
 pub mod rail;

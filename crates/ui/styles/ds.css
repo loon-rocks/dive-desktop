@@ -1323,3 +1323,74 @@ button.ds-used-by-row:focus-visible {
   align-items: flex-start;
   gap: 8px;
 }
+
+.missing-notice {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--missing-border);
+  border-radius: var(--radius);
+  background: var(--missing-bg);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.missing-title {
+  margin: 0;
+}
+
+.missing-title b {
+  font-weight: 600;
+  color: var(--missing-fg);
+}
+
+.missing-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.missing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.missing-chip.missing-leaf {
+  border-style: dashed;
+  border-color: var(--missing-border);
+}
+
+.missing-via {
+  color: var(--muted);
+}
+
+.missing-reason {
+  color: var(--missing-fg);
+  font-weight: 500;
+}
+
+.cant-run-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  background: var(--missing-bg);
+  color: var(--missing-fg);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+}

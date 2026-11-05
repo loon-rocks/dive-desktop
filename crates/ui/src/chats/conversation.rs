@@ -230,7 +230,7 @@ pub fn ComposerField(
                                 class="composer-send"
                                 aria-label="Send"
                                 title="Send (Enter)"
-                                disabled=move || empty() || busy()
+                                disabled=move || empty() || busy() || state.blocked_agent().is_some()
                             >
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
                             </button>

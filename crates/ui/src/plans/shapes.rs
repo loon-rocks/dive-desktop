@@ -1021,6 +1021,8 @@ mod tests {
     #[test]
     fn tools_collect_readers_across_every_plan_that_calls_them() {
         let plan = PlanItem {
+            scope: Default::default(),
+            missing: Vec::new(),
             identifier: "dive_review_core".into(),
             name: String::new(),
             description: String::new(),

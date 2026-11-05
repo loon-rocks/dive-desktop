@@ -36,6 +36,12 @@ use wasm_bindgen::JsCast;
 pub fn App() -> impl IntoView {
     let current = RwSignal::new(Section::default());
     let workspace = RwSignal::new(None::<WorkspaceState>);
+    provide_context(crate::ds::missing::Project(Signal::derive(move || {
+        workspace
+            .get()
+            .map(|state| state.current.name)
+            .unwrap_or_default()
+    })));
     let settings = RwSignal::new(Settings::default());
     let os_dark = RwSignal::new(false);
     let ready = RwSignal::new(false);
@@ -644,7 +650,7 @@ pub fn App() -> impl IntoView {
                             />
                         }
                         .into_any(),
-                        Section::Plans => view! { <PlanDetail state=plans tools /> }.into_any(),
+                        Section::Plans => view! { <PlanDetail state=plans tools agents /> }.into_any(),
                         Section::Tools => view! { <ToolDetail state=tools /> }.into_any(),
                         Section::Packs => view! {
                             <PackDetail

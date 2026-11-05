@@ -6,6 +6,7 @@ use crate::ds::fields::{FieldItem, FieldList, FieldRow};
 use crate::ds::group::BUILT_IN;
 use crate::ds::icons::{OfficialBadge, TypeIcon};
 use crate::ds::intro::SectionIntro;
+use crate::ds::missing::{cant_run_users, reference_cant_run, CantRunTag, MissingNotice};
 use crate::ds::page::{ItemHead, Tab};
 use crate::ds::used_by::UsedBySection;
 use crate::ds::yaml::Yaml;
@@ -65,6 +66,8 @@ pub fn AgentPage(
                     let origin = agent.origin;
                     let overrides = agent.overrides;
                     let description = agent.description.clone();
+                    let cant_run = !agent.missing.is_empty();
+                    let warning = cant_run.then(|| crate::ds::missing::cant_run_here(&crate::ds::missing::project_name()));
                     let tab = state.tab;
                     let pick = move |wanted: AgentTab| Tab::new(
                         match wanted {
@@ -83,8 +86,9 @@ pub fn AgentPage(
                             tabs_label="Agent view"
                             description=Signal::derive(move || (tab.get() != AgentTab::Overview && !description.is_empty()).then(|| description.clone()))
                             tabs=vec![pick(AgentTab::Overview), pick(AgentTab::Yaml), pick(AgentTab::Network)]
+                            warning=Signal::derive(move || warning.clone())
                         >
-                            <Button variant=Variant::Primary on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
+                            <Button variant=Variant::Primary disabled=cant_run on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
                             <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Agent, name: edit_name.clone() }], None)))>
                                 {if origin == Origin::Builtin { "Override in chat" } else { "Edit in chat" }}
                             </Button>
@@ -170,7 +174,12 @@ fn AgentOverview(
                         description: describe(name, &agents, &all_plans, &catalog.tools),
                         ..FieldItem::default()
                     };
-                    view! { <FieldRow field=item lead=view! { <TypeIcon kind size=12 /> }.into_any() /> }
+                    let tag = reference_cant_run(name, &agents, &all_plans);
+                    view! {
+                        <FieldRow field=item lead=view! { <TypeIcon kind size=12 /> }.into_any()>
+                            {tag.then(|| view! { <CantRunTag /> })}
+                        </FieldRow>
+                    }
                 })
                 .collect_view();
             view! { <FieldList>{rows}</FieldList> }.into_any()
@@ -181,6 +190,7 @@ fn AgentOverview(
     view! {
         <div class="item-overview">
             <div class="item-overview-body">
+                {(!agent.missing.is_empty()).then(|| view! { <MissingNotice kind=Kind::Agent name=agent.name.clone() missing=agent.missing.clone() /> })}
                 {(!agent.description.is_empty()).then(|| view! { <p class="item-purpose">{agent.description.clone()}</p> })}
                 <section class="overview-section">
                     <h2 class="page-section">"Tools"</h2>
@@ -195,8 +205,11 @@ fn AgentOverview(
                     {list(agent.handoffs.clone(), "No handoffs.")}
                 </section>
                 {move || {
-                    let used = used_by(Referenced::Agent(&used_name), &state.agents.get(), &plans.browse.get().plans);
-                    view! { <UsedBySection used /> }
+                    let agents = state.agents.get();
+                    let all_plans = plans.browse.get().plans;
+                    let used = used_by(Referenced::Agent(&used_name), &agents, &all_plans);
+                    let cant_run = cant_run_users(&agents, &all_plans);
+                    view! { <UsedBySection used cant_run /> }
                 }}
                 {(!agent.system_prompt.trim().is_empty()).then(|| view! {
                     <section class="overview-section">
@@ -221,7 +234,7 @@ fn AgentOverview(
                         <dt>"source"</dt>
                         <dd>
                             {match about.origin {
-                                Origin::User => "User".into_any(),
+                                Origin::User => crate::ds::group::source_label(about.scope, about.overrides).into_any(),
                                 Origin::Builtin => "Built-in".into_any(),
                                 Origin::Pack => view! {
                                     <span class="about-source">{about.source.clone()}{about.official.then(|| view! { <OfficialBadge /> })}</span>
@@ -243,6 +256,8 @@ mod tests {
     #[test]
     fn descriptions_come_from_the_named_item() {
         let plan = loon_dive_ipc::PlanItem {
+            scope: Default::default(),
+            missing: Vec::new(),
             identifier: "release".into(),
             name: "Release".into(),
             description: "Cuts a release".into(),

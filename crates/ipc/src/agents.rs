@@ -25,6 +25,10 @@ pub struct AgentInfo {
     pub yaml: String,
     #[serde(default)]
     pub system_prompt: String,
+    #[serde(default)]
+    pub scope: crate::Scope,
+    #[serde(default)]
+    pub missing: Vec<crate::MissingItem>,
 }
 
 #[cfg(test)]
@@ -34,6 +38,8 @@ mod tests {
     #[test]
     fn agent_info_round_trips() {
         let info = AgentInfo {
+            scope: Default::default(),
+            missing: Vec::new(),
             name: "triage".to_string(),
             description: "Routes questions.".to_string(),
             model: "chat".to_string(),

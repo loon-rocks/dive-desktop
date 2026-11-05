@@ -4,8 +4,8 @@ use dive_core::user_tools::{ExecOutput, ToolKind};
 use dive_core::{NullSink, ToolDef, ToolRegistry};
 use dive_runtime::runtime::{Runtime, Workspace};
 use loon_dive_ipc::{
-    McpConnection, McpServerInfo, NeedsSignIn, NewMcpServer, ToolCatalog, ToolGroup, ToolInfo,
-    ToolRuns, ToolSecret, TryResult,
+    McpConnection, McpServerInfo, NeedsSignIn, NewMcpServer, Scope, ToolCatalog, ToolGroup,
+    ToolInfo, ToolRuns, ToolSecret, TryResult,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -17,8 +17,10 @@ fn from_doc(
     group: ToolGroup,
     owner: &str,
     official: bool,
+    scope: Scope,
 ) -> ToolInfo {
     ToolInfo {
+        scope,
         name,
         short: doc.name.clone(),
         description: doc.description.clone(),
@@ -185,13 +187,14 @@ fn raw_pairs(layer: &Path, name: &str, key: &str) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-pub fn from_def(def: &ToolDef, server: &str) -> ToolInfo {
+pub fn from_def(def: &ToolDef, server: &str, scope: Scope) -> ToolInfo {
     let short = def
         .name
         .strip_prefix(&format!("{server}__"))
         .unwrap_or(&def.name)
         .to_string();
     ToolInfo {
+        scope,
         name: def.name.clone(),
         short,
         description: def.description.clone(),
@@ -227,6 +230,7 @@ pub fn save_target(root: &Path, everywhere: bool) -> PathBuf {
 
 pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
     let docs = runtime.tool_docs()?;
+    let context = runtime.list_context_or_default();
     let mut tools: Vec<ToolInfo> = Vec::new();
     tools.extend(docs.user.iter().map(|doc| {
         from_doc(
@@ -235,6 +239,9 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
             ToolGroup::User,
             "User",
             false,
+            doc.path.as_deref().map_or(Scope::Global, |path| {
+                crate::catalog::scope(context.scope_of_path(path))
+            }),
         )
     }));
     for (source, pack_docs) in &docs.packs {
@@ -246,6 +253,7 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
                 ToolGroup::Pack,
                 &source.name,
                 official,
+                Scope::Pack,
             )
         }));
     }
@@ -256,6 +264,7 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
             ToolGroup::Builtin,
             "Built-in",
             false,
+            Scope::Builtin,
         )
     }));
     let sign_ins = runtime.registry.sign_ins();
@@ -315,13 +324,17 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
 
 pub async fn connect(runtime: &Runtime, server: &str) -> McpConnection {
     let started = std::time::Instant::now();
+    let scope = crate::catalog::server_scope(&runtime.list_context_or_default(), server);
     let outcome = runtime.registry.connect(server).await;
     let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     match outcome {
         Ok(defs) => McpConnection {
             server: server.to_string(),
             error: None,
-            tools: defs.iter().map(|def| from_def(def, server)).collect(),
+            tools: defs
+                .iter()
+                .map(|def| from_def(def, server, scope))
+                .collect(),
             millis,
             needs_sign_in: None,
         },

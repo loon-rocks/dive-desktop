@@ -781,6 +781,8 @@ mod tests {
 
     fn agent(name: &str, origin: Origin) -> AgentInfo {
         AgentInfo {
+            scope: Default::default(),
+            missing: Vec::new(),
             name: name.to_string(),
             description: String::new(),
             model: String::new(),

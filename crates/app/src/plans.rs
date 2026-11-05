@@ -2,7 +2,7 @@ use dive_core::pipeline::catalog::{agent_tool_patterns, step_tools};
 use dive_runtime::ops::plan::{self, PlanSummary};
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    BrokenPlan, Origin, PlanBrowse, PlanCall, PlanItem, PlanView, RecordedShape, StepItem,
+    BrokenPlan, Origin, PlanBrowse, PlanCall, PlanItem, PlanView, RecordedShape, Scope, StepItem,
 };
 
 pub fn mode(finish: &dive_core::pipeline::Finish) -> &'static str {
@@ -130,6 +130,8 @@ fn item(runtime: &Runtime, summary: &PlanSummary) -> PlanItem {
     };
     let shape = shape(runtime, &summary.identifier);
     PlanItem {
+        scope: crate::catalog::scope(summary.scope),
+        missing: crate::catalog::missing(&summary.missing),
         identifier: summary.identifier.clone(),
         name: summary.name.clone(),
         description: summary.description.clone(),
@@ -158,13 +160,6 @@ pub fn browse(runtime: &Runtime) -> PlanBrowse {
             label: crate::workspace::abbreviate(std::path::Path::new(&skipped.path)),
             reason: skipped.reason.clone(),
         })
-        .chain(listed.hidden.iter().map(|hidden| BrokenPlan {
-            label: hidden.identifier.clone(),
-            reason: format!(
-                "needs MCP servers this workspace doesn't configure: {}",
-                hidden.missing_servers.join(", ")
-            ),
-        }))
         .collect();
     PlanBrowse { plans, broken }
 }
@@ -194,7 +189,12 @@ pub fn view(runtime: &Runtime, identifier: &str) -> anyhow::Result<PlanView> {
         Some(summary) => item(runtime, summary),
         None => {
             let shape = doc_shape(&detail.doc);
+            let context = runtime.list_context_or_default();
             PlanItem {
+                scope: detail.doc.path.as_deref().map_or(Scope::Global, |path| {
+                    crate::catalog::scope(context.scope_of_path(path))
+                }),
+                missing: crate::catalog::plan_missing(&context, &detail.doc.identifier),
                 identifier: detail.doc.identifier.clone(),
                 name: detail.doc.name.clone(),
                 description: detail.doc.description.clone(),
@@ -234,6 +234,72 @@ pub fn view(runtime: &Runtime, identifier: &str) -> anyhow::Result<PlanView> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use loon_dive_ipc::MissingReason;
+
+    fn project_with_plans(plans: &[(&str, &str)]) -> (tempfile::TempDir, std::sync::Arc<Runtime>) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("proj");
+        let plan_dir = root.join(".dive/plans");
+        std::fs::create_dir_all(&plan_dir).unwrap();
+        std::fs::write(
+            root.join(".dive/config.toml"),
+            format!(
+                "version = 4\n[settings]\ndata_dir = \"{}\"\n[plans]\npaths = [\"{}\"]\n[tools]\npaths = []\n",
+                dir.path().join("data").display(),
+                plan_dir.display()
+            ),
+        )
+        .unwrap();
+        for (name, yaml) in plans {
+            std::fs::write(plan_dir.join(format!("{name}.yaml")), yaml).unwrap();
+        }
+        let runtime =
+            match crate::workspace::load(&root, dive_runtime::runtime::RuntimeOptions::default()) {
+                crate::workspace::Loaded::Ready(runtime) => std::sync::Arc::from(runtime),
+                crate::workspace::Loaded::Failed(problems) => panic!("{problems:?}"),
+            };
+        (dir, runtime)
+    }
+
+    const BROKEN: &str = "identifier: broken\nname: Broken\ndescription: d\nsteps:\n  - id: s\n    tool_name: user__gone\n    input: {}\n";
+    const NEEDS_LINEAR: &str = "identifier: needs_linear\nname: Needs Linear\ndescription: d\nrequires_servers: [linear]\nsteps:\n  - id: s\n    tool_name: builtin__reshape\n    input: {}\n";
+
+    fn browsed(runtime: &Runtime, identifier: &str) -> PlanItem {
+        super::browse(runtime)
+            .plans
+            .into_iter()
+            .find(|plan| plan.identifier == identifier)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_project_plan_is_in_the_project_scope() {
+        let (_dir, runtime) = project_with_plans(&[("broken", BROKEN)]);
+        assert_eq!(browsed(&runtime, "broken").scope, Scope::Project);
+    }
+
+    #[test]
+    fn a_plan_calling_a_tool_that_is_not_here_lists_it_as_missing() {
+        let (_dir, runtime) = project_with_plans(&[("broken", BROKEN)]);
+        let missing = browsed(&runtime, "broken").missing;
+        assert_eq!(missing[0].item.name, "user__gone");
+    }
+
+    #[test]
+    fn a_plan_needing_an_unconfigured_server_is_listed_with_the_server_missing() {
+        let (_dir, runtime) = project_with_plans(&[("needs_linear", NEEDS_LINEAR)]);
+        let missing = browsed(&runtime, "needs_linear").missing;
+        assert_eq!(missing[0].reason, MissingReason::ServerNotConfigured);
+    }
+
+    #[test]
+    fn not_loaded_holds_no_plan_that_parsed() {
+        let (_dir, runtime) =
+            project_with_plans(&[("needs_linear", NEEDS_LINEAR), ("broken", BROKEN)]);
+        assert!(super::browse(&runtime).broken.is_empty());
+    }
+
     #[test]
     fn schema_fields_are_the_property_names() {
         let schema = serde_json::json!({

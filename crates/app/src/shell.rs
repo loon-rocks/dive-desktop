@@ -60,7 +60,7 @@ impl Shell {
         let inner = self.inner.lock().await;
         (
             inner.root.clone(),
-            self.config_dirs(&inner.root),
+            self.watched_dirs(&inner.root, inner.runtime.as_deref()),
             inner.seen.clone(),
         )
     }
@@ -70,6 +70,15 @@ impl Shell {
             self.default_root.clone(),
             dive_config::legacy::project_dir(root),
         ]
+    }
+
+    fn watched_dirs(&self, root: &Path, runtime: Option<&Runtime>) -> Vec<PathBuf> {
+        let mut dirs = self.config_dirs(root);
+        if let Some(runtime) = runtime {
+            let configured = config_watch::configured_dirs(&runtime.config, root, &dirs);
+            dirs.extend(configured);
+        }
+        dirs
     }
 
     async fn load(&self, inner: &mut Inner, root: PathBuf) -> WorkspaceState {
@@ -84,11 +93,16 @@ impl Shell {
             inner.remembered.opened(&root, &self.default_root);
             let _ = inner.remembered.save(&self.data_dir);
         }
-        inner.seen = config_watch::signature(&self.config_dirs(&root));
+        let base = self.config_dirs(&root);
+        let seen = config_watch::signature(&base);
         let (runtime, status) = match workspace::load(&root, RuntimeOptions::default()) {
-            Loaded::Ready(runtime) => (Some(Arc::from(runtime)), WorkspaceStatus::Ready),
+            Loaded::Ready(runtime) => (Some(Arc::<Runtime>::from(runtime)), WorkspaceStatus::Ready),
             Loaded::Failed(problems) => (None, WorkspaceStatus::Failed { problems }),
         };
+        let configured = runtime.as_deref().map_or_else(Vec::new, |runtime| {
+            config_watch::configured_dirs(&runtime.config, &root, &base)
+        });
+        inner.seen = config_watch::merged(seen, config_watch::signature(&configured));
         crate::events::record("workspace", workspace_fields(&root, &status));
         inner.root = root;
         inner.runtime = runtime;

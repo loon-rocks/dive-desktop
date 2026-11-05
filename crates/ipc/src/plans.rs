@@ -24,6 +24,10 @@ pub struct PlanItem {
     pub output: serde_json::Value,
     #[serde(default)]
     pub calls: Vec<crate::PlanCall>,
+    #[serde(default)]
+    pub scope: crate::Scope,
+    #[serde(default)]
+    pub missing: Vec<crate::MissingItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +92,8 @@ mod tests {
     fn plan_views_round_trip() {
         let view = PlanView {
             item: PlanItem {
+                scope: Default::default(),
+                missing: Vec::new(),
                 identifier: "unreleased_changes".to_string(),
                 name: "Unreleased changes".to_string(),
                 description: "Commits since the latest release.".to_string(),

@@ -16,6 +16,10 @@ pub struct AgentSummary {
     pub name: String,
     pub description: String,
     pub source: String,
+    #[serde(default)]
+    pub scope: crate::Scope,
+    #[serde(default)]
+    pub missing: Vec<crate::MissingItem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

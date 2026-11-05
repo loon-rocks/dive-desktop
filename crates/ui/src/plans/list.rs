@@ -1,10 +1,10 @@
 use super::PlansState;
-use crate::ds::group::{origin_key, GroupHead};
+use crate::ds::group::{scope_key, scope_label, GroupHead, SCOPES};
 use crate::ds::icons::{GlyphIcon, OfficialBadge, TypeIcon};
 use crate::ds::state::Glyph;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{Origin, PlanItem};
+use loon_dive_ipc::{PlanItem, Scope};
 
 pub fn matches(plan: &PlanItem, filter: &str) -> bool {
     let filter = filter.trim().to_lowercase();
@@ -12,23 +12,6 @@ pub fn matches(plan: &PlanItem, filter: &str) -> bool {
         || plan.identifier.to_lowercase().contains(&filter)
         || plan.name.to_lowercase().contains(&filter)
         || plan.description.to_lowercase().contains(&filter)
-}
-
-pub fn group_label(origin: Origin, plans: &[PlanItem]) -> String {
-    match origin {
-        Origin::User => {
-            let folder = plans
-                .iter()
-                .find(|plan| plan.origin == Origin::User)
-                .and_then(|plan| plan.source.rsplit_once('/').map(|(dir, _)| dir.to_string()));
-            match folder {
-                Some(folder) => format!("User \u{b7} {folder}"),
-                None => "User".to_string(),
-            }
-        }
-        Origin::Pack => "Packs".to_string(),
-        Origin::Builtin => "Built-in".to_string(),
-    }
 }
 
 #[component]
@@ -46,10 +29,10 @@ pub fn PlanList(state: PlansState) -> impl IntoView {
                 on:input=move |event| filter.set(event_target_value(&event))
             />
             <div class="side-list">
-                {[Origin::User, Origin::Pack, Origin::Builtin]
+                {SCOPES
                     .into_iter()
-                    .map(|origin| {
-                        let key = origin_key(origin);
+                    .map(|scope| {
+                        let key = scope_key(scope);
                         let open = move || !filter.get().trim().is_empty() || !state.groups.collapsed(key);
                         let members = move || {
                             let text = filter.get();
@@ -60,19 +43,23 @@ pub fn PlanList(state: PlansState) -> impl IntoView {
                                 .get()
                                 .plans
                                 .into_iter()
-                                .filter(|plan| plan.origin == origin && matches(plan, &text))
+                                .filter(|plan| plan.scope == scope && matches(plan, &text))
                                 .filter(|plan| open || selected.as_deref() == Some(plan.identifier.as_str()))
                                 .collect::<Vec<_>>()
                         };
                         view! {
                             <Show when=move || {
                                 let text = filter.get();
-                                state.browse.get().plans.iter().any(|plan| plan.origin == origin && matches(plan, &text))
+                                state.browse.get().plans.iter().any(|plan| plan.scope == scope && matches(plan, &text))
                             }>
                                 <GroupHead
                                     groups=state.groups
                                     key
-                                    label=Signal::derive(move || group_label(origin, &state.browse.get().plans))
+                                    label=Signal::derive(move || {
+                                        let all = state.browse.get().plans;
+                                        scope_label(scope, all.iter().filter(|plan| plan.scope == scope).map(|plan| plan.source.as_str()))
+                                    })
+                                    warn=Signal::derive(move || state.browse.get().plans.iter().filter(|plan| plan.scope == scope && !plan.missing.is_empty()).count())
                                     open=Signal::derive(open)
                                 />
                                 {move || members()
@@ -88,7 +75,7 @@ pub fn PlanList(state: PlansState) -> impl IntoView {
                                             <button
                                                 type="button"
                                                 class="side-row kind-plan"
-                                                class:builtin=origin == Origin::Builtin
+                                                class:builtin=scope == Scope::Builtin
                                                 class:selected=selected
                                                 aria-current=move || current().then_some("true")
                                                 title=format!("{} \u{2014} {}", plan.name, plan.description)
@@ -97,6 +84,9 @@ pub fn PlanList(state: PlansState) -> impl IntoView {
                                                 <TypeIcon kind=Kind::Plan size=15 />
                                                 <span class="side-name">{plan.identifier.clone()}</span>
                                                 {plan.official.then(|| view! { <OfficialBadge /> })}
+                                                {(!plan.missing.is_empty()).then(|| view! {
+                                                    <span class="side-cant-run" role="img" aria-label="Can't run here"><GlyphIcon glyph=Glyph::Warn /></span>
+                                                })}
                                             </button>
                                         }
                                     })
@@ -128,9 +118,12 @@ pub fn PlanList(state: PlansState) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loon_dive_ipc::Origin;
 
     fn plan(identifier: &str, origin: Origin, source: &str) -> PlanItem {
         PlanItem {
+            scope: Default::default(),
+            missing: Vec::new(),
             identifier: identifier.into(),
             name: "Format drift gate".into(),
             description: "Checks schema changes".into(),
@@ -159,19 +152,5 @@ mod tests {
         assert!(matches(&drift, "gate"));
         assert!(matches(&drift, "schema"));
         assert!(!matches(&drift, "review"));
-    }
-
-    #[test]
-    fn the_user_group_names_the_folder_its_plans_live_in() {
-        let plans = vec![plan(
-            "format_drift",
-            Origin::User,
-            "./.dive/plans/format_drift.yaml",
-        )];
-        assert_eq!(
-            group_label(Origin::User, &plans),
-            "User \u{b7} ./.dive/plans"
-        );
-        assert_eq!(group_label(Origin::Builtin, &plans), "Built-in");
     }
 }

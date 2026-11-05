@@ -3,6 +3,7 @@
 mod agents;
 mod attachment;
 mod bridge;
+mod catalog;
 mod chat;
 mod config;
 mod config_watch;

@@ -28,6 +28,8 @@ pub struct ToolInfo {
     pub yaml: Option<String>,
     #[serde(default)]
     pub secrets: Vec<ToolSecret>,
+    #[serde(default)]
+    pub scope: crate::Scope,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +155,7 @@ mod tests {
     fn catalogs_round_trip() {
         let catalog = ToolCatalog {
             tools: vec![ToolInfo {
+                scope: Default::default(),
                 name: "github__tool__git_log".to_string(),
                 short: "git_log".to_string(),
                 description: "Commits between two refs.".to_string(),

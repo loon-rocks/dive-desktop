@@ -1,37 +1,16 @@
 use super::AgentsState;
-use crate::ds::group::{origin_key, GroupHead};
-use crate::ds::icons::{OfficialBadge, TypeIcon};
+use crate::ds::group::{scope_key, scope_label, GroupHead, SCOPES};
+use crate::ds::icons::{GlyphIcon, OfficialBadge, TypeIcon};
+use crate::ds::state::Glyph;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::{AgentInfo, Origin};
+use loon_dive_ipc::{AgentInfo, Scope};
 
 pub fn matches(agent: &AgentInfo, filter: &str) -> bool {
     let filter = filter.trim().to_lowercase();
     filter.is_empty()
         || agent.name.to_lowercase().contains(&filter)
         || agent.description.to_lowercase().contains(&filter)
-}
-
-pub fn group_label(origin: Origin, agents: &[AgentInfo]) -> String {
-    match origin {
-        Origin::User => {
-            let folder = agents
-                .iter()
-                .find(|agent| agent.origin == Origin::User)
-                .and_then(|agent| {
-                    agent
-                        .source
-                        .rsplit_once('/')
-                        .map(|(dir, _)| dir.to_string())
-                });
-            match folder {
-                Some(folder) => format!("User \u{b7} {folder}"),
-                None => "User".to_string(),
-            }
-        }
-        Origin::Pack => "Packs".to_string(),
-        Origin::Builtin => "Built-in".to_string(),
-    }
 }
 
 #[component]
@@ -49,10 +28,10 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
                 on:input=move |event| filter.set(event_target_value(&event))
             />
             <div class="side-list">
-                {[Origin::User, Origin::Pack, Origin::Builtin]
+                {SCOPES
                     .into_iter()
-                    .map(|origin| {
-                        let key = origin_key(origin);
+                    .map(|scope| {
+                        let key = scope_key(scope);
                         let open = move || !filter.get().trim().is_empty() || !state.groups.collapsed(key);
                         let members = move || {
                             let text = filter.get();
@@ -62,19 +41,23 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
                                 .agents
                                 .get()
                                 .into_iter()
-                                .filter(|agent| agent.origin == origin && matches(agent, &text))
+                                .filter(|agent| agent.scope == scope && matches(agent, &text))
                                 .filter(|agent| open || selected.as_deref() == Some(agent.name.as_str()))
                                 .collect::<Vec<_>>()
                         };
                         view! {
                             <Show when=move || {
                                 let text = filter.get();
-                                state.agents.get().iter().any(|agent| agent.origin == origin && matches(agent, &text))
+                                state.agents.get().iter().any(|agent| agent.scope == scope && matches(agent, &text))
                             }>
                                 <GroupHead
                                     groups=state.groups
                                     key
-                                    label=Signal::derive(move || group_label(origin, &state.agents.get()))
+                                    label=Signal::derive(move || {
+                                        let all = state.agents.get();
+                                        scope_label(scope, all.iter().filter(|agent| agent.scope == scope).map(|agent| agent.source.as_str()))
+                                    })
+                                    warn=Signal::derive(move || state.agents.get().iter().filter(|agent| agent.scope == scope && !agent.missing.is_empty()).count())
                                     open=Signal::derive(open)
                                 />
                                 {move || members()
@@ -90,7 +73,7 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
                                             <button
                                                 type="button"
                                                 class="side-row kind-agent"
-                                                class:builtin=origin == Origin::Builtin
+                                                class:builtin=scope == Scope::Builtin
                                                 class:selected=selected
                                                 aria-current=move || current().then_some("true")
                                                 title=agent.description.clone()
@@ -99,6 +82,9 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
                                                 <TypeIcon kind=Kind::Agent size=15 />
                                                 <span class="side-name">{agent.name.clone()}</span>
                                                 {agent.official.then(|| view! { <OfficialBadge /> })}
+                                                {(!agent.missing.is_empty()).then(|| view! {
+                                                    <span class="side-cant-run" role="img" aria-label="Can't run here"><GlyphIcon glyph=Glyph::Warn /></span>
+                                                })}
                                             </button>
                                         }
                                     })
@@ -121,9 +107,12 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loon_dive_ipc::Origin;
 
     fn agent(name: &str, origin: Origin, source: &str) -> AgentInfo {
         AgentInfo {
+            scope: Default::default(),
+            missing: Vec::new(),
             name: name.into(),
             description: format!("{name} does things"),
             model: "chat".into(),
@@ -147,16 +136,5 @@ mod tests {
         assert!(matches(&triage, "does"));
         assert!(matches(&triage, "  "));
         assert!(!matches(&triage, "review"));
-    }
-
-    #[test]
-    fn the_user_group_names_the_folder_its_agents_live_in() {
-        let agents = vec![agent("triage", Origin::User, "./.dive/agents/triage.yaml")];
-        assert_eq!(
-            group_label(Origin::User, &agents),
-            "User \u{b7} ./.dive/agents"
-        );
-        assert_eq!(group_label(Origin::User, &[]), "User");
-        assert_eq!(group_label(Origin::Builtin, &agents), "Built-in");
     }
 }
