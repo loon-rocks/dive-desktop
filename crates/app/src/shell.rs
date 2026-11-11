@@ -1,6 +1,6 @@
 use crate::config_watch::{self, Signature};
 use crate::workspace::{self, Loaded, Remembered};
-use dive_runtime::runtime::{Runtime, RuntimeOptions};
+use dive_runtime::runtime::{Host, Runtime, RuntimeOptions};
 use loon_dive_ipc::{WorkspaceState, WorkspaceStatus};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -95,7 +95,13 @@ impl Shell {
         }
         let base = self.config_dirs(&root);
         let seen = config_watch::signature(&base);
-        let (runtime, status) = match workspace::load(&root, RuntimeOptions::default()) {
+        let (runtime, status) = match workspace::load(
+            &root,
+            RuntimeOptions {
+                host: Host::Desktop,
+                ..RuntimeOptions::default()
+            },
+        ) {
             Loaded::Ready(runtime) => (Some(Arc::<Runtime>::from(runtime)), WorkspaceStatus::Ready),
             Loaded::Failed(problems) => (None, WorkspaceStatus::Failed { problems }),
         };
