@@ -110,8 +110,8 @@ pub fn view(root: &Path, data_dir: &Path) -> StorageView {
 pub fn usage(data_dir: &Path) -> StorageUsage {
     let usage = ops::usage(data_dir);
     StorageUsage {
-        sessions: usage.threads,
-        session_bytes: usage.thread_bytes,
+        sessions: usage.sessions,
+        session_bytes: usage.session_bytes,
         files: usage.files,
         file_bytes: usage.file_bytes,
         cache_bytes: usage.cache_bytes,
