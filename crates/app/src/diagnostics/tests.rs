@@ -4,26 +4,23 @@ use dive_llm::types::ToolCall;
 
 const SENTINEL: &str = "PERSONAL-SENTINEL";
 
-fn entry(seq: u64, body: EntryBody) -> ThreadEntry {
-    ThreadEntry {
-        seq,
-        at: 1_000 + seq as i64,
-        author: "front_desk".into(),
-        body,
-        ms: Some(40),
-        usage: Some(EntryUsage {
-            model: "claude".into(),
-            input_tokens: 10,
-            output_tokens: 5,
-            output_image_tokens: 0,
-            cache_creation_input_tokens: 0,
-            cache_read_input_tokens: 0,
-        }),
-        span: Some("00f067aa0ba902b7".into()),
-    }
+fn entry(seq: u64, body: EntryBody) -> Entry {
+    let mut entry = dive_core::NewEntry::new("front_desk", body)
+        .in_span(Some("00f067aa0ba902b7".into()))
+        .into_entry(seq, "run-1", 1_000 + seq as i64);
+    entry.ms = Some(40);
+    entry.usage = Some(EntryUsage {
+        model: "claude".into(),
+        input_tokens: 10,
+        output_tokens: 5,
+        output_image_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+    });
+    entry
 }
 
-fn entries() -> Vec<ThreadEntry> {
+fn entries() -> Vec<Entry> {
     vec![
         entry(
             1,
@@ -66,17 +63,25 @@ fn entries() -> Vec<ThreadEntry> {
         ),
         entry(
             5,
-            EntryBody::SubagentRun {
+            EntryBody::AgentStarted {
                 agent: "tool_drafter".into(),
                 caller: "network_drafter".into(),
                 input: json!({ "notes": SENTINEL }),
-                messages: vec![ChatMessage::user(SENTINEL)],
+            },
+        ),
+        dive_core::NewEntry::message("tool_drafter", ChatMessage::user(SENTINEL))
+            .at_path("agent:tool_drafter", Some(5))
+            .into_entry(6, "run-1", 1_006),
+        entry(
+            7,
+            EntryBody::AgentFinished {
+                agent: "tool_drafter".into(),
                 output: json!({ "summary": SENTINEL }),
                 final_: true,
             },
         ),
         entry(
-            6,
+            8,
             EntryBody::Message {
                 message: ChatMessage::ToolResult {
                     tool_call_id: "c2".into(),
@@ -84,6 +89,10 @@ fn entries() -> Vec<ThreadEntry> {
                     is_error: true,
                 },
             },
+        ),
+        entry(
+            9,
+            EntryBody::RunEnded(dive_core::store::RunEnded::failed("provider returned 400")),
         ),
     ]
 }
@@ -102,8 +111,17 @@ fn a_thread_keeps_its_structure_and_drops_every_message_and_payload() {
     assert_eq!(entries[1]["span"], "00f067aa0ba902b7");
     assert_eq!(entries[1]["usage"]["input_tokens"], 10);
     assert_eq!(entries[3]["to"], "plan_editor");
-    assert_eq!(entries[4]["messages"][0]["role"], "user");
-    assert_eq!(entries[5]["error"], "no such repo");
+    assert_eq!(entries[4]["kind"], "agent_started");
+    assert_eq!(entries[4]["agent"], "tool_drafter");
+    assert_eq!(entries[5]["role"], "user");
+    assert_eq!(entries[5]["path"], "agent:tool_drafter");
+    assert_eq!(entries[5]["parent"], 5);
+    assert_eq!(entries[6]["kind"], "agent_finished");
+    assert_eq!(entries[6]["final"], true);
+    assert_eq!(entries[7]["error"], "no such repo");
+    assert_eq!(entries[8]["kind"], "run_ended");
+    assert_eq!(entries[8]["status"], "failed");
+    assert_eq!(entries[8]["error"], "provider returned 400");
 }
 
 #[test]
@@ -209,25 +227,51 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
             crate::workspace::Loaded::Failed(problems) => panic!("{problems:?}"),
         };
     let store = runtime.store().unwrap();
-    let meta = store.create_thread(SENTINEL, "chat", None).await.unwrap();
-    let new = |message: ChatMessage| dive_core::NewEntry {
-        author: "chat".into(),
-        body: EntryBody::Message { message },
-        ms: None,
-        usage: None,
-        span: None,
-    };
+    let identity = dive_core::run::Identity::default();
+    let meta = store
+        .create_session(dive_core::store::NewSession::chat(
+            SENTINEL, "chat", &identity,
+        ))
+        .await
+        .unwrap();
+    let mut lease = store
+        .start_run(dive_core::store::StartRun {
+            run_id: "run-1".into(),
+            session: meta.id.clone(),
+            kind: dive_core::SessionKind::Chat,
+            holder: "test".into(),
+            token_expires_at: None,
+            started: dive_core::store::RunStarted {
+                input: json!(SENTINEL),
+                identity,
+                trace_id: None,
+                plan: None,
+                synthetic: false,
+            },
+        })
+        .await
+        .unwrap();
+    let said: Vec<Entry> = [
+        ChatMessage::user(SENTINEL),
+        ChatMessage::Assistant {
+            content: Some(SENTINEL.into()),
+            tool_calls: vec![],
+            thinking: vec![],
+        },
+    ]
+    .into_iter()
+    .map(|message| {
+        let entry =
+            dive_core::NewEntry::message("chat", message).into_entry(lease.next_seq, &lease.run, 0);
+        lease.next_seq += 1;
+        entry
+    })
+    .collect();
+    store.append(&lease, &said).await.unwrap();
     store
-        .append_entries(
-            &meta.id,
-            &[
-                new(ChatMessage::user(SENTINEL)),
-                new(ChatMessage::Assistant {
-                    content: Some(SENTINEL.into()),
-                    tool_calls: vec![],
-                    thinking: vec![],
-                }),
-            ],
+        .end_run(
+            &lease,
+            dive_core::store::RunEnded::completed(Some(json!(SENTINEL))),
         )
         .await
         .unwrap();
@@ -263,7 +307,17 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
             .unwrap_or_else(|| panic!("no {wanted}"))
     };
     let thread: Value = serde_json::from_str(&file("thread.json")).unwrap();
-    assert_eq!(thread["entries"].as_array().unwrap().len(), 2, "{thread}");
+    let kinds: Vec<&str> = thread["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|entry| entry["kind"].as_str())
+        .collect();
+    assert_eq!(
+        kinds,
+        ["run_started", "message", "message", "run_ended"],
+        "{thread}"
+    );
     assert_eq!(thread["meta"]["id"], meta.id.as_str());
     let tool = files
         .iter()

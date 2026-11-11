@@ -125,7 +125,7 @@ pub async fn send(
     }
     .map_err(|error| format!("{error:#}"))?;
     Ok(SendResult {
-        thread_id: chat.thread().map(|meta| meta.id.clone()),
+        thread_id: chat.session().map(|meta| meta.id.clone()),
         active: report.turn.active,
     })
 }
@@ -195,6 +195,7 @@ mod tests {
         let options = RuntimeOptions {
             storage_backend: Some("memory".to_string()),
             capture_content: false,
+            ..Default::default()
         };
         Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap()
     }
@@ -335,6 +336,7 @@ mod tests {
         let options = RuntimeOptions {
             storage_backend: Some("memory".to_string()),
             capture_content: false,
+            ..Default::default()
         };
         let runtime =
             Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();
@@ -391,7 +393,7 @@ mod tests {
             .collect();
         assert_eq!(streamed, ["network", "evidence"]);
         let thread = sent.thread_id.unwrap();
-        let meta = store.get_thread(&thread).await.unwrap().unwrap();
+        let meta = store.get_session(&thread).await.unwrap().unwrap();
         assert_eq!(meta.title, "Fix tool word_count");
         let session = open(&runtime, store, thread, dir.path().to_path_buf())
             .await
@@ -465,6 +467,7 @@ mod tests {
         let options = RuntimeOptions {
             storage_backend: Some("memory".to_string()),
             capture_content: false,
+            ..Default::default()
         };
         let runtime =
             Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();

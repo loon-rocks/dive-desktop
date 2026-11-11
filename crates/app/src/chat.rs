@@ -1,9 +1,10 @@
 use dive_config::ModelPrice;
 use dive_core::agent::doc::AgentSource;
 use dive_core::files::{refs_in, refs_in_text, BlobRef};
-use dive_core::{EntryBody, ThreadEntry};
+use dive_core::store::RunStatus;
+use dive_core::{Entry, EntryBody};
 use dive_llm::types::ChatMessage;
-use dive_runtime::ops::thread::{ThreadDetail, ThreadSummary as RuntimeSummary};
+use dive_runtime::ops::session::{SessionDetail, SessionSummary};
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
     AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, ModelType, ThreadSummary,
@@ -12,14 +13,14 @@ use loon_dive_ipc::{
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
-pub fn summary(thread: &RuntimeSummary) -> ThreadSummary {
+pub fn summary(session: &SessionSummary) -> ThreadSummary {
     ThreadSummary {
-        id: thread.id.clone(),
-        title: thread.title.clone(),
-        message_count: thread.message_count,
-        updated_at: thread.updated_at,
-        owner: thread.owner.clone(),
-        active: thread.active.clone(),
+        id: session.id.clone(),
+        title: session.title.clone(),
+        message_count: i64::try_from(session.message_count).unwrap_or(i64::MAX),
+        updated_at: session.updated_at,
+        owner: session.agent.clone(),
+        active: session.active.clone(),
     }
 }
 
@@ -42,12 +43,12 @@ pub fn role_types(runtime: &Runtime) -> BTreeMap<String, ModelType> {
 }
 
 pub fn view(
-    detail: &ThreadDetail,
+    detail: &SessionDetail,
     prices: &BTreeMap<String, ModelPrice>,
     roles: &BTreeMap<String, String>,
     types: &BTreeMap<String, ModelType>,
 ) -> ThreadView {
-    let mut entries = entries(&detail.entries, prices, roles);
+    let mut entries = entries(&detail.entries, &detail.summary.agent, prices, roles);
     for entry in &mut entries {
         if let EntryView::Model {
             role: Some(role),
@@ -85,7 +86,7 @@ fn span_usage(span: &dive_core::trace::Span) -> dive_core::EntryUsage {
 }
 
 pub fn usage(
-    entries: &[ThreadEntry],
+    entries: &[Entry],
     spans: &[dive_core::trace::Span],
     prices: &BTreeMap<String, ModelPrice>,
 ) -> Vec<AgentUsage> {
@@ -134,7 +135,7 @@ pub fn usage(
     let rounds: std::collections::HashSet<&str> = entries
         .iter()
         .filter(|entry| entry.usage.is_some())
-        .filter_map(|entry| entry.span.as_deref())
+        .filter_map(|entry| entry.span_id.as_deref())
         .collect();
     let turns: HashMap<&str, &str> = spans
         .iter()
@@ -166,14 +167,155 @@ pub fn attributed(site: &str, author: &str) -> String {
         .unwrap_or_else(|| author.to_string())
 }
 
+struct SubagentCall<'a> {
+    view: usize,
+    agent: &'a str,
+    caller: &'a str,
+    input: &'a Value,
+    messages: Vec<&'a ChatMessage>,
+    ms: Option<u64>,
+    call: Option<String>,
+}
+
+#[derive(Default)]
+struct Subagents<'a> {
+    open: Option<SubagentCall<'a>>,
+    calls: Vec<(&'a dive_llm::types::ToolCall, bool)>,
+    timed: HashMap<String, usize>,
+}
+
+impl<'a> Subagents<'a> {
+    fn called(&mut self, message: &'a ChatMessage) {
+        if let ChatMessage::Assistant { tool_calls, .. } = message {
+            self.calls
+                .extend(tool_calls.iter().map(|call| (call, false)));
+        }
+    }
+
+    fn start(
+        &mut self,
+        views: &mut Vec<EntryView>,
+        entry: &'a Entry,
+        agent: &'a str,
+        caller: &'a str,
+        input: &'a Value,
+    ) {
+        self.close(views, None, false, None);
+        let call = self
+            .calls
+            .iter_mut()
+            .find(|(call, claimed)| {
+                !*claimed && dive_core::agent::conversation::starts_run(call, agent, input)
+            })
+            .map(|(call, claimed)| {
+                *claimed = true;
+                call.id.clone()
+            });
+        views.push(EntryView::Subagent {
+            caller: caller.to_string(),
+            agent: agent.to_string(),
+            finished: false,
+            steps: 0,
+            node: None,
+            tools: Vec::new(),
+            status: None,
+            summary: None,
+            is_error: true,
+            seconds: None,
+        });
+        self.open = Some(SubagentCall {
+            view: views.len() - 1,
+            agent,
+            caller,
+            input,
+            messages: Vec::new(),
+            ms: entry.ms,
+            call,
+        });
+    }
+
+    fn close(
+        &mut self,
+        views: &mut [EntryView],
+        output: Option<&Value>,
+        final_: bool,
+        ms: Option<u64>,
+    ) {
+        let Some(call) = self.open.take() else {
+            return;
+        };
+        let ms = call.ms.or(ms);
+        if let (None, Some(id)) = (ms, &call.call) {
+            self.timed.insert(id.clone(), call.view);
+        }
+        let status = output.and_then(|output| output["status"].as_str());
+        views[call.view] = EntryView::Subagent {
+            caller: call.caller.to_string(),
+            agent: call.agent.to_string(),
+            finished: final_,
+            steps: call.messages.len(),
+            node: call.input["node"].as_str().map(str::to_string),
+            tools: subagent_tools(call.messages.iter().copied()),
+            status: status.map(str::to_string),
+            summary: output.and_then(outcome_summary),
+            is_error: !final_ || status == Some("failed"),
+            seconds: ms.map(seconds),
+        };
+    }
+
+    fn returned(&mut self, views: &mut [EntryView], id: &str, ms: Option<u64>) {
+        let Some(view) = self.timed.remove(id) else {
+            return;
+        };
+        if let Some(EntryView::Subagent { seconds, .. }) = views.get_mut(view) {
+            *seconds = seconds.or(ms.map(self::seconds));
+        }
+    }
+
+    fn ended(&mut self) {
+        self.calls.clear();
+        self.timed.clear();
+    }
+}
+
+fn seconds(ms: u64) -> f64 {
+    ms as f64 / 1000.0
+}
+
 pub fn entries(
-    entries: &[ThreadEntry],
+    entries: &[Entry],
+    agent: &str,
     prices: &BTreeMap<String, ModelPrice>,
     roles: &BTreeMap<String, String>,
 ) -> Vec<EntryView> {
     let mut views = Vec::new();
     let mut cards = Cards::default();
+    let mut subagents = Subagents::default();
+    let mut active = agent.to_string();
+    let mut run_start = 0;
     for entry in entries {
+        match &entry.body {
+            EntryBody::Message { message } if !entry.path.is_empty() => {
+                if let Some(open) = &mut subagents.open {
+                    open.messages.push(message);
+                    continue;
+                }
+            }
+            EntryBody::AgentStarted {
+                agent,
+                caller,
+                input,
+            } => {
+                subagents.start(&mut views, entry, agent, caller, input);
+                continue;
+            }
+            EntryBody::AgentFinished { output, final_, .. } => {
+                subagents.close(&mut views, Some(output), *final_, entry.ms);
+                continue;
+            }
+            _ => {}
+        }
+        subagents.close(&mut views, None, false, None);
         match &entry.body {
             EntryBody::Message { message } => {
                 if let (Some(used), ChatMessage::Assistant { .. }) = (&entry.usage, message) {
@@ -192,8 +334,12 @@ pub fn entries(
                             .get(&used.model)
                             .map(|price| (price.cost(&used.into()) * 1_000_000.0).round() as u64),
                         at: Some(entry.at),
-                        span: entry.span.clone(),
+                        span: entry.span_id.clone(),
                     });
+                }
+                if matches!(message, ChatMessage::Assistant { .. }) {
+                    active.clone_from(&entry.author);
+                    subagents.called(message);
                 }
                 push_message(
                     &mut views,
@@ -203,14 +349,15 @@ pub fn entries(
                     entry.ms,
                     entry.at,
                 );
-                if let (ChatMessage::ToolResult { tool_call_id, .. }, Some(id)) =
-                    (message, &entry.span)
-                {
-                    let found = views.iter_mut().rev().find(
-                        |view| matches!(view, EntryView::Tool { id, .. } if id == tool_call_id),
-                    );
-                    if let Some(EntryView::Tool { span, .. }) = found {
-                        *span = Some(id.clone());
+                if let ChatMessage::ToolResult { tool_call_id, .. } = message {
+                    subagents.returned(&mut views, tool_call_id, entry.ms);
+                    if let Some(id) = &entry.span_id {
+                        let found = views.iter_mut().rev().find(
+                            |view| matches!(view, EntryView::Tool { id, .. } if id == tool_call_id),
+                        );
+                        if let Some(EntryView::Tool { span, .. }) = found {
+                            *span = Some(id.clone());
+                        }
                     }
                 }
             }
@@ -219,34 +366,47 @@ pub fn entries(
                 to,
                 message,
                 via,
-            } => views.push(EntryView::Handoff {
-                from: from.clone(),
-                to: to.clone(),
-                message: message.clone(),
-                back: via.as_deref() == Some("transfer_back"),
-            }),
-            EntryBody::SubagentRun {
-                agent,
-                caller,
-                input,
-                messages,
-                output,
-                final_,
-                ..
-            } => views.push(EntryView::Subagent {
-                caller: caller.clone(),
-                agent: agent.clone(),
-                finished: *final_,
-                steps: messages.len(),
-                node: input["node"].as_str().map(str::to_string),
-                tools: subagent_tools(messages),
-                status: output["status"].as_str().map(str::to_string),
-                summary: outcome_summary(output),
-                is_error: !*final_ || output["status"].as_str() == Some("failed"),
-                seconds: entry.ms.map(|ms| ms as f64 / 1000.0),
-            }),
+            } => {
+                active.clone_from(to);
+                views.push(EntryView::Handoff {
+                    from: from.clone(),
+                    to: to.clone(),
+                    message: message.clone(),
+                    back: via.as_deref() == Some("transfer_back"),
+                })
+            }
+            EntryBody::RunStarted(_) => run_start = views.len(),
+            EntryBody::RunEnded(ended) => {
+                subagents.ended();
+                if ended.status == RunStatus::Completed {
+                    continue;
+                }
+                let mut index = 0;
+                views.retain(|view| {
+                    index += 1;
+                    index <= run_start
+                        || !matches!(
+                            view,
+                            EntryView::Tool {
+                                state: ToolCallState::Pending,
+                                ..
+                            }
+                        )
+                });
+                if ended.status == RunStatus::Failed {
+                    views.push(EntryView::Failed {
+                        author: active.clone(),
+                        error: ended
+                            .error
+                            .clone()
+                            .unwrap_or_else(|| ended.status.as_str().to_string()),
+                    });
+                }
+            }
+            _ => {}
         }
     }
+    subagents.close(&mut views, None, false, None);
     views
 }
 
@@ -550,7 +710,9 @@ pub fn outcome_summary(output: &Value) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-fn subagent_tools(messages: &[ChatMessage]) -> Vec<(String, Option<bool>)> {
+fn subagent_tools<'a>(
+    messages: impl IntoIterator<Item = &'a ChatMessage>,
+) -> Vec<(String, Option<bool>)> {
     let mut tools: Vec<(String, String, Option<bool>)> = Vec::new();
     for message in messages {
         match message {
@@ -816,15 +978,15 @@ pub fn is_openable_link(url: &str) -> bool {
         .any(|scheme| url.starts_with(scheme))
 }
 
-pub fn thread_folder(data_dir: &std::path::Path, id: &str) -> Result<std::path::PathBuf, String> {
+pub fn session_folder(data_dir: &std::path::Path, id: &str) -> Result<std::path::PathBuf, String> {
     let plain = !id.is_empty()
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if !plain {
-        return Err(format!("{id:?} isn't a thread id"));
+        return Err(format!("{id:?} isn't a session id"));
     }
-    let folder = data_dir.join("threads").join(id);
+    let folder = data_dir.join("sessions").join(id);
     if !folder.is_dir() {
         return Err(format!("{} doesn't exist", folder.display()));
     }
@@ -837,24 +999,93 @@ mod tests {
     use dive_llm::types::ToolCall;
     use serde_json::json;
 
-    fn entry(seq: u64, author: &str, body: EntryBody) -> ThreadEntry {
-        ThreadEntry {
-            seq,
-            at: 0,
-            author: author.to_string(),
-            body,
-            ms: None,
-            usage: None,
-            span: None,
-        }
+    fn entry(seq: u64, author: &str, body: EntryBody) -> Entry {
+        dive_core::NewEntry::new(author, body).into_entry(seq, "run", 0)
     }
 
     fn message(message: ChatMessage) -> EntryBody {
         EntryBody::Message { message }
     }
 
+    fn nested(seq: u64, agent: &str, said: ChatMessage) -> Entry {
+        dive_core::NewEntry::message(agent, said)
+            .at_path(&format!("agent:{agent}"), Some(seq))
+            .into_entry(seq, "run", 0)
+    }
+
+    fn run_ended(seq: u64, ended: dive_core::store::RunEnded) -> Entry {
+        entry(
+            seq,
+            dive_core::store::RUN_AUTHOR,
+            EntryBody::RunEnded(ended),
+        )
+    }
+
+    fn drafter_calls() -> Vec<ChatMessage> {
+        vec![
+            ChatMessage::Assistant {
+                content: None,
+                tool_calls: vec![ToolCall {
+                    id: "b".into(),
+                    name: "builtin__try_tool".into(),
+                    arguments: json!({}),
+                }],
+                thinking: Default::default(),
+            },
+            ChatMessage::ToolResult {
+                tool_call_id: "b".into(),
+                content: json!({}),
+                is_error: false,
+            },
+        ]
+    }
+
+    fn drafted(seconds: Option<f64>) -> EntryView {
+        EntryView::Subagent {
+            caller: "network_drafter".into(),
+            agent: "tool_drafter".into(),
+            finished: true,
+            steps: 2,
+            node: Some("crawl".into()),
+            tools: vec![("builtin__try_tool".into(), Some(true))],
+            status: Some("drafted".into()),
+            summary: Some("Drafted and tried.".into()),
+            is_error: false,
+            seconds,
+        }
+    }
+
+    fn drafter_run(started_ms: Option<u64>) -> Vec<Entry> {
+        let mut started = entry(
+            2,
+            "network_drafter",
+            EntryBody::AgentStarted {
+                agent: "tool_drafter".into(),
+                caller: "network_drafter".into(),
+                input: json!({"node": "crawl"}),
+            },
+        );
+        started.ms = started_ms;
+        let mut run = vec![started];
+        run.extend(
+            drafter_calls()
+                .into_iter()
+                .map(|said| nested(2, "tool_drafter", said)),
+        );
+        run.push(entry(
+            5,
+            "network_drafter",
+            EntryBody::AgentFinished {
+                agent: "tool_drafter".into(),
+                output: json!({"status": "drafted", "summary": "Drafted and tried."}),
+                final_: true,
+            },
+        ));
+        run
+    }
+
     #[test]
-    fn a_failed_turn_s_error_is_shown_as_its_agent_s_failure() {
+    fn a_migrated_failed_turn_s_error_author_is_shown_as_its_agent_s_failure() {
         let thread = vec![
             entry(0, "user", message(ChatMessage::user("test it"))),
             entry(
@@ -863,7 +1094,7 @@ mod tests {
                 message(ChatMessage::user("LLM call failed: provider returned 400")),
             ),
         ];
-        let views = entries(&thread, &BTreeMap::new(), &BTreeMap::new());
+        let views = entries(&thread, "chat", &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(
             views.last(),
             Some(&EntryView::Failed {
@@ -928,11 +1159,18 @@ mod tests {
             entry(
                 6,
                 "release_notes",
-                EntryBody::SubagentRun {
+                EntryBody::AgentStarted {
                     agent: "reviewer".into(),
                     caller: "release_notes".into(),
                     input: json!({}),
-                    messages: vec![ChatMessage::user("check")],
+                },
+            ),
+            nested(6, "reviewer", ChatMessage::user("check")),
+            entry(
+                6,
+                "release_notes",
+                EntryBody::AgentFinished {
+                    agent: "reviewer".into(),
                     output: json!("ok"),
                     final_: true,
                 },
@@ -957,7 +1195,7 @@ mod tests {
                 },
             ),
         ];
-        let views = super::entries(&entries, &BTreeMap::new(), &BTreeMap::new());
+        let views = super::entries(&entries, "chat", &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(
             views[0],
             EntryView::User {
@@ -1006,12 +1244,12 @@ mod tests {
     }
 
     #[test]
-    fn a_thread_folder_must_be_a_plain_id_that_exists() {
+    fn a_session_folder_must_be_a_plain_id_that_exists() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("threads/abc123")).unwrap();
-        assert!(thread_folder(dir.path(), "abc123").is_ok());
-        assert!(thread_folder(dir.path(), "../abc123").is_err());
-        assert!(thread_folder(dir.path(), "missing").is_err());
+        std::fs::create_dir_all(dir.path().join("sessions/abc123")).unwrap();
+        assert!(session_folder(dir.path(), "abc123").is_ok());
+        assert!(session_folder(dir.path(), "../abc123").is_err());
+        assert!(session_folder(dir.path(), "missing").is_err());
     }
 
     #[test]
@@ -1105,6 +1343,7 @@ mod tests {
                 ),
                 result,
             ],
+            "chat",
             &BTreeMap::new(),
             &BTreeMap::new(),
         );
@@ -1146,6 +1385,7 @@ mod tests {
         )]);
         let views = super::entries(
             &[said],
+            "chat",
             &prices,
             &BTreeMap::from([("researcher".to_string(), "chat".to_string())]),
         );
@@ -1169,6 +1409,7 @@ mod tests {
         assert!(matches!(
             super::entries(
                 std::slice::from_ref(&entry(0, "a", message(ChatMessage::user("x")))),
+                "chat",
                 &prices,
                 &BTreeMap::new()
             )[0],
@@ -1277,7 +1518,7 @@ mod tests {
                 message(ChatMessage::user("## Model roles")),
             ),
         );
-        let views = entries(&thread, &BTreeMap::new(), &BTreeMap::new());
+        let views = entries(&thread, "chat", &BTreeMap::new(), &BTreeMap::new());
         assert!(!views
             .iter()
             .any(|view| matches!(view, EntryView::User { .. })));
@@ -1317,50 +1558,145 @@ mod tests {
     }
 
     #[test]
-    fn subagent_runs_carry_their_node_tools_status_and_time() {
-        let mut run = entry(
-            1,
-            "tool_drafter",
-            EntryBody::SubagentRun {
-                agent: "tool_drafter".into(),
-                caller: "network_drafter".into(),
-                input: json!({"node": "crawl"}),
-                messages: vec![
-                    ChatMessage::Assistant {
-                        content: None,
-                        tool_calls: vec![ToolCall {
-                            id: "b".into(),
-                            name: "builtin__try_tool".into(),
-                            arguments: json!({}),
-                        }],
-                        thinking: Default::default(),
-                    },
-                    ChatMessage::ToolResult {
-                        tool_call_id: "b".into(),
-                        content: json!({}),
-                        is_error: false,
-                    },
-                ],
-                output: json!({"status": "drafted", "summary": "Drafted and tried."}),
-                final_: true,
-            },
+    fn a_migrated_subagent_pair_carries_its_node_tools_status_and_time() {
+        let views = entries(
+            &drafter_run(Some(4200)),
+            "chat",
+            &BTreeMap::new(),
+            &BTreeMap::new(),
         );
-        run.ms = Some(4200);
-        let views = entries(&[run], &BTreeMap::new(), &BTreeMap::new());
-        assert_eq!(
-            views,
-            vec![EntryView::Subagent {
-                caller: "network_drafter".into(),
-                agent: "tool_drafter".into(),
-                finished: true,
+        assert_eq!(views, vec![drafted(Some(4.2))]);
+    }
+
+    #[test]
+    fn a_subagent_pair_takes_its_time_from_the_call_that_ran_it() {
+        let mut thread = vec![entry(
+            1,
+            "network_drafter",
+            calls(vec![(
+                "a1",
+                "agent__tool_drafter",
+                json!({"node": "crawl"}),
+            )]),
+        )];
+        thread.extend(drafter_run(None));
+        let mut returned = entry(
+            6,
+            "network_drafter",
+            result("a1", json!({"status": "drafted"})),
+        );
+        returned.ms = Some(4200);
+        thread.push(returned);
+        let views = entries(
+            &thread,
+            "network_drafter",
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        );
+        assert_eq!(views.len(), 2, "{views:?}");
+        assert!(
+            matches!(&views[0], EntryView::Tool { name, state: ToolCallState::Done, .. } if name == "agent__tool_drafter")
+        );
+        assert_eq!(views[1], drafted(Some(4.2)));
+    }
+
+    #[test]
+    fn a_subagent_that_never_finished_shows_as_stopped() {
+        let mut thread = drafter_run(None);
+        thread.pop();
+        thread.push(entry(
+            6,
+            "network_drafter",
+            message(ChatMessage::Assistant {
+                content: Some("Moving on.".into()),
+                tool_calls: Vec::new(),
+                thinking: Vec::new(),
+            }),
+        ));
+        let views = entries(
+            &thread,
+            "network_drafter",
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        );
+        assert!(matches!(
+            &views[0],
+            EntryView::Subagent {
+                finished: false,
                 steps: 2,
-                node: Some("crawl".into()),
-                tools: vec![("builtin__try_tool".into(), Some(true))],
-                status: Some("drafted".into()),
-                summary: Some("Drafted and tried.".into()),
-                is_error: false,
-                seconds: Some(4.2),
-            }]
+                is_error: true,
+                status: None,
+                ..
+            }
+        ));
+        assert!(matches!(&views[1], EntryView::Agent { text, .. } if text == "Moving on."));
+    }
+
+    #[test]
+    fn a_failed_run_s_error_is_shown_as_the_failure_of_the_agent_holding_the_turn() {
+        let started = |seq| {
+            entry(
+                seq,
+                dive_core::store::RUN_AUTHOR,
+                EntryBody::RunStarted(dive_core::store::RunStarted {
+                    input: Value::Null,
+                    identity: dive_core::run::Identity::default(),
+                    trace_id: None,
+                    plan: None,
+                    synthetic: false,
+                }),
+            )
+        };
+        let thread = vec![
+            started(0),
+            entry(1, "user", message(ChatMessage::user("draft it"))),
+            entry(
+                2,
+                "front_desk",
+                EntryBody::Handoff {
+                    from: "front_desk".into(),
+                    to: "network_editor".into(),
+                    message: "yours".into(),
+                    via: None,
+                },
+            ),
+            entry(
+                3,
+                "network_editor",
+                calls(vec![("t1", TEST_NETWORK, json!({"entry": "researcher"}))]),
+            ),
+            run_ended(
+                4,
+                dive_core::store::RunEnded::failed(
+                    "agent 'network_editor': LLM call failed: provider returned 400",
+                ),
+            ),
+            started(5),
+            entry(6, "user", message(ChatMessage::user("stop"))),
+            run_ended(
+                7,
+                dive_core::store::RunEnded::new(dive_core::store::RunStatus::Cancelled),
+            ),
+        ];
+        let views = entries(&thread, "front_desk", &BTreeMap::new(), &BTreeMap::new());
+        assert!(
+            !views
+                .iter()
+                .any(|view| matches!(view, EntryView::Tool { .. })),
+            "a call the failed run never answered isn't left pending: {views:?}"
+        );
+        assert_eq!(
+            views[2],
+            EntryView::Failed {
+                author: "network_editor".into(),
+                error: "agent 'network_editor': LLM call failed: provider returned 400".into(),
+            }
+        );
+        assert!(matches!(&views[3], EntryView::User { text, .. } if text == "stop"));
+        assert_eq!(
+            views.len(),
+            4,
+            "a cancelled run shows no failure: {views:?}"
         );
     }
 
@@ -1518,7 +1854,7 @@ mod tests {
             }),
         );
         reply.usage = Some(used("sonnet", 100));
-        reply.span = Some("round".into());
+        reply.span_id = Some("round".into());
         let mut result = entry(
             2,
             "network_drafter",
@@ -1528,7 +1864,7 @@ mod tests {
                 is_error: false,
             }),
         );
-        result.span = Some("drafter".into());
+        result.span_id = Some("drafter".into());
         let span =
             |id: &str, parent: Option<&str>, kind, attributes: Value| dive_core::trace::Span {
                 trace_id: "t".into(),
@@ -1597,7 +1933,7 @@ mod tests {
             },
         )]);
         let thread = vec![reply, result];
-        let views = entries(&thread, &prices, &BTreeMap::new());
+        let views = entries(&thread, "chat", &prices, &BTreeMap::new());
         let linked: Vec<Option<&str>> = views
             .iter()
             .filter_map(|view| match view {

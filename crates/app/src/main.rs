@@ -291,17 +291,25 @@ async fn open_runtime(shell: &Shell) -> Result<Arc<dive_runtime::runtime::Runtim
 async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let listed = dive_runtime::ops::thread::list_in(store.as_ref(), runtime.project())
-        .await
-        .map_err(|error| format!("{error:#}"))?;
-    Ok(listed.threads.iter().map(chat::summary).collect())
+    let filter = dive_core::store::SessionFilter {
+        kind: Some(dive_core::SessionKind::Chat),
+        ..dive_runtime::ops::session::in_project(runtime.project())
+    };
+    let listed = dive_runtime::ops::session::list(
+        store.as_ref(),
+        &filter,
+        dive_core::store::Page::first(dive_runtime::ops::session::DEFAULT_PAGE),
+    )
+    .await
+    .map_err(|error| format!("{error:#}"))?;
+    Ok(listed.sessions.iter().map(chat::summary).collect())
 }
 
 #[tauri::command]
 async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let detail = dive_runtime::ops::thread::show(store.as_ref(), &id)
+    let detail = dive_runtime::ops::session::show(store.as_ref(), &id)
         .await
         .map_err(|error| format!("{error:#}"))?;
     let mut view = chat::view(
@@ -354,7 +362,7 @@ async fn attachment_act(
 async fn delete_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    dive_runtime::ops::thread::delete(store.as_ref(), runtime.files().as_ref(), &id)
+    dive_runtime::ops::session::delete(store.as_ref(), runtime.files().as_ref(), &id)
         .await
         .map(|_| ())
         .map_err(|error| format!("{error:#}"))
@@ -431,7 +439,7 @@ async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
 async fn reveal_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let data_dir = dive_config::expand_tilde(&runtime.config.settings.data_dir);
-    let folder = chat::thread_folder(&data_dir, &id)?;
+    let folder = chat::session_folder(&data_dir, &id)?;
     std::process::Command::new("open")
         .arg(&folder)
         .spawn()

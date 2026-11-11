@@ -1,5 +1,5 @@
 use crate::scrub;
-use dive_core::{EntryBody, ThreadEntry, ThreadMeta};
+use dive_core::{Entry, EntryBody, SessionMeta};
 use dive_llm::types::ChatMessage;
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
@@ -186,23 +186,25 @@ fn ui_json(ui: &UiState, settings: &Settings, runs: &[ActivityItem]) -> Value {
 async fn thread(runtime: &Runtime, id: &str) -> Result<Value, String> {
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     let meta = store
-        .get_thread(id)
+        .get_session(id)
         .await
         .map_err(|error| error.to_string())?;
     let entries = store
-        .load_entries(id)
+        .load_entries(id, None)
         .await
         .map_err(|error| error.to_string())?;
     Ok(thread_json(meta.as_ref(), &entries))
 }
 
-pub fn thread_json(meta: Option<&ThreadMeta>, entries: &[ThreadEntry]) -> Value {
+pub fn thread_json(meta: Option<&SessionMeta>, entries: &[Entry]) -> Value {
     json!({
         "open": true,
         "meta": meta.map(|meta| json!({
             "id": meta.id,
-            "owner": meta.owner,
-            "active": meta.active,
+            "kind": meta.kind,
+            "owner": meta.agent,
+            "active": meta.active_agent,
+            "activeRun": meta.active_run,
             "messageCount": meta.message_count,
             "createdAt": meta.created_at,
             "updatedAt": meta.updated_at,
@@ -213,14 +215,32 @@ pub fn thread_json(meta: Option<&ThreadMeta>, entries: &[ThreadEntry]) -> Value 
     })
 }
 
-fn entry_json(entry: &ThreadEntry) -> Value {
+const STRUCTURE_FIELDS: &[&str] = &[
+    "kind",
+    "agent",
+    "caller",
+    "final",
+    "status",
+    "plan",
+    "step",
+    "tool",
+    "index",
+    "is_error",
+    "synthetic",
+    "generation",
+];
+
+fn entry_json(entry: &Entry) -> Value {
     let mut value = json!({
         "seq": entry.seq,
+        "run": entry.run_id,
+        "path": entry.path,
+        "parent": entry.parent,
         "at": entry.at,
         "author": entry.author,
         "ms": entry.ms,
         "usage": entry.usage,
-        "span": entry.span,
+        "span": entry.span_id,
     });
     let body = match &entry.body {
         EntryBody::Message { message } => {
@@ -240,24 +260,33 @@ fn entry_json(entry: &ThreadEntry) -> Value {
             "via": via,
             "chars": message.chars().count(),
         }),
-        EntryBody::SubagentRun {
-            agent,
-            caller,
-            messages,
-            final_,
-            ..
-        } => json!({
-            "kind": "subagent_run",
-            "agent": agent,
-            "caller": caller,
-            "final": final_,
-            "messages": messages.iter().map(message_json).collect::<Vec<_>>(),
+        EntryBody::Compaction { summary } => json!({
+            "kind": "compaction",
+            "chars": summary.chars().count(),
         }),
+        other => structure_json(other),
     };
     if let (Value::Object(fields), Value::Object(body)) = (&mut value, body) {
         fields.extend(body);
     }
     value
+}
+
+fn structure_json(body: &EntryBody) -> Value {
+    let Ok(Value::Object(fields)) = serde_json::to_value(body) else {
+        return json!({});
+    };
+    let mut kept: serde_json::Map<String, Value> = fields
+        .iter()
+        .filter(|(key, value)| {
+            STRUCTURE_FIELDS.contains(&key.as_str()) && !value.is_object() && !value.is_array()
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    if let Some(error) = fields.get("error").and_then(Value::as_str) {
+        kept.insert("error".to_string(), json!(scrub::error(error)));
+    }
+    Value::Object(kept)
 }
 
 fn message_json(message: &ChatMessage) -> Value {

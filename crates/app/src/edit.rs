@@ -1,4 +1,4 @@
-use dive_core::{EntryBody, Store, ThreadEntry};
+use dive_core::{Entry, EntryBody, Store};
 use dive_llm::types::ChatMessage;
 use dive_runtime::evidence::{Evidence, Item};
 use dive_runtime::runtime::Runtime;
@@ -103,28 +103,32 @@ impl Editable {
     }
 }
 
-pub fn call_names(entries: &[ThreadEntry]) -> impl Iterator<Item = &str> {
-    entries.iter().flat_map(|entry| match &entry.body {
-        EntryBody::Message {
-            message: ChatMessage::Assistant { tool_calls, .. },
-        } => tool_calls
-            .iter()
-            .map(|call| call.name.as_str())
-            .collect::<Vec<_>>(),
-        _ => Vec::new(),
-    })
+pub fn call_names(entries: &[Entry]) -> impl Iterator<Item = &str> {
+    entries
+        .iter()
+        .filter(|entry| entry.path.is_empty())
+        .flat_map(|entry| match &entry.body {
+            EntryBody::Message {
+                message: ChatMessage::Assistant { tool_calls, .. },
+            } => tool_calls
+                .iter()
+                .map(|call| call.name.as_str())
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
 }
 
-pub fn callers(entries: &[ThreadEntry]) -> BTreeSet<String> {
+pub fn callers(entries: &[Entry]) -> BTreeSet<String> {
     entries
         .iter()
         .filter(|entry| {
-            matches!(
-                &entry.body,
-                EntryBody::Message {
-                    message: ChatMessage::Assistant { tool_calls, .. },
-                } if !tool_calls.is_empty()
-            )
+            entry.path.is_empty()
+                && matches!(
+                    &entry.body,
+                    EntryBody::Message {
+                        message: ChatMessage::Assistant { tool_calls, .. },
+                    } if !tool_calls.is_empty()
+                )
         })
         .map(|entry| format!("agent__{}", entry.author))
         .collect()
@@ -175,7 +179,7 @@ fn parsed(content: &Value) -> Value {
 }
 
 pub fn evidence(
-    entries: &[ThreadEntry],
+    entries: &[Entry],
     thread: &str,
     call: &str,
     editable: &Editable,
@@ -246,7 +250,7 @@ pub async fn start(
             {
                 Ok(found) => found,
                 Err(_) => {
-                    let detail = dive_runtime::ops::thread::show(store, &source.thread)
+                    let detail = dive_runtime::ops::session::show(store, &source.thread)
                         .await
                         .map_err(|error| format!("{error:#}"))?;
                     evidence(
@@ -324,19 +328,11 @@ mod tests {
     use dive_llm::types::ToolCall;
     use serde_json::json;
 
-    fn entry(seq: u64, body: ChatMessage) -> ThreadEntry {
-        ThreadEntry {
-            seq,
-            at: 0,
-            author: "chat".to_string(),
-            body: EntryBody::Message { message: body },
-            ms: None,
-            usage: None,
-            span: None,
-        }
+    fn entry(seq: u64, body: ChatMessage) -> Entry {
+        dive_core::NewEntry::message("chat", body).into_entry(seq, "run", 0)
     }
 
-    fn called(id: &str, name: &str, arguments: Value) -> ThreadEntry {
+    fn called(id: &str, name: &str, arguments: Value) -> Entry {
         entry(
             1,
             ChatMessage::Assistant {
@@ -351,7 +347,7 @@ mod tests {
         )
     }
 
-    fn result(id: &str, content: Value, is_error: bool) -> ThreadEntry {
+    fn result(id: &str, content: Value, is_error: bool) -> Entry {
         entry(
             2,
             ChatMessage::ToolResult {
