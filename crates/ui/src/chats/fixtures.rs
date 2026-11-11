@@ -1,8 +1,8 @@
 use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     DraftDesign, DraftDesigns, DraftEdge, DraftFact, DraftInterview, DraftKind, DraftNetwork,
-    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NodeStatus, SpanKind, SpanModel,
-    SpanView, ThreadSummary, ThreadView, ToolCallState, ToolCard,
+    DraftNode, DraftRestate, DraftTest, EntryView, FactState, NodeStatus, SessionSummary,
+    SessionView, SpanKind, SpanModel, SpanView, ToolCallState, ToolCard,
 };
 
 fn fact(label: &str, text: &str, state: FactState) -> DraftFact {
@@ -285,7 +285,7 @@ impl Trace {
     }
 }
 
-fn thread(lines: Vec<Line>) -> ThreadView {
+fn session(lines: Vec<Line>) -> SessionView {
     let mut entries = Vec::new();
     let mut at = START;
     let mut ids = 0;
@@ -470,8 +470,8 @@ fn thread(lines: Vec<Line>) -> ThreadView {
             }
         }
     }
-    ThreadView {
-        summary: ThreadSummary {
+    SessionView {
+        summary: SessionSummary {
             id: "draft-fixture".into(),
             title: "Release briefing".into(),
             message_count: entries.len() as i64,
@@ -487,7 +487,7 @@ fn thread(lines: Vec<Line>) -> ThreadView {
     }
 }
 
-pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
+pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
     let request = Line::User(
         "I want something that tells the team what changed since the last release, and flags anything risky.",
     );
@@ -554,7 +554,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
             }))
         };
     Some(match name {
-        "empty" => (DraftNetwork::default(), thread(Vec::new())),
+        "empty" => (DraftNetwork::default(), session(Vec::new())),
         "interview" => (
             DraftNetwork {
                 interview: Some(interview(
@@ -573,7 +573,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                 )),
                 ..DraftNetwork::default()
             },
-            thread(vec![
+            session(vec![
                 request,
                 Line::Tool("plan__search_tools", Some(true)),
                 Line::Tool("builtin__catalog_tools", Some(true)),
@@ -632,7 +632,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                 }),
                 ..DraftNetwork::default()
             },
-            thread(vec![
+            session(vec![
                 Line::User("Honestly, can we just make one agent on Opus with all the GitHub tools? Seems simpler."),
                 agent("I'd push back on that.\n\nThat agent reads every PR since the release on the largest model, each time someone asks: one long Opus turn over about 38 diffs, and nothing you can test in pieces.\n\nThe same briefing comes from a small agent that calls a plan: 38 one-line summaries on `fast`, 8 at a time, a risk check per PR on `judge`, and one short reduce. No step reads more than one PR, and the big model never runs.\n\nWhich do you want? I'll build either."),
             ]),
@@ -645,7 +645,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                 }),
                 ..DraftNetwork::default()
             },
-            thread(vec![
+            session(vec![
                 Line::User("Go with your design."),
                 Line::Card(
                     "workbench__set_interview",
@@ -665,7 +665,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
         ),
         "sketch" => (
             sketch_network(sketched([NodeStatus::Sketched; 4])),
-            thread(vec![
+            session(vec![
                 Line::Card(
                     "workbench__set_sketch",
                     ToolCard::Confirmed {
@@ -694,7 +694,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                     interview: Some(interview(70, "when it posts, and who sees it first", Some("Should it post on its own when a release is published, or only when someone asks release_desk to post the briefing?"), Some("Only when asked."), facts)),
                     ..sketch_network(nodes)
                 },
-                thread(vec![
+                session(vec![
                     agent("The sketch is on the right. Build it?"),
                     Line::User("Drop the route. Always include the risk section, even when it's empty."),
                     Line::Tool("workbench__set_sketch", Some(true)),
@@ -718,7 +718,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
             nodes[3].note = Some("agent_drafter, after release_digest".into());
             (
                 sketch_network(nodes),
-                thread(vec![
+                session(vec![
                     Line::User("Build it."),
                     subagent("tool_drafter", "changelog_section", &["workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted and tried on v0.16.0 → 14 lines.", 4.2),
                     subagent("plan_drafter", "summarize_prs", &["workbench__describe_tool", "workbench__set_artifact", "workbench__set_artifact"], "drafted", "Drafted: map over PRs on fast, concurrency 8, each item pruned to title, body and file list. Valid.", 11.8),
@@ -745,7 +745,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                 testing: Some("release_desk".into()),
                 ..sketch_network(needing(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready]), "GITHUB_TOKEN"))
             },
-            thread(vec![
+            session(vec![
                 Line::User("The latest GitHub release."),
                 Line::Tool("workbench__test_network", Some(false)),
                 agent("Too many flags. The risk check judged by diff size; the restate says risky means config keys, file formats, CLI flags and packs."),
@@ -765,7 +765,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, ThreadView)> {
                 tested: true,
                 ..sketch_network(sketched([NodeStatus::Ready; 4]))
             },
-            thread(vec![
+            session(vec![
                 Line::Tool("workbench__test_network", Some(true)),
                 Line::Card(
                     "workbench__test_network",

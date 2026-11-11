@@ -180,7 +180,7 @@ fn parsed(content: &Value) -> Value {
 
 pub fn evidence(
     entries: &[Entry],
-    thread: &str,
+    session: &str,
     call: &str,
     editable: &Editable,
     fallback: Option<&EditItem>,
@@ -205,7 +205,7 @@ pub fn evidence(
             _ => {}
         }
     }
-    let asked = asked.ok_or_else(|| format!("the thread has no call {call}"))?;
+    let asked = asked.ok_or_else(|| format!("the session has no call {call}"))?;
     let (content, is_error) = answered.ok_or_else(|| {
         format!(
             "{} hasn't returned yet, so there's nothing to fix",
@@ -217,7 +217,7 @@ pub fn evidence(
         .or_else(|| fallback.cloned())
         .ok_or_else(|| format!("{} isn't an agent, plan or tool Dive can edit", asked.name))?;
     Ok(Evidence {
-        thread: thread.to_string(),
+        thread: session.to_string(),
         call: Some(call.to_string()),
         item: item(&edited),
         input: asked.arguments.clone(),
@@ -243,19 +243,19 @@ pub async fn start(
             let found = match dive_runtime::evidence::from_span(
                 &editable.engine(),
                 store,
-                &source.thread,
+                &source.session,
                 &source.call,
             )
             .await
             {
                 Ok(found) => found,
                 Err(_) => {
-                    let detail = dive_runtime::ops::session::show(store, &source.thread)
+                    let detail = dive_runtime::ops::session::show(store, &source.session)
                         .await
                         .map_err(|error| format!("{error:#}"))?;
                     evidence(
                         &detail.entries,
-                        &source.thread,
+                        &source.session,
                         &source.call,
                         &editable,
                         spec.items.first(),
@@ -274,7 +274,7 @@ pub async fn start(
 
 pub fn evidence_view(evidence: &Evidence) -> EvidenceView {
     EvidenceView {
-        thread: evidence.thread.clone(),
+        session: evidence.thread.clone(),
         call: evidence.call.clone(),
         item: EditItem {
             kind: draft_kind(evidence.item.kind),
@@ -445,7 +445,7 @@ mod tests {
         assert_eq!(fine.error, None);
         let view = evidence_view(&fine);
         assert_eq!(view.item.kind, DraftKind::Agent);
-        assert_eq!(view.thread, "t1");
+        assert_eq!(view.session, "t1");
     }
 
     #[test]

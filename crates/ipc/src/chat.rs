@@ -2,7 +2,7 @@ use crate::draft::DraftFact;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThreadSummary {
+pub struct SessionSummary {
     pub id: String,
     pub title: String,
     pub message_count: i64,
@@ -196,8 +196,8 @@ pub struct AgentUsage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ThreadView {
-    pub summary: ThreadSummary,
+pub struct SessionView {
+    pub summary: SessionSummary,
     pub entries: Vec<EntryView>,
     #[serde(default)]
     pub usage: Vec<AgentUsage>,
@@ -211,7 +211,7 @@ pub struct ThreadView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendResult {
-    pub thread_id: Option<String>,
+    pub session_id: Option<String>,
     pub active: String,
 }
 
@@ -220,9 +220,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn thread_views_round_trip() {
-        let view = ThreadView {
-            summary: ThreadSummary {
+    fn session_views_round_trip() {
+        let view = SessionView {
+            summary: SessionSummary {
                 id: "t1".to_string(),
                 title: "Release notes".to_string(),
                 message_count: 2,
@@ -283,6 +283,6 @@ mod tests {
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""kind":"tool""#), "{text}");
-        assert_eq!(serde_json::from_str::<ThreadView>(&text).unwrap(), view);
+        assert_eq!(serde_json::from_str::<SessionView>(&text).unwrap(), view);
     }
 }

@@ -11,9 +11,9 @@ pub mod logs;
 pub mod markdown;
 pub mod network;
 pub mod page;
+pub mod session;
 pub mod spans;
 pub mod start;
-pub mod thread;
 pub mod turn;
 
 use crate::ipc;
@@ -23,7 +23,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
     AgentSummary, AttachedImage, AttachmentView, DraftStart, EvidenceView, NetworkAttachmentView,
-    RunEvent, SaveResult, ThreadSummary, ThreadView,
+    RunEvent, SaveResult, SessionSummary, SessionView,
 };
 
 pub const DEFAULT_AGENT: &str = "chat";
@@ -62,9 +62,9 @@ pub struct CallOpener {
 
 #[derive(Clone, Copy)]
 pub struct ChatState {
-    pub threads: RwSignal<Vec<ThreadSummary>>,
+    pub sessions: RwSignal<Vec<SessionSummary>>,
     pub selected: RwSignal<Option<String>>,
-    pub view: RwSignal<Option<ThreadView>>,
+    pub view: RwSignal<Option<SessionView>>,
     pub agents: RwSignal<Vec<AgentSummary>>,
     pub agent: RwSignal<String>,
     pub draft: RwSignal<String>,
@@ -96,7 +96,7 @@ pub struct ChatState {
 #[derive(Debug, Clone)]
 struct Parked {
     run: u64,
-    thread: Option<String>,
+    session: Option<String>,
     live: Option<Transcript>,
     pending: Option<String>,
     images: Vec<String>,
@@ -145,7 +145,7 @@ pub fn test_message(evidence: bool) -> &'static str {
 impl ChatState {
     pub fn new() -> Self {
         Self {
-            threads: RwSignal::new(Vec::new()),
+            sessions: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
             view: RwSignal::new(None),
             agents: RwSignal::new(Vec::new()),
@@ -182,7 +182,7 @@ impl ChatState {
         self.selected.set(None);
         self.view.set(None);
         self.error.set(None);
-        self.refresh_threads();
+        self.refresh_sessions();
         self.agent.set(String::new());
         self.reload_agents();
     }
@@ -208,11 +208,11 @@ impl ChatState {
         });
     }
 
-    pub fn refresh_threads(self) {
+    pub fn refresh_sessions(self) {
         spawn_local(async move {
-            match ipc::threads().await {
-                Ok(threads) => self.threads.set(threads),
-                Err(_) => self.threads.set(Vec::new()),
+            match ipc::sessions().await {
+                Ok(sessions) => self.sessions.set(sessions),
+                Err(_) => self.sessions.set(Vec::new()),
             }
         });
     }
@@ -222,14 +222,14 @@ impl ChatState {
             return;
         };
         let live = self.live.get_untracked();
-        let thread = live
+        let session = live
             .as_ref()
-            .and_then(|live| live.thread.clone())
+            .and_then(|live| live.session.clone())
             .or_else(|| self.selected.get_untracked());
         self.parked.update_value(|parked| {
             parked.push(Parked {
                 run,
-                thread,
+                session,
                 live,
                 pending: self.pending.get_untracked(),
                 images: self.pending_images.get_untracked(),
@@ -240,15 +240,15 @@ impl ChatState {
         self.pending.set(None);
         self.pending_images.set(Vec::new());
         self.sending.set(false);
-        self.refresh_threads();
+        self.refresh_sessions();
     }
 
-    fn resume(self, thread: &str) {
+    fn resume(self, session: &str) {
         let mut found = None;
         self.parked.update_value(|parked| {
             if let Some(at) = parked
                 .iter()
-                .position(|run| run.thread.as_deref() == Some(thread))
+                .position(|run| run.session.as_deref() == Some(session))
             {
                 found = Some(parked.remove(at));
             }
@@ -337,14 +337,14 @@ impl ChatState {
     }
 
     pub fn source(self) -> Option<(String, String)> {
-        let thread = self.evidence()?.thread;
-        let title = self.threads.with(|threads| {
-            threads
+        let session = self.evidence()?.session;
+        let title = self.sessions.with(|sessions| {
+            sessions
                 .iter()
-                .find(|summary| summary.id == thread)
+                .find(|summary| summary.id == session)
                 .map(|summary| summary.title.clone())
         })?;
-        Some((thread, title))
+        Some((session, title))
     }
 
     pub fn starting_agent(self) -> String {
@@ -378,7 +378,7 @@ impl ChatState {
             self.begin_edit(start);
             return;
         }
-        match start.thread.clone() {
+        match start.session.clone() {
             Some(id) => self.open(id),
             None => {
                 self.new_chat();
@@ -397,13 +397,13 @@ impl ChatState {
     }
 
     pub fn edit_target(self, target: &improve::Target) {
-        let Some(thread) = self.selected.get_untracked() else {
+        let Some(session) = self.selected.get_untracked() else {
             return;
         };
         self.begin_edit(DraftStart::edit(
             target.items.clone(),
             Some(loon_dive_ipc::EvidenceSource {
-                thread,
+                session,
                 call: target.span.clone(),
             }),
         ));
@@ -420,19 +420,19 @@ impl ChatState {
     }
 
     pub fn test_edits(self) {
-        let thread = self.selected.get_untracked();
+        let session = self.selected.get_untracked();
         self.next_test.update(|next| {
-            if !next.contains(&thread) {
-                next.push(thread);
+            if !next.contains(&session) {
+                next.push(session);
             }
         });
         self.send_text(test_message(self.evidence().is_some()).to_string());
     }
 
-    fn take_next_test(self, thread: &Option<String>) -> bool {
+    fn take_next_test(self, session: &Option<String>) -> bool {
         let mut taken = false;
         self.next_test.update(|next| {
-            if let Some(at) = next.iter().position(|seen| seen == thread) {
+            if let Some(at) = next.iter().position(|seen| seen == session) {
                 next.remove(at);
                 taken = true;
             }
@@ -460,12 +460,12 @@ impl ChatState {
         input: serde_json::Value,
         done: Callback<()>,
     ) {
-        let Some(thread) = self.selected.get_untracked() else {
+        let Some(session) = self.selected.get_untracked() else {
             return;
         };
         self.acting.set(true);
         spawn_local(async move {
-            match ipc::attachment_act(&thread, kind, action, &input).await {
+            match ipc::attachment_act(&session, kind, action, &input).await {
                 Ok(result) => {
                     if let Some(message) = result.message {
                         self.notes.update(|notes| notes.push(message));
@@ -492,14 +492,14 @@ impl ChatState {
         self.error.set(None);
         self.resume(&id);
         spawn_local(async move {
-            match ipc::thread(&id).await {
+            match ipc::session(&id).await {
                 Ok(view) => self.view.set(Some(view)),
                 Err(problem) => self.error.set(Some(problem)),
             }
         });
     }
 
-    pub fn show(self, network: loon_dive_ipc::DraftNetwork, mut view: ThreadView, busy: bool) {
+    pub fn show(self, network: loon_dive_ipc::DraftNetwork, mut view: SessionView, busy: bool) {
         self.reset();
         self.selected.set(Some(view.summary.id.clone()));
         view.attachments = vec![AttachmentView::Network(NetworkAttachmentView {
@@ -519,9 +519,9 @@ impl ChatState {
         self.selected.set(Some(view.summary.id.clone()));
         view.attachments = attachments;
         if let Some(source) = staged.source {
-            self.threads.update(|threads| {
-                threads.retain(|summary| summary.id != source.id);
-                threads.push(source);
+            self.sessions.update(|sessions| {
+                sessions.retain(|summary| summary.id != source.id);
+                sessions.push(source);
             });
         }
         self.skipped
@@ -538,24 +538,24 @@ impl ChatState {
             return;
         };
         spawn_local(async move {
-            if let Ok(view) = ipc::thread(&id).await {
+            if let Ok(view) = ipc::session(&id).await {
                 self.view.set(Some(view));
             }
         });
     }
 
     pub fn approve_tests(self) {
-        let thread = self.selected.get_untracked();
+        let session = self.selected.get_untracked();
         self.approved_tests.update(|approved| {
-            if !approved.contains(&thread) {
-                approved.push(thread);
+            if !approved.contains(&session) {
+                approved.push(session);
             }
         });
     }
 
-    fn tests_approved(self, thread: &Option<String>) -> bool {
+    fn tests_approved(self, session: &Option<String>) -> bool {
         self.approved_tests
-            .with_untracked(|approved| approved.contains(thread))
+            .with_untracked(|approved| approved.contains(session))
     }
 
     pub fn new_chat(self) {
@@ -663,12 +663,12 @@ impl ChatState {
             return;
         }
         self.skipped.set(None);
-        let thread = self.selected.get_untracked();
-        let seed = thread
+        let session = self.selected.get_untracked();
+        let seed = session
             .is_none()
             .then(|| self.seed.get_untracked())
             .flatten();
-        let agent = (thread.is_none() && seed.is_none()).then(|| self.agent.get_untracked());
+        let agent = (session.is_none() && seed.is_none()).then(|| self.agent.get_untracked());
         let run = self.runs.get_value() + 1;
         self.runs.set_value(run);
         self.shown.set(Some(run));
@@ -679,11 +679,11 @@ impl ChatState {
         self.pending_images.set(images.clone());
         self.live
             .set(Some(Transcript::started(js_sys::Date::now())));
-        let key = thread.clone();
+        let key = session.clone();
         spawn_local(async move {
             let live = self.live;
             let result = ipc::send_message(
-                thread.as_deref(),
+                session.as_deref(),
                 agent.as_deref(),
                 seed.as_ref(),
                 &text,
@@ -737,8 +737,8 @@ impl ChatState {
                         if let Some(parked) = parked.iter_mut().find(|parked| parked.run == run) {
                             if let Some(live) = &mut parked.live {
                                 live.apply_at(event, js_sys::Date::now());
-                                if parked.thread.is_none() {
-                                    parked.thread = live.thread.clone();
+                                if parked.session.is_none() {
+                                    parked.session = live.session.clone();
                                 }
                             }
                         }
@@ -750,18 +750,19 @@ impl ChatState {
                 self.parked
                     .update_value(|parked| parked.retain(|parked| parked.run != run));
                 self.next_test
-                    .update(|next| next.retain(|key| *key != thread));
-                self.refresh_threads();
+                    .update(|next| next.retain(|key| *key != session));
+                self.refresh_sessions();
                 if let Ok(sent) = &result {
-                    if sent.thread_id.is_some() && sent.thread_id == self.selected.get_untracked() {
+                    if sent.session_id.is_some() && sent.session_id == self.selected.get_untracked()
+                    {
                         self.refresh_view();
                     }
                 }
                 return;
             }
             let reopen = match &result {
-                Ok(sent) => sent.thread_id.clone(),
-                Err(_) => thread.clone(),
+                Ok(sent) => sent.session_id.clone(),
+                Err(_) => session.clone(),
             };
             if let Err(problem) = result {
                 if problem != "cancelled" {
@@ -769,7 +770,7 @@ impl ChatState {
                 }
             }
             if let Some(id) = reopen {
-                if thread.is_none() {
+                if session.is_none() {
                     self.approved_tests.update(|approved| {
                         if let Some(new) = approved.iter_mut().find(|key| key.is_none()) {
                             *new = Some(id.clone());
@@ -777,10 +778,10 @@ impl ChatState {
                     });
                 }
                 self.next_test
-                    .update(|next| next.retain(|key| *key != thread));
+                    .update(|next| next.retain(|key| *key != session));
                 self.seed.set(None);
                 self.selected.set(Some(id.clone()));
-                if let Ok(view) = ipc::thread(&id).await {
+                if let Ok(view) = ipc::session(&id).await {
                     if matches!(
                         view.entries.last(),
                         Some(loon_dive_ipc::EntryView::Failed { .. })
@@ -790,7 +791,7 @@ impl ChatState {
                     self.view.set(Some(view));
                 }
             }
-            self.refresh_threads();
+            self.refresh_sessions();
             self.live.set(None);
             self.pending.set(None);
             self.pending_images.set(Vec::new());
@@ -844,10 +845,10 @@ pub fn ago(now_ms: f64, then_ms: i64) -> String {
 pub fn blocked<'a>(
     agents: &'a [AgentSummary],
     agent: &str,
-    thread_open: bool,
+    session_open: bool,
     seeded: bool,
 ) -> Option<&'a AgentSummary> {
-    if thread_open || seeded {
+    if session_open || seeded {
         return None;
     }
     agents
@@ -861,7 +862,7 @@ mod tests {
     use loon_dive_ipc::EditItem;
 
     #[test]
-    fn an_edit_is_titled_like_the_thread_graph_opens() {
+    fn an_edit_is_titled_like_the_session_graph_opens() {
         let item = EditItem {
             kind: loon_dive_ipc::DraftKind::Plan,
             name: "scored_search".into(),
@@ -871,7 +872,7 @@ mod tests {
         let from_call = DraftStart::edit(
             vec![item],
             Some(loon_dive_ipc::EvidenceSource {
-                thread: "t".into(),
+                session: "t".into(),
                 call: "c".into(),
             }),
         );
@@ -879,7 +880,7 @@ mod tests {
     }
 
     #[test]
-    fn edit_threads_show_items_and_evidence_before_usage() {
+    fn edit_sessions_show_items_and_evidence_before_usage() {
         let network = AttachmentView::Network(NetworkAttachmentView {
             state: loon_dive_ipc::AttachmentState::Open,
             saved: None,
@@ -891,7 +892,7 @@ mod tests {
             [PaneView::Network, PaneView::Usage]
         );
         let evidence = AttachmentView::Evidence(EvidenceView {
-            thread: "t".into(),
+            session: "t".into(),
             call: None,
             item: EditItem {
                 kind: loon_dive_ipc::DraftKind::Tool,
@@ -929,7 +930,7 @@ mod tests {
     }
 
     #[test]
-    fn a_handed_off_thread_shows_its_route() {
+    fn a_handed_off_session_shows_its_route() {
         assert_eq!(
             route("triage", "release_notes"),
             "triage \u{2192} release_notes"
@@ -939,7 +940,7 @@ mod tests {
     }
 
     #[test]
-    fn ages_read_like_the_canvas_thread_list() {
+    fn ages_read_like_the_canvas_session_list() {
         let now = 1_000_000_000_000.0;
         let at = |seconds: i64| (now as i64) - seconds * 1000;
         assert_eq!(ago(now, at(5)), "now");

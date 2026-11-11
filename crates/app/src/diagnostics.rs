@@ -56,7 +56,7 @@ pub async fn collect(sources: Sources) -> Files {
         runtime,
         log_dir,
     } = sources;
-    let thread_id = ui.thread.clone();
+    let session_id = ui.session.clone();
     let mut files: Files = vec![
         ("README.md".to_string(), README.as_bytes().to_vec()),
         json_file("env.json", Ok(env(&workspace, runtime.as_deref()))),
@@ -65,12 +65,12 @@ pub async fn collect(sources: Sources) -> Files {
     let loaded = runtime
         .clone()
         .ok_or_else(|| "this workspace's config doesn't load".to_string());
-    let thread = match (&loaded, thread_id) {
+    let session = match (&loaded, session_id) {
         (_, None) => Ok(json!({ "open": false })),
         (Err(problem), Some(_)) => Err(problem.clone()),
-        (Ok(runtime), Some(id)) => thread(runtime, &id).await,
+        (Ok(runtime), Some(id)) => session(runtime, &id).await,
     };
-    files.push(json_file("thread.json", thread));
+    files.push(json_file("session.json", session));
     match &loaded {
         Ok(runtime) => {
             let agents = crate::agents::infos(runtime);
@@ -183,7 +183,7 @@ fn ui_json(ui: &UiState, settings: &Settings, runs: &[ActivityItem]) -> Value {
     })
 }
 
-async fn thread(runtime: &Runtime, id: &str) -> Result<Value, String> {
+async fn session(runtime: &Runtime, id: &str) -> Result<Value, String> {
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     let meta = store
         .get_session(id)
@@ -193,10 +193,10 @@ async fn thread(runtime: &Runtime, id: &str) -> Result<Value, String> {
         .load_entries(id, None)
         .await
         .map_err(|error| error.to_string())?;
-    Ok(thread_json(meta.as_ref(), &entries))
+    Ok(session_json(meta.as_ref(), &entries))
 }
 
-pub fn thread_json(meta: Option<&SessionMeta>, entries: &[Entry]) -> Value {
+pub fn session_json(meta: Option<&SessionMeta>, entries: &[Entry]) -> Value {
     json!({
         "open": true,
         "meta": meta.map(|meta| json!({
@@ -509,7 +509,7 @@ Diagnostics captured from Dive's ⌘K palette to send with a bug report. It hold
 | --- | --- |
 | `env.json` | App version, graph commit, macOS version, workspace and its load problems, store |
 | `ui.json` | The open section and selection, visible errors, window size, app settings, running turns and plan runs |
-| `thread.json` | The open thread's structure: who spoke, handoffs, tool calls, timings, tokens, errors (500 characters at most), and message lengths |
+| `session.json` | The open session's structure: who spoke, handoffs, tool calls, timings, tokens, errors (500 characters at most), and message lengths |
 | `items.json` | Every agent, plan and tool with its source, plus plans that failed to load and MCP server names |
 | `items/` | The YAML of every agent, plan and tool file that isn't built in, under its path |
 | `packs.json` | Installed packs, their versions and whether their files were edited |

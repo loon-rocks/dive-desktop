@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct UiState {
     pub section: String,
-    pub thread: Option<String>,
+    pub session: Option<String>,
     pub agent: Option<String>,
     pub plan: Option<String>,
     pub plan_step: Option<String>,
@@ -22,7 +22,7 @@ mod tests {
     fn ui_state_round_trips() {
         let state = UiState {
             section: "Chats".into(),
-            thread: Some("t1".into()),
+            session: Some("t1".into()),
             window: (1200, 800),
             ..UiState::default()
         };

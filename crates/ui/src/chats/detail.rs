@@ -17,10 +17,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
-    AgentUsage, DraftItem, EntryView, SaveChoice, SaveScope, ThreadView, ValueField,
+    AgentUsage, DraftItem, EntryView, SaveChoice, SaveScope, SessionView, ValueField,
 };
 
-pub fn participants(view: &ThreadView) -> Vec<String> {
+pub fn participants(view: &SessionView) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let mut add = |name: &str| {
         if !name.is_empty() && name != "user" && !names.iter().any(|n| n == name) {
@@ -56,7 +56,7 @@ pub enum Role {
     Subagent { runs: usize },
 }
 
-pub fn roles(view: &ThreadView) -> Vec<(String, Role)> {
+pub fn roles(view: &SessionView) -> Vec<(String, Role)> {
     let handed_away = |name: &str| {
         view.entries
             .iter()
@@ -126,13 +126,13 @@ fn turn_time(spans: &Spans) -> u64 {
 }
 
 #[component]
-fn ThreadUsage(rows: Vec<AgentUsage>, wall: u64) -> impl IntoView {
+fn SessionUsage(rows: Vec<AgentUsage>, wall: u64) -> impl IntoView {
     let (calls, input, output, cost) = totals(&rows);
     let image_tokens: u64 = rows.iter().map(|row| row.image_tokens).sum();
     let images: u64 = rows.iter().map(|row| row.images).sum();
     view! {
-        <section class="detail-panel thread-usage" aria-labelledby="thread-usage-title">
-            <h2 id="thread-usage-title">"Usage"</h2>
+        <section class="detail-panel session-usage" aria-labelledby="session-usage-title">
+            <h2 id="session-usage-title">"Usage"</h2>
             {if rows.is_empty() {
                 view! { <p class="hint">"No usage recorded yet. Dive records it for turns from this version on."</p> }.into_any()
             } else {
@@ -617,7 +617,7 @@ fn CallPane(
         <section class="detail-panel call-detail" aria-labelledby="call-detail-title">
             <button type="button" class="call-detail-back" on:click=move |_| back.run(())>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
-                "Thread usage"
+                "Session usage"
             </button>
             <header class="call-detail-head">
                 <div class="call-detail-title">
@@ -705,8 +705,8 @@ pub fn ChatDetail(
             let reveal = view.summary.id.clone();
             let rows = roles(&view);
             view! {
-                <section class="detail-panel thread-agents" aria-labelledby="thread-agents-title">
-                    <h2 id="thread-agents-title">"Agents in this thread"</h2>
+                <section class="detail-panel session-agents" aria-labelledby="session-agents-title">
+                    <h2 id="session-agents-title">"Agents in this session"</h2>
                     <ul class="agent-rows">
                         {rows.into_iter().map(|(name, role)| {
                             let class = match role {
@@ -736,14 +736,14 @@ pub fn ChatDetail(
                         }).collect_view()}
                     </ul>
                 </section>
-                <ThreadUsage rows=view.usage.clone() wall />
+                <SessionUsage rows=view.usage.clone() wall />
                 {(!sites.is_empty()).then(|| view! { <ModelLog rows=sites /> })}
                 {(!tools.is_empty()).then(|| view! { <ToolLog rows=tools /> })}
-                <section class="detail-panel thread-storage">
+                <section class="detail-panel session-storage">
                     <Button on_click=Callback::new(move |_| {
                         let id = reveal.clone();
                         spawn_local(async move {
-                            let _ = ipc::reveal_thread(&id).await;
+                            let _ = ipc::reveal_session(&id).await;
                         });
                     })>"Reveal in Finder"</Button>
                 </section>
@@ -764,7 +764,7 @@ mod tests {
     }
 
     #[test]
-    fn a_thread_s_cost_adds_up_the_agents_that_are_priced() {
+    fn a_session_s_cost_adds_up_the_agents_that_are_priced() {
         let row = |agent: &str, cost: Option<f64>| AgentUsage {
             agent: agent.into(),
             calls: 2,
@@ -781,12 +781,12 @@ mod tests {
         assert_eq!(totals(&[row("a", Some(1.0)), row("b", None)]).3, Some(1.0));
         assert_eq!(totals(&[row("a", None)]).3, None);
     }
-    use loon_dive_ipc::{ThreadSummary, ToolCallState};
+    use loon_dive_ipc::{SessionSummary, ToolCallState};
 
     #[test]
     fn participants_come_from_authors_handoffs_and_subagents_in_order() {
-        let view = ThreadView {
-            summary: ThreadSummary {
+        let view = SessionView {
+            summary: SessionSummary {
                 id: "t".into(),
                 title: "t".into(),
                 message_count: 3,

@@ -4,17 +4,17 @@ use dive_core::files::{refs_in, refs_in_text, BlobRef};
 use dive_core::store::RunStatus;
 use dive_core::{Entry, EntryBody};
 use dive_llm::types::ChatMessage;
-use dive_runtime::ops::session::{SessionDetail, SessionSummary};
+use dive_runtime::ops::session::{self, SessionDetail};
 use dive_runtime::runtime::Runtime;
 use loon_dive_ipc::{
-    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, ModelType, ThreadSummary,
-    ThreadView, ToolCallState, ToolCard, ValueField,
+    AgentSummary, AgentUsage, DraftFact, EntryView, FactState, FileView, ModelType, SessionSummary,
+    SessionView, ToolCallState, ToolCard, ValueField,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
-pub fn summary(session: &SessionSummary) -> ThreadSummary {
-    ThreadSummary {
+pub fn summary(session: &session::SessionSummary) -> SessionSummary {
+    SessionSummary {
         id: session.id.clone(),
         title: session.title.clone(),
         message_count: i64::try_from(session.message_count).unwrap_or(i64::MAX),
@@ -47,7 +47,7 @@ pub fn view(
     prices: &BTreeMap<String, ModelPrice>,
     roles: &BTreeMap<String, String>,
     types: &BTreeMap<String, ModelType>,
-) -> ThreadView {
+) -> SessionView {
     let mut entries = entries(&detail.entries, &detail.summary.agent, prices, roles);
     for entry in &mut entries {
         if let EntryView::Model {
@@ -59,7 +59,7 @@ pub fn view(
             *model_type = types.get(role).copied().unwrap_or_default();
         }
     }
-    ThreadView {
+    SessionView {
         summary: summary(&detail.summary),
         entries,
         usage: usage(&detail.entries, &detail.spans, prices),
@@ -1086,7 +1086,7 @@ mod tests {
 
     #[test]
     fn a_migrated_failed_turn_s_error_author_is_shown_as_its_agent_s_failure() {
-        let thread = vec![
+        let session = vec![
             entry(0, "user", message(ChatMessage::user("test it"))),
             entry(
                 1,
@@ -1094,7 +1094,7 @@ mod tests {
                 message(ChatMessage::user("LLM call failed: provider returned 400")),
             ),
         ];
-        let views = entries(&thread, "chat", &BTreeMap::new(), &BTreeMap::new());
+        let views = entries(&session, "chat", &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(
             views.last(),
             Some(&EntryView::Failed {
@@ -1452,7 +1452,7 @@ mod tests {
     #[test]
     fn workbench_calls_carry_interview_restate_confirm_and_test_cards() {
         let drafter = "network_drafter";
-        let thread = vec![
+        let session = vec![
             entry(
                 1,
                 drafter,
@@ -1509,8 +1509,8 @@ mod tests {
                 ),
             ),
         ];
-        let mut thread = thread;
-        thread.insert(
+        let mut session = session;
+        session.insert(
             0,
             entry(
                 0,
@@ -1518,7 +1518,7 @@ mod tests {
                 message(ChatMessage::user("## Model roles")),
             ),
         );
-        let views = entries(&thread, "chat", &BTreeMap::new(), &BTreeMap::new());
+        let views = entries(&session, "chat", &BTreeMap::new(), &BTreeMap::new());
         assert!(!views
             .iter()
             .any(|view| matches!(view, EntryView::User { .. })));
@@ -1570,7 +1570,7 @@ mod tests {
 
     #[test]
     fn a_subagent_pair_takes_its_time_from_the_call_that_ran_it() {
-        let mut thread = vec![entry(
+        let mut session = vec![entry(
             1,
             "network_drafter",
             calls(vec![(
@@ -1579,16 +1579,16 @@ mod tests {
                 json!({"node": "crawl"}),
             )]),
         )];
-        thread.extend(drafter_run(None));
+        session.extend(drafter_run(None));
         let mut returned = entry(
             6,
             "network_drafter",
             result("a1", json!({"status": "drafted"})),
         );
         returned.ms = Some(4200);
-        thread.push(returned);
+        session.push(returned);
         let views = entries(
-            &thread,
+            &session,
             "network_drafter",
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -1602,9 +1602,9 @@ mod tests {
 
     #[test]
     fn a_subagent_that_never_finished_shows_as_stopped() {
-        let mut thread = drafter_run(None);
-        thread.pop();
-        thread.push(entry(
+        let mut session = drafter_run(None);
+        session.pop();
+        session.push(entry(
             6,
             "network_drafter",
             message(ChatMessage::Assistant {
@@ -1614,7 +1614,7 @@ mod tests {
             }),
         ));
         let views = entries(
-            &thread,
+            &session,
             "network_drafter",
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -1647,7 +1647,7 @@ mod tests {
                 }),
             )
         };
-        let thread = vec![
+        let session = vec![
             started(0),
             entry(1, "user", message(ChatMessage::user("draft it"))),
             entry(
@@ -1678,7 +1678,7 @@ mod tests {
                 dive_core::store::RunEnded::new(dive_core::store::RunStatus::Cancelled),
             ),
         ];
-        let views = entries(&thread, "front_desk", &BTreeMap::new(), &BTreeMap::new());
+        let views = entries(&session, "front_desk", &BTreeMap::new(), &BTreeMap::new());
         assert!(
             !views
                 .iter()
@@ -1932,8 +1932,8 @@ mod tests {
                 source: None,
             },
         )]);
-        let thread = vec![reply, result];
-        let views = entries(&thread, "chat", &prices, &BTreeMap::new());
+        let session = vec![reply, result];
+        let views = entries(&session, "chat", &prices, &BTreeMap::new());
         let linked: Vec<Option<&str>> = views
             .iter()
             .filter_map(|view| match view {
@@ -1944,7 +1944,7 @@ mod tests {
             })
             .collect();
         assert_eq!(linked, [Some("round"), Some("drafter")]);
-        let rows = usage(&thread, &spans, &prices);
+        let rows = usage(&session, &spans, &prices);
         let calls: Vec<(&str, u64, u64, bool)> = rows
             .iter()
             .map(|row| {

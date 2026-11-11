@@ -24,7 +24,7 @@ pub struct DraftStart {
     pub kind: Option<DraftKind>,
     pub name: Option<String>,
     #[serde(default)]
-    pub thread: Option<String>,
+    pub session: Option<String>,
     #[serde(default)]
     pub items: Vec<EditItem>,
     #[serde(default)]
@@ -53,13 +53,13 @@ pub struct EditItem {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EvidenceSource {
-    pub thread: String,
+    pub session: String,
     pub call: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EvidenceView {
-    pub thread: String,
+    pub session: String,
     #[serde(default)]
     pub call: Option<String>,
     pub item: EditItem,
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn an_edit_start_and_its_evidence_round_trip() {
         let old: DraftStart =
-            serde_json::from_str(r#"{"kind":"tool","name":"greet","thread":null}"#).unwrap();
+            serde_json::from_str(r#"{"kind":"tool","name":"greet","session":null}"#).unwrap();
         assert!(!old.is_edit());
         let start = DraftStart::edit(
             vec![EditItem {
@@ -392,7 +392,7 @@ mod tests {
                 name: "scored_search".into(),
             }],
             Some(EvidenceSource {
-                thread: "t1".into(),
+                session: "t1".into(),
                 call: "c1".into(),
             }),
         );
@@ -400,7 +400,7 @@ mod tests {
         let text = serde_json::to_string(&start).unwrap();
         assert_eq!(serde_json::from_str::<DraftStart>(&text).unwrap(), start);
         let view = AttachmentView::Evidence(EvidenceView {
-            thread: "t1".into(),
+            session: "t1".into(),
             call: Some("c1".into()),
             item: EditItem {
                 kind: DraftKind::Plan,

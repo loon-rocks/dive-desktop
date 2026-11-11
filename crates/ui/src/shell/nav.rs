@@ -1,6 +1,6 @@
 use crate::agents::list::AgentList;
 use crate::agents::AgentsState;
-use crate::chats::list::ThreadList;
+use crate::chats::list::SessionList;
 use crate::chats::ChatState;
 use crate::plans::list::PlanList;
 use crate::plans::PlansState;
@@ -161,7 +161,7 @@ pub fn Nav(
                 {action}
             </div>
             {move || match current.get() {
-                Section::Chats => view! { <ThreadList state=chats start_draft /> }.into_any(),
+                Section::Chats => view! { <SessionList state=chats start_draft /> }.into_any(),
                 Section::Agents => view! { <AgentList state=agents /> }.into_any(),
                 Section::Plans => view! { <PlanList state=plans /> }.into_any(),
                 Section::Tools => view! { <ToolList state=tools /> }.into_any(),

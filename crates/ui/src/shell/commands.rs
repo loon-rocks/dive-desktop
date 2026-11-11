@@ -288,7 +288,7 @@ impl Commands {
         if crate::chats::list::is_draft(owner) {
             self.chats.selected.set(Some(id.clone()));
             self.start_draft(DraftStart {
-                thread: Some(id),
+                session: Some(id),
                 ..Default::default()
             });
         } else {
@@ -716,21 +716,21 @@ impl Commands {
                 }),
         );
         let now = js_sys::Date::now();
-        let mut threads = self.chats.threads.get_untracked();
-        threads.sort_by_key(|thread| std::cmp::Reverse(thread.updated_at));
-        list.extend(threads.into_iter().enumerate().map(|(at, thread)| {
-            let id = thread.id.clone();
-            let owner = thread.owner.clone();
+        let mut sessions = self.chats.sessions.get_untracked();
+        sessions.sort_by_key(|session| std::cmp::Reverse(session.updated_at));
+        list.extend(sessions.into_iter().enumerate().map(|(at, session)| {
+            let id = session.id.clone();
+            let owner = session.owner.clone();
             let entry = PaletteEntry::item(
                 Group::Chats,
                 Icon::Chat,
-                thread.title.clone(),
+                session.title.clone(),
                 Callback::new(move |_| self.open_chat(id.clone(), &owner)),
             )
             .detail(format!(
                 "{} \u{b7} {}",
-                thread.active,
-                crate::chats::ago(now, thread.updated_at)
+                session.active,
+                crate::chats::ago(now, session.updated_at)
             ));
             if at < 3 {
                 entry.recent(at as u8)

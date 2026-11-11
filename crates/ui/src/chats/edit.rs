@@ -348,7 +348,7 @@ pub fn EvidencePane(state: ChatState) -> impl IntoView {
                     .network()
                     .and_then(|attached| attached.network.tests.last().cloned());
                 let source = state.source();
-                let thread = evidence.thread.clone();
+                let session = evidence.session.clone();
                 let error = evidence.error.clone();
                 view! {
                     <header class="call-detail-head">
@@ -357,7 +357,7 @@ pub fn EvidencePane(state: ChatState) -> impl IntoView {
                         </div>
                         {match source {
                             Some((_, title)) => view! {
-                                <button type="button" class="link-button edit-source" on:click=move |_| state.open(thread.clone())>
+                                <button type="button" class="link-button edit-source" on:click=move |_| state.open(session.clone())>
                                     {format!("From \u{201c}{title}\u{201d}")}
                                 </button>
                             }
@@ -489,7 +489,7 @@ mod tests {
     #[test]
     fn the_gate_says_what_the_test_reruns() {
         let failed = EvidenceView {
-            thread: "t".into(),
+            session: "t".into(),
             call: None,
             item: EditItem {
                 kind: DraftKind::Plan,

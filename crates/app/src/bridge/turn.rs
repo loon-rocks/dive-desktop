@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub struct Target<'a> {
-    pub thread: Option<String>,
+    pub session: Option<String>,
     pub agent: Option<&'a str>,
     pub draft: Option<Start>,
     pub root: PathBuf,
@@ -23,9 +23,9 @@ async fn start(
     store: Arc<dyn Store>,
     target: Target<'_>,
 ) -> anyhow::Result<ChatStart> {
-    let start = match (target.thread, target.draft) {
+    let start = match (target.session, target.draft) {
         (None, Some(draft)) => ChatStart::draft(runtime, store, draft).await?,
-        (thread, _) => ChatStart::resolve(runtime, store, target.agent, thread.map(Some)).await?,
+        (session, _) => ChatStart::resolve(runtime, store, target.agent, session.map(Some)).await?,
     };
     Ok(start.with_root(target.root))
 }
@@ -33,14 +33,14 @@ async fn start(
 pub async fn open(
     runtime: &Runtime,
     store: Arc<dyn Store>,
-    thread: String,
+    session: String,
     root: PathBuf,
 ) -> Result<Option<ChatSession>, String> {
     let start = start(
         runtime,
         store,
         Target {
-            thread: Some(thread),
+            session: Some(session),
             agent: None,
             draft: None,
             root,
@@ -73,7 +73,7 @@ pub async fn chat_turn(
         runtime,
         store,
         Target {
-            thread: None,
+            session: None,
             agent: None,
             draft: None,
             root: std::env::temp_dir(),
@@ -125,7 +125,7 @@ pub async fn send(
     }
     .map_err(|error| format!("{error:#}"))?;
     Ok(SendResult {
-        thread_id: chat.session().map(|meta| meta.id.clone()),
+        session_id: chat.session().map(|meta| meta.id.clone()),
         active: report.turn.active,
     })
 }
@@ -269,7 +269,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_draft_start_records_a_network_that_reopens_with_the_thread() {
+    async fn a_draft_start_records_a_network_that_reopens_with_the_session() {
         let runtime = runtime();
         let store = runtime.store().unwrap();
         let (emit, _) = collector();
@@ -278,7 +278,7 @@ mod tests {
             &runtime,
             store.clone(),
             Target {
-                thread: None,
+                session: None,
                 agent: None,
                 draft: Some(Start::FrontDesk),
                 root: root.path().to_path_buf(),
@@ -292,11 +292,11 @@ mod tests {
         )
         .await
         .unwrap();
-        let thread = sent.thread_id.unwrap();
-        let session = open(&runtime, store, thread, root.path().to_path_buf())
+        let session = sent.session_id.unwrap();
+        let session = open(&runtime, store, session, root.path().to_path_buf())
             .await
             .unwrap()
-            .expect("the thread has a network attachment");
+            .expect("the session has a network attachment");
         let views = crate::attachment::views(&session.attachments());
         assert!(matches!(
             views.as_slice(),
@@ -360,7 +360,7 @@ mod tests {
             &runtime,
             store.clone(),
             Target {
-                thread: None,
+                session: None,
                 agent: None,
                 draft: Some(Start::Edit {
                     items: Vec::new(),
@@ -392,13 +392,13 @@ mod tests {
             .take(2)
             .collect();
         assert_eq!(streamed, ["network", "evidence"]);
-        let thread = sent.thread_id.unwrap();
-        let meta = store.get_session(&thread).await.unwrap().unwrap();
+        let session = sent.session_id.unwrap();
+        let meta = store.get_session(&session).await.unwrap().unwrap();
         assert_eq!(meta.title, "Fix tool word_count");
-        let session = open(&runtime, store, thread, dir.path().to_path_buf())
+        let session = open(&runtime, store, session, dir.path().to_path_buf())
             .await
             .unwrap()
-            .expect("an edit thread has attachments");
+            .expect("an edit session has attachments");
         let views = crate::attachment::views(&session.attachments());
         match views.as_slice() {
             [loon_dive_ipc::AttachmentView::Network(network), loon_dive_ipc::AttachmentView::Evidence(evidence)] =>
@@ -416,7 +416,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_plain_thread_has_no_session_to_open() {
+    async fn a_plain_chat_has_no_attachments_to_open() {
         let runtime = runtime();
         let store = runtime.store().unwrap();
         let (emit, _) = collector();
@@ -434,7 +434,7 @@ mod tests {
         let session = open(
             &runtime,
             store,
-            sent.thread_id.unwrap(),
+            sent.session_id.unwrap(),
             std::env::temp_dir(),
         )
         .await

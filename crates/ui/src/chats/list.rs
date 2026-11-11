@@ -2,27 +2,27 @@ use super::{ago, ChatState};
 use leptos::prelude::*;
 
 #[component]
-pub fn ThreadList(
+pub fn SessionList(
     state: ChatState,
     start_draft: Callback<loon_dive_ipc::DraftStart>,
 ) -> impl IntoView {
     let now = js_sys::Date::now();
     view! {
-        <div class="threads">
-            <div class="threads-head">
-                <span>"Threads"</span>
+        <div class="sessions">
+            <div class="sessions-head">
+                <span>"Sessions"</span>
             </div>
-            <div class="threads-list">
+            <div class="sessions-list">
                 {move || {
-                    let threads = state.threads.get();
-                    if threads.is_empty() {
-                        return view! { <p class="threads-empty">"No threads yet."</p> }.into_any();
+                    let sessions = state.sessions.get();
+                    if sessions.is_empty() {
+                        return view! { <p class="sessions-empty">"No sessions yet."</p> }.into_any();
                     }
-                    threads
+                    sessions
                         .into_iter()
-                        .map(|thread| {
-                            let id = thread.id.clone();
-                            let draft = is_draft(&thread.owner);
+                        .map(|session| {
+                            let id = session.id.clone();
+                            let draft = is_draft(&session.owner);
                             let selected = {
                                 let id = id.clone();
                                 move || state.selected.get().as_deref() == Some(id.as_str())
@@ -30,24 +30,24 @@ pub fn ThreadList(
                             view! {
                                 <button
                                     type="button"
-                                    class="thread-row"
+                                    class="session-row"
                                     class:selected=selected
-                                    title=thread.title.clone()
+                                    title=session.title.clone()
                                     on:click=move |_| {
                                         if draft {
                                             state.selected.set(Some(id.clone()));
-                                            start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, thread: Some(id.clone()), ..Default::default() });
+                                            start_draft.run(loon_dive_ipc::DraftStart { kind: None, name: None, session: Some(id.clone()), ..Default::default() });
                                         } else {
                                             state.open(id.clone());
                                         }
                                     }
                                 >
-                                    <span class="thread-title">{thread.title.clone()}</span>
-                                    <span class="thread-meta">
+                                    <span class="session-title">{session.title.clone()}</span>
+                                    <span class="session-meta">
                                         {if draft {
-                                            format!("draft · {} · {}", thread.active, ago(now, thread.updated_at))
+                                            format!("draft · {} · {}", session.active, ago(now, session.updated_at))
                                         } else {
-                                            format!("{} · {}", super::route(&thread.owner, &thread.active), ago(now, thread.updated_at))
+                                            format!("{} · {}", super::route(&session.owner, &session.active), ago(now, session.updated_at))
                                         }}
                                     </span>
                                 </button>
@@ -70,7 +70,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn workbench_threads_open_as_drafts() {
+    fn workbench_sessions_open_as_drafts() {
         assert!(is_draft("network_drafter"));
         assert!(is_draft("front_desk"));
         assert!(!is_draft("chat"));

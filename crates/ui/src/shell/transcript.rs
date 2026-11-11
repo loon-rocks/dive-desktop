@@ -40,7 +40,7 @@ pub struct Question {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Transcript {
     pub run_id: Option<u64>,
-    pub thread: Option<String>,
+    pub session: Option<String>,
     pub lines: Vec<Line>,
     pub question: Option<Question>,
     pub finished: bool,
@@ -245,8 +245,8 @@ impl Transcript {
                 }
             }
             RunEvent::Started { session_id, .. } => {
-                if self.thread.is_none() {
-                    self.thread = session_id;
+                if self.session.is_none() {
+                    self.session = session_id;
                 }
             }
             RunEvent::StepStarted { .. }
@@ -411,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn the_thread_comes_from_the_first_started_event() {
+    fn the_session_comes_from_the_first_started_event() {
         let mut transcript = Transcript::default();
         transcript.apply(RunEvent::Started {
             name: "chat".into(),
@@ -421,7 +421,7 @@ mod tests {
             name: "chat".into(),
             session_id: Some("t2".into()),
         });
-        assert_eq!(transcript.thread.as_deref(), Some("t1"));
+        assert_eq!(transcript.session.as_deref(), Some("t1"));
     }
 
     #[test]

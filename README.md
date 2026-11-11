@@ -7,8 +7,8 @@ A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's eng
 - **Chats:** talk to any agent in the workspace.
   - Replies stream in; Stop finishes the tool call in flight and then stops.
   - Questions from a plan's `ask` steps show inline.
-  - Threads are the CLI's threads.
-- **Agents:** browse every agent with its handoff and subagent network, details and YAML, and start a thread with any of them.
+  - Sessions are the CLI's sessions.
+- **Agents:** browse every agent with its handoff and subagent network, details and YAML, and start a session with any of them.
 - **Plans:** browse plans, with YAML, a step outline, validation and the agents that use each one.
 - **Tools:**
   - browse user, pack, MCP and built-in tools, and try any of them;
@@ -16,7 +16,7 @@ A desktop app for [Dive](https://github.com/loon-rocks/dive). It runs Dive's eng
 - **Packs:** see installed packs and their requirements; install from the loon-rocks/packs registry or a git URL; update and remove.
 - **Settings:** appearance (System, Light, Dark), seven built-in light and dark themes each, and custom themes, models, providers, config layers, and secrets (environment, then macOS Keychain).
 - **Everywhere:**
-  - ⌘K jumps to any section, agent, plan, tool or thread;
+  - ⌘K jumps to any section, agent, plan, tool or session;
   - ⌘B and ⌥⌘B hide the side panes;
   - the workspace switcher opens any project folder, with `~/.config/dive` as the default.
 

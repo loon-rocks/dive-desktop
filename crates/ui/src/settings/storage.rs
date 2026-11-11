@@ -239,13 +239,13 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
         } else {
             view! {
                 <div><span class="k">"Images and attachments"</span><span class="v">{count(u.files, "file", "files")}</span><span class="s">{format!("{} on disk", size(u.file_bytes))}</span></div>
-                <div><span class="k">"Data folder"</span><span class="v mono">{v.data_dir.clone()}</span><span class="s">{format!("{} total", size(u.thread_bytes + u.file_bytes + u.cache_bytes))}</span></div>
+                <div><span class="k">"Data folder"</span><span class="v mono">{v.data_dir.clone()}</span><span class="s">{format!("{} total", size(u.session_bytes + u.file_bytes + u.cache_bytes))}</span></div>
             }
             .into_any()
         };
         view! {
             <div class="storage-usage">
-                <div><span class="k">"Conversations"</span><span class="v">{count(u.threads, "thread", "threads")}</span><span class="s">{format!("{} on disk", size(u.thread_bytes))}</span></div>
+                <div><span class="k">"Sessions"</span><span class="v">{count(u.sessions, "session", "sessions")}</span><span class="s">{format!("{} on disk", size(u.session_bytes))}</span></div>
                 {files}
             </div>
         }
@@ -335,7 +335,7 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
                     <button type="button" class="ds-button secondary" on:click=choose_dir>"Choose…"</button>
                     <button type="button" class="ds-button ghost" on:click=reveal>"Show in Finder"</button>
                 </div>
-                <p class="hint">"Threads, run history and local files live here. Changing it starts from an empty folder; Dive doesn't move what's already there."</p>
+                <p class="hint">"Sessions, run history and local files live here. Changing it starts from an empty folder; Dive doesn't move what's already there."</p>
             </section>
 
             <section class="storage-group">
@@ -351,7 +351,7 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
                         <button type="button" role="radio" aria-checked=move || (draft.with(|d| d.state) == b).to_string() on:click=move |_| draft.update(|d| d.state = b)>{b.label()}</button>
                     }).collect_view()}
                 </div>
-                <p class="hint">"In memory forgets every thread when Dive quits. Use it for throwaway workspaces."</p>
+                <p class="hint">"In memory forgets every session when Dive quits. Use it for throwaway workspaces."</p>
             </section>
 
             <section class="storage-group">
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn counts_are_singular_or_plural() {
-        assert_eq!(count(1, "thread", "threads"), "1 thread");
-        assert_eq!(count(0, "thread", "threads"), "0 threads");
+        assert_eq!(count(1, "session", "sessions"), "1 session");
+        assert_eq!(count(0, "session", "sessions"), "0 sessions");
     }
 }

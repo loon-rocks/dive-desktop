@@ -4,12 +4,12 @@ use loon_dive_ipc::ModelType;
 use loon_dive_ipc::{
     AttachmentState, AttachmentView, DraftEdge, DraftKind, DraftNetwork, DraftNode, DraftRestate,
     DraftTest, EditItem, EditRole, EntryView, EvidenceView, NetworkAttachmentView, NodeStatus,
-    SpanKind, SpanView, ThreadSummary, ThreadView, ToolCallState, ToolCard, ValueField,
+    SessionSummary, SessionView, SpanKind, SpanView, ToolCallState, ToolCard, ValueField,
 };
 
 pub struct Staged {
-    pub view: ThreadView,
-    pub source: Option<ThreadSummary>,
+    pub view: SessionView,
+    pub source: Option<SessionSummary>,
     pub pane: PaneView,
     pub question: Option<Question>,
     pub skipped: bool,
@@ -51,7 +51,7 @@ fn field(key: &str, text: &str) -> ValueField {
 
 fn evidence() -> EvidenceView {
     EvidenceView {
-        thread: SOURCE_ID.into(),
+        session: SOURCE_ID.into(),
         call: Some("toolu_01HfQ9".into()),
         item: EditItem {
             kind: DraftKind::Plan,
@@ -129,7 +129,7 @@ enum Line {
     Card(ToolCard),
 }
 
-fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
+fn session(title: &str, lines: Vec<Line>) -> SessionView {
     let mut entries = Vec::new();
     let mut at = START;
     let mut ids = 0;
@@ -267,8 +267,8 @@ fn thread(title: &str, lines: Vec<Line>) -> ThreadView {
             }
         }
     }
-    ThreadView {
-        summary: ThreadSummary {
+    SessionView {
+        summary: SessionSummary {
             id: "edit-fixture".into(),
             title: title.into(),
             message_count: entries.len() as i64,
@@ -293,8 +293,8 @@ fn proposal() -> Vec<Line> {
     ]
 }
 
-fn source() -> Option<ThreadSummary> {
-    Some(ThreadSummary {
+fn source() -> Option<SessionSummary> {
+    Some(SessionSummary {
         id: SOURCE_ID.into(),
         title: SOURCE_TITLE.into(),
         message_count: 6,
@@ -494,7 +494,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
     Some(match name {
         "edit-proposal" => (
             Staged {
-                view: thread(title, proposal()),
+                view: session(title, proposal()),
                 source: source(),
                 pane: PaneView::Evidence,
                 question: None,
@@ -523,7 +523,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             ]);
             (
                 Staged {
-                    view: thread(title, lines),
+                    view: session(title, lines),
                     source: source(),
                     pane: PaneView::Items,
                     question: Some(attach_question()),
@@ -553,7 +553,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             };
             (
                 Staged {
-                    view: thread(title, lines),
+                    view: session(title, lines),
                     source: source(),
                     pane: PaneView::Items,
                     question: Some(test_question(unset)),
@@ -587,7 +587,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             ]);
             (
                 Staged {
-                    view: thread(title, lines),
+                    view: session(title, lines),
                     source: source(),
                     pane: PaneView::Network,
                     question: None,
@@ -600,7 +600,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
         }
         "edit-gate" => (
             Staged {
-                view: thread(title, edited_lines()),
+                view: session(title, edited_lines()),
                 source: source(),
                 pane: PaneView::Items,
                 question: None,
@@ -626,7 +626,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             ]);
             (
                 Staged {
-                    view: thread(title, lines),
+                    view: session(title, lines),
                     source: source(),
                     pane: if name == "edit-save" {
                         PaneView::Items
@@ -647,7 +647,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             )
         }
         "edit-entry" => {
-            let mut view = thread(
+            let mut view = session(
                 SOURCE_TITLE,
                 vec![
                     Line::User(SOURCE_TITLE),
@@ -798,7 +798,7 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
         }
         "files-reply" => (
             Staged {
-                view: thread(
+                view: session(
                     "Back up the Dotwork page",
                     vec![
                         Line::User("Back up every surface before you change anything."),

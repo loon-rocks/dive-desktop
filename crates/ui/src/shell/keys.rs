@@ -216,7 +216,7 @@ pub fn unfocus() {
     }
 }
 
-const LIST_ROWS: &str = ".pane-slot.left:not(.collapsed) :is(.side-row, .thread-row)";
+const LIST_ROWS: &str = ".pane-slot.left:not(.collapsed) :is(.side-row, .session-row)";
 
 pub fn step_list(down: bool) -> bool {
     use wasm_bindgen::JsCast;

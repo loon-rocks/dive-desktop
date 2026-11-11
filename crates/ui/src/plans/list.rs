@@ -99,7 +99,7 @@ pub fn PlanList(state: PlansState) -> impl IntoView {
                     let text = filter.get();
                     !text.trim().is_empty() && !state.browse.get().plans.iter().any(|plan| matches(plan, &text))
                 }>
-                    <p class="threads-empty">"No plans match."</p>
+                    <p class="sessions-empty">"No plans match."</p>
                 </Show>
                 <Show when=move || !state.browse.get().broken.is_empty()>
                     <div class="side-group">"Not loaded"</div>

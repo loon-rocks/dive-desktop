@@ -98,8 +98,8 @@ fn entries() -> Vec<Entry> {
 }
 
 #[test]
-fn a_thread_keeps_its_structure_and_drops_every_message_and_payload() {
-    let value = thread_json(None, &entries());
+fn a_session_keeps_its_structure_and_drops_every_message_and_payload() {
+    let value = session_json(None, &entries());
     let text = value.to_string();
     assert!(!text.contains(SENTINEL), "{text}");
     let entries = value["entries"].as_array().unwrap();
@@ -284,7 +284,7 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
     let files = collect(Sources {
         ui: UiState {
             section: "Chats".into(),
-            thread: Some(meta.id.clone()),
+            session: Some(meta.id.clone()),
             ..UiState::default()
         },
         settings: Settings::default(),
@@ -306,8 +306,8 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
             .map(|(_, bytes)| String::from_utf8_lossy(bytes).to_string())
             .unwrap_or_else(|| panic!("no {wanted}"))
     };
-    let thread: Value = serde_json::from_str(&file("thread.json")).unwrap();
-    let kinds: Vec<&str> = thread["entries"]
+    let session: Value = serde_json::from_str(&file("session.json")).unwrap();
+    let kinds: Vec<&str> = session["entries"]
         .as_array()
         .unwrap()
         .iter()
@@ -316,9 +316,9 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
     assert_eq!(
         kinds,
         ["run_started", "message", "message", "run_ended"],
-        "{thread}"
+        "{session}"
     );
-    assert_eq!(thread["meta"]["id"], meta.id.as_str());
+    assert_eq!(session["meta"]["id"], meta.id.as_str());
     let tool = files
         .iter()
         .find(|(name, _)| name.starts_with("items/") && name.ends_with("tools/echo.yaml"))

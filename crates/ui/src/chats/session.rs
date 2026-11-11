@@ -15,11 +15,11 @@ use crate::shell::activity::QuestionForm;
 use crate::shell::transcript::{Line, Transcript};
 use leptos::prelude::*;
 use loon_dive_ipc::ModelType;
-use loon_dive_ipc::{DraftKind, SpanKind, SpanView, ThreadView, ToolCallState, ToolCard};
+use loon_dive_ipc::{DraftKind, SessionView, SpanKind, SpanView, ToolCallState, ToolCard};
 
 #[component]
-pub fn ThreadEntries(
-    view: Signal<Option<ThreadView>>,
+pub fn SessionEntries(
+    view: Signal<Option<SessionView>>,
     pending: Signal<Option<String>>,
     live: Signal<Option<Transcript>>,
     author: Signal<String>,
@@ -43,7 +43,7 @@ pub fn ThreadEntries(
     view! {
         {move || {
             let view = view.get();
-            let thread = view.as_ref().map(|view| view.summary.id.clone()).unwrap_or_default();
+            let session = view.as_ref().map(|view| view.summary.id.clone()).unwrap_or_default();
             let (spans, entries) = view
                 .map(|view| (Spans::new(view.spans), view.entries))
                 .unwrap_or_default();
@@ -53,7 +53,7 @@ pub fn ThreadEntries(
                 .into_iter()
                 .zip(ends)
                 .enumerate()
-                .map(|(index, (block, end))| render_block(format!("{thread}/{index}"), block, end, &spans))
+                .map(|(index, (block, end))| render_block(format!("{session}/{index}"), block, end, &spans))
                 .collect_view()
         }}
         {move || pending.get().map(|text| {

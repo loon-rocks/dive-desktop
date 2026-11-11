@@ -46,9 +46,9 @@ pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
     let delete = move |_: ()| {
         if let Some(id) = state.selected.get_untracked() {
             spawn_local(async move {
-                if ipc::delete_thread(&id).await.is_ok() {
+                if ipc::delete_session(&id).await.is_ok() {
                     state.new_chat();
-                    state.refresh_threads();
+                    state.refresh_sessions();
                 }
             });
         }
@@ -86,11 +86,11 @@ pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
                 open=confirming
                 title=Signal::derive(move || format!("Delete \u{201c}{}\u{201d}?", title()))
                 detail=Signal::derive(move || if state.editing() {
-                    "This deletes the thread and any edits you haven't saved. Anything you saved stays saved.".to_string()
+                    "This deletes the session and any edits you haven't saved. Anything you saved stays saved.".to_string()
                 } else if state.network().is_some() {
-                    "This deletes the thread and its draft network. Anything you saved stays saved.".to_string()
+                    "This deletes the session and its draft network. Anything you saved stays saved.".to_string()
                 } else {
-                    "This deletes the thread and its messages.".to_string()
+                    "This deletes the session and its messages.".to_string()
                 })
                 confirm="Delete"
                 on_confirm=Callback::new(delete)

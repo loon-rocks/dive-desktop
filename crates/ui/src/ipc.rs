@@ -2,8 +2,8 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
     ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, PricesFetched,
     ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, Settings, ShotScript, ShotTheme, StorageEdit, StorageProbe, StorageView, Theme,
-    ThreadSummary, ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    SendResult, SessionSummary, SessionView, Settings, ShotScript, ShotTheme, StorageEdit,
+    StorageProbe, StorageView, Theme, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -173,7 +173,7 @@ fn set(args: &js_sys::Object, key: &str, value: Option<&str>) {
 }
 
 pub async fn send_message(
-    thread: Option<&str>,
+    session: Option<&str>,
     agent: Option<&str>,
     draft: Option<&loon_dive_ipc::DraftStart>,
     message: &str,
@@ -181,7 +181,7 @@ pub async fn send_message(
     on_event: impl Fn(RunEvent) + 'static,
 ) -> Result<SendResult, String> {
     let args = js_sys::Object::new();
-    set(&args, "thread", thread);
+    set(&args, "session", session);
     set(&args, "agent", agent);
     set(&args, "message", Some(message));
     let images: js_sys::Array = images.iter().map(|blob| JsValue::from_str(blob)).collect();
@@ -197,14 +197,14 @@ pub async fn send_message(
 
 #[derive(Serialize)]
 struct ActArgs<'a> {
-    thread: &'a str,
+    session: &'a str,
     kind: &'a str,
     action: &'a str,
     input: &'a serde_json::Value,
 }
 
 pub async fn attachment_act(
-    thread: &str,
+    session: &str,
     kind: &str,
     action: &str,
     input: &serde_json::Value,
@@ -212,7 +212,7 @@ pub async fn attachment_act(
     invoke(
         "attachment_act",
         &ActArgs {
-            thread,
+            session,
             kind,
             action,
             input,
@@ -240,16 +240,16 @@ struct IdArgs<'a> {
     id: &'a str,
 }
 
-pub async fn threads() -> Result<Vec<ThreadSummary>, String> {
-    invoke("threads", &NoArgs {}).await
+pub async fn sessions() -> Result<Vec<SessionSummary>, String> {
+    invoke("sessions", &NoArgs {}).await
 }
 
-pub async fn thread(id: &str) -> Result<ThreadView, String> {
-    invoke("thread", &IdArgs { id }).await
+pub async fn session(id: &str) -> Result<SessionView, String> {
+    invoke("session", &IdArgs { id }).await
 }
 
-pub async fn delete_thread(id: &str) -> Result<(), String> {
-    invoke("delete_thread", &IdArgs { id }).await
+pub async fn delete_session(id: &str) -> Result<(), String> {
+    invoke("delete_session", &IdArgs { id }).await
 }
 
 pub async fn agents() -> Result<Vec<AgentSummary>, String> {
@@ -572,12 +572,12 @@ pub async fn open_link(url: &str) -> Result<(), String> {
 }
 
 #[derive(Serialize)]
-struct ThreadArgs<'a> {
+struct SessionArgs<'a> {
     id: &'a str,
 }
 
-pub async fn reveal_thread(id: &str) -> Result<(), String> {
-    invoke("reveal_thread", &ThreadArgs { id }).await
+pub async fn reveal_session(id: &str) -> Result<(), String> {
+    invoke("reveal_session", &SessionArgs { id }).await
 }
 
 #[derive(Serialize)]

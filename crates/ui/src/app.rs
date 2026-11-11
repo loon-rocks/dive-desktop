@@ -116,7 +116,7 @@ pub fn App() -> impl IntoView {
     let snapshot = Callback::new(move |_: ()| {
         screenshots.snapshot(loon_dive_ipc::UiState {
             section: current.get_untracked().label().to_string(),
-            thread: chats.selected.get_untracked(),
+            session: chats.selected.get_untracked(),
             agent: agents.selected.get_untracked(),
             plan: plans.selected.get_untracked(),
             plan_step: plans.step.get_untracked(),
@@ -596,7 +596,7 @@ pub fn App() -> impl IntoView {
                             tools
                             start_draft
                             removing
-                            start_thread=Callback::new(move |name: String| {
+                            start_session=Callback::new(move |name: String| {
                                 chats.new_chat();
                                 chats.agent.set(name);
                                 current.set(Section::Chats);
@@ -643,7 +643,7 @@ pub fn App() -> impl IntoView {
                             <AgentDetail
                                 state=agents
                                 chats
-                                open_thread=Callback::new(move |id: String| {
+                                open_session=Callback::new(move |id: String| {
                                     chats.open(id);
                                     current.set(Section::Chats);
                                 })

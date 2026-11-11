@@ -7,7 +7,7 @@ name = "chats-new"
 section = "chats"
 
 [[shot]]
-name = "chats-thread"
+name = "chats-session"
 section = "chats"
 select = "12958dead7b3"
 

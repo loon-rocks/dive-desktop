@@ -2,7 +2,7 @@ use super::AgentsState;
 use crate::chats::ChatState;
 use crate::ds::Kind;
 use leptos::prelude::*;
-use loon_dive_ipc::ThreadSummary;
+use loon_dive_ipc::SessionSummary;
 
 pub fn kind_of(tool: &str) -> Kind {
     if tool.starts_with("plan__") {
@@ -14,10 +14,10 @@ pub fn kind_of(tool: &str) -> Kind {
     }
 }
 
-pub fn threads_with(name: &str, threads: &[ThreadSummary]) -> Vec<ThreadSummary> {
-    threads
+pub fn sessions_with(name: &str, sessions: &[SessionSummary]) -> Vec<SessionSummary> {
+    sessions
         .iter()
-        .filter(|thread| thread.owner == name || thread.active == name)
+        .filter(|session| session.owner == name || session.active == name)
         .cloned()
         .collect()
 }
@@ -26,27 +26,27 @@ pub fn threads_with(name: &str, threads: &[ThreadSummary]) -> Vec<ThreadSummary>
 pub fn AgentDetail(
     state: AgentsState,
     chats: ChatState,
-    open_thread: Callback<String>,
+    open_session: Callback<String>,
 ) -> impl IntoView {
     view! {
         {move || state.current().map(|agent| {
-            let threads = threads_with(&agent.name, &chats.threads.get());
+            let sessions = sessions_with(&agent.name, &chats.sessions.get());
             view! {
-                <section class="detail-panel agent-detail" aria-label="Agent threads">
+                <section class="detail-panel agent-detail" aria-label="Agent sessions">
                     <div class="step-detail-head">
-                        <span class="detail-sub">"Threads"</span>
+                        <span class="detail-sub">"Sessions"</span>
                         <h2 class="detail-title">{agent.name.clone()}</h2>
                     </div>
                     <dl class="detail-facts">
-                        <dt>"threads"</dt>
-                        <dd class="thread-links">
-                            {if threads.is_empty() {
+                        <dt>"sessions"</dt>
+                        <dd class="session-links">
+                            {if sessions.is_empty() {
                                 view! { <span class="muted">"none"</span> }.into_any()
                             } else {
-                                threads.into_iter().map(|thread| {
-                                    let id = thread.id.clone();
+                                sessions.into_iter().map(|session| {
+                                    let id = session.id.clone();
                                     view! {
-                                        <button type="button" class="link-button" on:click=move |_| open_thread.run(id.clone())>{thread.title.clone()}</button>
+                                        <button type="button" class="link-button" on:click=move |_| open_session.run(id.clone())>{session.title.clone()}</button>
                                     }
                                 }).collect_view().into_any()
                             }}
@@ -70,8 +70,8 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_s_threads_are_the_ones_it_started_or_holds() {
-        let thread = |id: &str, owner: &str, active: &str| ThreadSummary {
+    fn an_agent_s_sessions_are_the_ones_it_started_or_holds() {
+        let session = |id: &str, owner: &str, active: &str| SessionSummary {
             id: id.into(),
             title: id.into(),
             message_count: 1,
@@ -79,12 +79,12 @@ mod tests {
             owner: owner.into(),
             active: active.into(),
         };
-        let threads = vec![
-            thread("a", "triage", "release_notes"),
-            thread("b", "chat", "chat"),
-            thread("c", "release_notes", "release_notes"),
+        let sessions = vec![
+            session("a", "triage", "release_notes"),
+            session("b", "chat", "chat"),
+            session("c", "release_notes", "release_notes"),
         ];
-        let ids: Vec<String> = threads_with("release_notes", &threads)
+        let ids: Vec<String> = sessions_with("release_notes", &sessions)
             .into_iter()
             .map(|t| t.id)
             .collect();

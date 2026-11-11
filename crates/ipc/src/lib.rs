@@ -22,8 +22,8 @@ mod workspace;
 pub use agents::{AgentInfo, Origin};
 pub use catalog::{CatalogRef, Hop, MissingItem, MissingReason, Scope};
 pub use chat::{
-    AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, SendResult, ThreadSummary,
-    ThreadView, ToolCallState, ToolCard, ValueField,
+    AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, SendResult, SessionSummary,
+    SessionView, ToolCallState, ToolCard, ValueField,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use diagnostics::UiState;

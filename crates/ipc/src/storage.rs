@@ -77,8 +77,8 @@ pub struct StorageKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StorageUsage {
-    pub threads: u64,
-    pub thread_bytes: u64,
+    pub sessions: u64,
+    pub session_bytes: u64,
     pub files: u64,
     pub file_bytes: u64,
     pub cache_bytes: u64,

@@ -1020,7 +1020,7 @@ body {
   font-size: 13px;
 }
 
-.threads {
+.sessions {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1028,7 +1028,7 @@ body {
   min-height: 0;
 }
 
-.threads-head {
+.sessions-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1057,7 +1057,7 @@ body {
   background: var(--raised);
 }
 
-.threads-list {
+.sessions-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1065,14 +1065,14 @@ body {
   overflow-y: auto;
 }
 
-.threads-empty {
+.sessions-empty {
   margin: 0;
   padding: 0 10px;
   font-size: 13px;
   color: var(--muted);
 }
 
-.thread-row {
+.session-row {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1086,31 +1086,31 @@ body {
   cursor: pointer;
 }
 
-.thread-row:hover {
+.session-row:hover {
   background: var(--raised);
 }
 
-.thread-row.selected {
+.session-row.selected {
   background: var(--selected);
 }
 
-.thread-title,
-.thread-meta {
+.session-title,
+.session-meta {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.thread-row.selected .thread-title {
+.session-row.selected .session-title {
   font-weight: 500;
 }
 
-.thread-row.selected .thread-meta {
+.session-row.selected .session-meta {
   color: var(--label);
 }
 
-.thread-meta {
+.session-meta {
   font-size: 12px;
   color: var(--muted);
 }
@@ -2276,7 +2276,7 @@ button.side-group:hover {
   gap: 6px;
 }
 
-.thread-links {
+.session-links {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2633,8 +2633,8 @@ button.side-group:hover {
   margin-bottom: -4px;
 }
 
-.thread-agents,
-.thread-usage,
+.session-agents,
+.session-usage,
 .call-log {
   margin-bottom: 10px;
 }
@@ -3078,12 +3078,12 @@ button.side-group:hover {
   color: var(--failed-fg);
 }
 
-.thread-storage {
+.session-storage {
   margin-top: auto;
   gap: 10px;
 }
 
-.thread-storage .ds-button {
+.session-storage .ds-button {
   justify-content: center;
   min-height: 44px;
   border-color: var(--field-border);

@@ -375,7 +375,7 @@ pub fn ToolList(state: ToolsState) -> impl IntoView {
                 </Show>
                 {flat(ToolGroup::Builtin, None, BUILT_IN)}
                 <Show when=nothing>
-                    <p class="threads-empty">"No tools match."</p>
+                    <p class="sessions-empty">"No tools match."</p>
                 </Show>
             </div>
         </div>

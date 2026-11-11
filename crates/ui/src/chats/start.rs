@@ -362,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn an_open_thread_is_never_blocked_by_the_new_chat_picker() {
+    fn an_open_session_is_never_blocked_by_the_new_chat_picker() {
         let agents = [broken(DEFAULT_AGENT)];
         assert!(super::super::blocked(&agents, DEFAULT_AGENT, true, false).is_none());
     }

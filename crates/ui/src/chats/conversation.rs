@@ -1,11 +1,11 @@
 use super::follow::Follow;
-use super::thread::ThreadEntries;
+use super::session::SessionEntries;
 use crate::ds::button::{Button, Variant};
 use crate::ds::chip::Chip;
 use crate::ds::Kind;
 use crate::shell::transcript::Transcript;
 use leptos::prelude::*;
-use loon_dive_ipc::ThreadView;
+use loon_dive_ipc::SessionView;
 
 #[component]
 pub fn ChatHead(
@@ -52,7 +52,7 @@ pub fn ChatHead(
 #[component]
 pub fn Conversation(
     follow: Follow,
-    #[prop(into)] view: Signal<Option<ThreadView>>,
+    #[prop(into)] view: Signal<Option<SessionView>>,
     #[prop(into)] pending: Signal<Option<String>>,
     #[prop(optional, into)] pending_images: Option<Signal<Vec<String>>>,
     #[prop(into)] live: Signal<Option<Transcript>>,
@@ -64,8 +64,8 @@ pub fn Conversation(
         <div class="chat-scroll" node_ref=follow.node on:scroll=move |_| follow.scrolled()>
             <div class="chat-entries">
                 {match pending_images {
-                    Some(pending_images) => view! { <ThreadEntries view pending live author pending_images /> }.into_any(),
-                    None => view! { <ThreadEntries view pending live author /> }.into_any(),
+                    Some(pending_images) => view! { <SessionEntries view pending live author pending_images /> }.into_any(),
+                    None => view! { <SessionEntries view pending live author /> }.into_any(),
                 }}
                 {children.map(|children| children())}
                 {move || error.get().map(|problem| view! { <p class="run-error">{problem}</p> })}

@@ -7,7 +7,7 @@ use loon_dive_ipc::{
 
 pub fn start(spec: &DraftStart) -> Start {
     match spec.kind {
-        None if spec.thread.is_some() => Start::Resume(spec.thread.clone().unwrap_or_default()),
+        None if spec.session.is_some() => Start::Resume(spec.session.clone().unwrap_or_default()),
         None => Start::FrontDesk,
         Some(DraftKind::Agent) => Start::Agent(spec.name.clone()),
         Some(DraftKind::Tool) => Start::Tool(spec.name.clone()),
@@ -228,24 +228,24 @@ mod tests {
             start(&DraftStart {
                 kind: None,
                 name: None,
-                thread: None,
+                session: None,
                 ..Default::default()
             }),
             Start::FrontDesk
         ));
         assert!(matches!(
-            start(&DraftStart { kind: None, name: None, thread: Some("t1".into()), ..Default::default() }),
+            start(&DraftStart { kind: None, name: None, session: Some("t1".into()), ..Default::default() }),
             Start::Resume(id) if id == "t1"
         ));
         assert!(matches!(
-            start(&DraftStart { kind: Some(DraftKind::Tool), name: Some("greet".into()), thread: None, ..Default::default() }),
+            start(&DraftStart { kind: Some(DraftKind::Tool), name: Some("greet".into()), session: None, ..Default::default() }),
             Start::Tool(Some(name)) if name == "greet"
         ));
         assert!(matches!(
             start(&DraftStart {
                 kind: Some(DraftKind::Plan),
                 name: None,
-                thread: None,
+                session: None,
                 ..Default::default()
             }),
             Start::Plan(None)

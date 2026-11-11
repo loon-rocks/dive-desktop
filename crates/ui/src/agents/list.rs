@@ -97,7 +97,7 @@ pub fn AgentList(state: AgentsState) -> impl IntoView {
                     let text = filter.get();
                     !text.trim().is_empty() && !state.agents.get().iter().any(|agent| matches(agent, &text))
                 }>
-                    <p class="threads-empty">"No agents match."</p>
+                    <p class="sessions-empty">"No agents match."</p>
                 </Show>
             </div>
         </div>

@@ -43,7 +43,7 @@ pub fn AgentPage(
     state: AgentsState,
     plans: crate::plans::PlansState,
     tools: crate::tools::ToolsState,
-    start_thread: Callback<String>,
+    start_session: Callback<String>,
     start_draft: Callback<DraftStart>,
     removing: crate::remove::Removing,
 ) -> impl IntoView {
@@ -88,7 +88,7 @@ pub fn AgentPage(
                             tabs=vec![pick(AgentTab::Overview), pick(AgentTab::Yaml), pick(AgentTab::Network)]
                             warning=Signal::derive(move || warning.clone())
                         >
-                            <Button variant=Variant::Primary disabled=cant_run on_click=Callback::new(move |_| start_thread.run(name.clone()))>"Chat"</Button>
+                            <Button variant=Variant::Primary disabled=cant_run on_click=Callback::new(move |_| start_session.run(name.clone()))>"Chat"</Button>
                             <Button on_click=Callback::new(move |_| start_draft.run(DraftStart::edit(vec![EditItem { kind: DraftKind::Agent, name: edit_name.clone() }], None)))>
                                 {if origin == Origin::Builtin { "Override in chat" } else { "Edit in chat" }}
                             </Button>

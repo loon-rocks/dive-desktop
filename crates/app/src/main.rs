@@ -39,8 +39,8 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, DraftStart, ItemRemoval,
     McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
     PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope,
-    SecretsView, SendResult, Settings, StorageEdit, StorageProbe, StorageView, ThreadSummary,
-    ThreadView, ToolCatalog, TryResult, WorkspaceState,
+    SecretsView, SendResult, SessionSummary, SessionView, Settings, StorageEdit, StorageProbe,
+    StorageView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -288,7 +288,7 @@ async fn open_runtime(shell: &Shell) -> Result<Arc<dive_runtime::runtime::Runtim
 }
 
 #[tauri::command]
-async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> {
+async fn sessions(shell: State<'_, Shell>) -> Result<Vec<SessionSummary>, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     let filter = dive_core::store::SessionFilter {
@@ -306,7 +306,7 @@ async fn threads(shell: State<'_, Shell>) -> Result<Vec<ThreadSummary>, String> 
 }
 
 #[tauri::command]
-async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, String> {
+async fn session(shell: State<'_, Shell>, id: String) -> Result<SessionView, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     let detail = dive_runtime::ops::session::show(store.as_ref(), &id)
@@ -335,7 +335,7 @@ async fn thread(shell: State<'_, Shell>, id: String) -> Result<ThreadView, Strin
 #[tauri::command]
 async fn attachment_act(
     shell: State<'_, Shell>,
-    thread: String,
+    session: String,
     kind: String,
     action: String,
     input: serde_json::Value,
@@ -343,9 +343,9 @@ async fn attachment_act(
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     let root = shell.root().await;
-    let mut session = bridge::turn::open(&runtime, store, thread, root.clone())
+    let mut session = bridge::turn::open(&runtime, store, session, root.clone())
         .await?
-        .ok_or_else(|| format!("this thread has no {kind} attachment"))?;
+        .ok_or_else(|| format!("this session has no {kind} attachment"))?;
     let result = session
         .act(&kind, &action, input)
         .await
@@ -359,7 +359,7 @@ async fn attachment_act(
 }
 
 #[tauri::command]
-async fn delete_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
+async fn delete_session(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     dive_runtime::ops::session::delete(store.as_ref(), runtime.files().as_ref(), &id)
@@ -436,7 +436,7 @@ async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
 }
 
 #[tauri::command]
-async fn reveal_thread(shell: State<'_, Shell>, id: String) -> Result<(), String> {
+async fn reveal_session(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let data_dir = dive_config::expand_tilde(&runtime.config.settings.data_dir);
     let folder = chat::session_folder(&data_dir, &id)?;
@@ -920,7 +920,7 @@ async fn send_message(
     shell: State<'_, Shell>,
     runs: State<'_, Arc<Runs>>,
     asks: State<'_, Arc<Asks>>,
-    thread: Option<String>,
+    session: Option<String>,
     agent: Option<String>,
     draft: Option<DraftStart>,
     message: String,
@@ -929,9 +929,9 @@ async fn send_message(
 ) -> Result<SendResult, String> {
     let runtime = open_runtime(&shell).await?;
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let begins = thread.is_none() && draft.as_ref().is_some_and(DraftStart::is_edit);
+    let begins = session.is_none() && draft.as_ref().is_some_and(DraftStart::is_edit);
     let start = match &draft {
-        Some(spec) if thread.is_none() => Some(edit::start(&runtime, store.as_ref(), spec).await?),
+        Some(spec) if session.is_none() => Some(edit::start(&runtime, store.as_ref(), spec).await?),
         _ => None,
     };
     let runs = runs.inner().clone();
@@ -940,7 +940,7 @@ async fn send_message(
         &runtime,
         store,
         bridge::turn::Target {
-            thread,
+            session,
             agent: agent.as_deref(),
             draft: start,
             root: shell.root().await,
@@ -1054,10 +1054,10 @@ fn main() {
             activity,
             answer,
             stop_run,
-            threads,
-            thread,
+            sessions,
+            session,
             attachment_act,
-            delete_thread,
+            delete_session,
             agents,
             agent_infos,
             config_info,
@@ -1078,7 +1078,7 @@ fn main() {
             pick_data_dir,
             provider_models,
             model_takes_images,
-            reveal_thread,
+            reveal_session,
             files::file_data,
             files::attach_image,
             files::open_file,
