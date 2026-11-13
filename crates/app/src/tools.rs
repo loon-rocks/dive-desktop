@@ -41,12 +41,25 @@ fn from_doc(
 }
 
 pub fn secrets(kind: &ToolKind) -> Vec<ToolSecret> {
-    let ToolKind::Exec { env, .. } = kind else {
-        return Vec::new();
+    let sources: Vec<(String, &str, Option<&str>)> = match kind {
+        ToolKind::Exec { env, .. } => env
+            .iter()
+            .map(|(key, value)| (format!("env.{key}"), value.value(), value.description()))
+            .collect(),
+        ToolKind::Http { url, headers, .. } => {
+            std::iter::once(("url".to_string(), url.as_str(), None))
+                .chain(
+                    headers
+                        .iter()
+                        .map(|(key, value)| (format!("headers.{key}"), value.as_str(), None)),
+                )
+                .collect()
+        }
+        _ => Vec::new(),
     };
     let mut found: Vec<ToolSecret> = Vec::new();
-    for (key, value) in env {
-        for reference in dive_core::secrets::env_references(value.value()) {
+    for (field, value, description) in sources {
+        for reference in dive_core::secrets::env_references(value) {
             if !dive_core::secrets::is_secret_name(reference.name)
                 || found.iter().any(|secret| secret.name == reference.name)
             {
@@ -54,9 +67,9 @@ pub fn secrets(kind: &ToolKind) -> Vec<ToolSecret> {
             }
             found.push(ToolSecret {
                 name: reference.name.to_string(),
-                field: format!("env.{key}"),
+                field: field.clone(),
                 default: reference.default.map(str::to_string),
-                description: value.description().map(str::to_string),
+                description: description.map(str::to_string),
             });
         }
     }
@@ -96,6 +109,25 @@ fn runs(kind: &ToolKind) -> ToolRuns {
         },
         ToolKind::Reshape { .. } => ToolRuns {
             kind: "reshape".to_string(),
+            ..ToolRuns::default()
+        },
+        ToolKind::Http {
+            method,
+            url,
+            timeout_secs,
+            output,
+            ..
+        } => ToolRuns {
+            kind: "http".to_string(),
+            command: Some(format!("{} {url}", method.as_str())),
+            output: Some(
+                match output {
+                    ExecOutput::Json => "json",
+                    ExecOutput::Text => "text",
+                }
+                .to_string(),
+            ),
+            timeout_secs: *timeout_secs,
             ..ToolRuns::default()
         },
         ToolKind::Decision { model, .. } => ToolRuns {
@@ -700,5 +732,29 @@ mod tests {
         assert!(table["mcp"].get("everything").is_none());
         assert_eq!(table["settings"]["data_dir"].as_str(), Some("/tmp/x"));
         assert!(remove_server(&path, "everything").is_err());
+    }
+
+    #[test]
+    fn http_tools_list_the_secrets_in_their_url_and_headers() {
+        let kind: ToolKind = serde_yaml::from_str(
+            "kind: http\nmethod: GET\nurl: \"${APP_URL:-http://localhost:8080}/issues?key=${TRACKER_KEY}\"\nheaders:\n  X-Api-Key: \"${TRACKER_KEY}\"\n  X-Org: \"${ORG_TOKEN}\"\n",
+        )
+        .unwrap();
+        let found: Vec<(String, String)> = secrets(&kind)
+            .into_iter()
+            .map(|secret| (secret.name, secret.field))
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                ("APP_URL".to_string(), "url".to_string()),
+                ("TRACKER_KEY".to_string(), "url".to_string()),
+                ("ORG_TOKEN".to_string(), "headers.X-Org".to_string()),
+            ]
+        );
+        assert_eq!(
+            runs(&kind).command.as_deref(),
+            Some("GET ${APP_URL:-http://localhost:8080}/issues?key=${TRACKER_KEY}")
+        );
     }
 }
