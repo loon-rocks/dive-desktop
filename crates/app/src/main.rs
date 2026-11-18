@@ -436,6 +436,21 @@ async fn config_info(shell: State<'_, Shell>) -> Result<ConfigInfo, String> {
 }
 
 #[tauri::command]
+async fn set_project_isolated(
+    app: tauri::AppHandle,
+    shell: State<'_, Shell>,
+    isolate: bool,
+) -> Result<ConfigInfo, String> {
+    let root = shell.root().await;
+    dive_runtime::ops::config::set_isolated(&dive_runtime::runtime::Workspace::new(&root), isolate)
+        .map_err(|error| format!("{error:#}"))?;
+    let state = shell.open(Some(root.clone())).await;
+    let _ = app.emit(config_watch::CHANGED, &state);
+    let runtime = open_runtime(&shell).await?;
+    Ok(config::info(&runtime, &root))
+}
+
+#[tauri::command]
 async fn reveal_session(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
     let data_dir = dive_config::expand_tilde(&runtime.config.settings.data_dir);
@@ -1061,6 +1076,7 @@ fn main() {
             agents,
             agent_infos,
             config_info,
+            set_project_isolated,
             models_view,
             save_provider,
             remove_provider,

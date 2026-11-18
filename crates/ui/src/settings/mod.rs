@@ -156,7 +156,29 @@ fn General(
 
 #[component]
 fn Layers(info: RwSignal<ConfigInfo>) -> impl IntoView {
+    let error = RwSignal::new(None::<String>);
+    let toggle = move |isolate: bool| {
+        spawn_local(async move {
+            match ipc::set_project_isolated(isolate).await {
+                Ok(loaded) => {
+                    error.set(None);
+                    info.set(loaded);
+                }
+                Err(message) => error.set(Some(message)),
+            }
+        });
+    };
     view! {
+        {move || info.get().isolated.map(|isolated| view! {
+            <label class="isolate-toggle">
+                <input type="checkbox" prop:checked=isolated on:change=move |event| toggle(event_target_checked(&event)) />
+                <span class="isolate-text">
+                    <span>"Isolate this project"</span>
+                    <span class="hint">"Read only this project's .dive/config.toml. Everything in ~/.config/dive is ignored, including its agents, tools, plans and packs."</span>
+                </span>
+            </label>
+        })}
+        {move || error.get().map(|message| view! { <p class="isolate-error">{message}</p> })}
         <table class="table">
             <thead><tr><th>"Layer"</th><th>"Status"</th></tr></thead>
             <tbody>
@@ -164,6 +186,7 @@ fn Layers(info: RwSignal<ConfigInfo>) -> impl IntoView {
                     <tr>
                         <td><code>{layer.path.clone()}</code></td>
                         <td>{match (layer.exists, layer.version) {
+                            _ if layer.ignored => "ignored, project is isolated".to_string(),
                             (false, _) => "not present".to_string(),
                             (true, Some(version)) => format!("version {version}"),
                             (true, None) => "present".to_string(),
@@ -178,7 +201,10 @@ fn Layers(info: RwSignal<ConfigInfo>) -> impl IntoView {
                 <ul class="note-list">{notices.into_iter().map(|n| view! { <li>{n}</li> }).collect_view()}</ul>
             })
         }}
-        <p class="hint">"Project layer over global, the same files the CLI reads. Data directory: "<code>{move || info.get().data_dir}</code></p>
+        <p class="hint">
+            {move || if info.get().isolated == Some(true) { "Project layer only, the same file the CLI reads. Data directory: " } else { "Project layer over global, the same files the CLI reads. Data directory: " }}
+            <code>{move || info.get().data_dir}</code>
+        </p>
     }
 }
 

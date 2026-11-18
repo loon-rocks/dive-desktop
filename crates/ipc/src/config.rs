@@ -22,6 +22,8 @@ pub struct LayerInfo {
     pub path: String,
     pub exists: bool,
     pub version: Option<u32>,
+    #[serde(default)]
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -31,6 +33,8 @@ pub struct ConfigInfo {
     pub layers: Vec<LayerInfo>,
     pub notices: Vec<String>,
     pub data_dir: String,
+    #[serde(default)]
+    pub isolated: Option<bool>,
 }
 
 #[cfg(test)]
@@ -57,9 +61,11 @@ mod tests {
                 path: "~/.config/dive/config.toml".to_string(),
                 exists: true,
                 version: Some(4),
+                ignored: true,
             }],
             notices: Vec::new(),
             data_dir: "~/.local/share/dive".to_string(),
+            isolated: Some(true),
         };
         let text = serde_json::to_string(&info).unwrap();
         assert_eq!(serde_json::from_str::<ConfigInfo>(&text).unwrap(), info);

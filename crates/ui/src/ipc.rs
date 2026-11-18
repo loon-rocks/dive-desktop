@@ -290,6 +290,15 @@ pub async fn config_info() -> Result<ConfigInfo, String> {
     invoke("config_info", &NoArgs {}).await
 }
 
+#[derive(Serialize)]
+struct IsolateArgs {
+    isolate: bool,
+}
+
+pub async fn set_project_isolated(isolate: bool) -> Result<ConfigInfo, String> {
+    invoke("set_project_isolated", &IsolateArgs { isolate }).await
+}
+
 pub async fn tool_catalog() -> Result<ToolCatalog, String> {
     invoke("tool_catalog", &NoArgs {}).await
 }

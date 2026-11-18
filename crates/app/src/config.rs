@@ -42,10 +42,12 @@ pub fn info(runtime: &Runtime, root: &Path) -> ConfigInfo {
         .collect();
     let workspace = Workspace::new(root);
     let loaded = load_config(&workspace).ok();
+    let read = workspace.layers();
     let layers = workspace
         .config_paths()
         .into_iter()
         .map(|path| {
+            let ignored = !read.contains(&path);
             let full = dive_config::expand_tilde(&path);
             let full = if full.is_relative() {
                 root.join(&full)
@@ -63,6 +65,7 @@ pub fn info(runtime: &Runtime, root: &Path) -> ConfigInfo {
                 path: crate::workspace::abbreviate(&full),
                 exists: full.exists(),
                 version,
+                ignored,
             }
         })
         .collect();
@@ -74,5 +77,6 @@ pub fn info(runtime: &Runtime, root: &Path) -> ConfigInfo {
         data_dir: crate::workspace::abbreviate(&dive_config::expand_tilde(
             &config.settings.data_dir,
         )),
+        isolated: (!workspace.is_global()).then(|| workspace.is_isolated()),
     }
 }

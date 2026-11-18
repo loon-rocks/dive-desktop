@@ -1127,3 +1127,35 @@
     border-top: 1px solid var(--border);
   }
 }
+
+.isolate-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--pane);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.isolate-toggle input {
+  margin-top: 2px;
+}
+
+.isolate-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.isolate-text .hint {
+  margin: 0;
+}
+
+.isolate-error {
+  margin: -8px 0 16px;
+  color: var(--failed-fg);
+}
