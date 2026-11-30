@@ -246,6 +246,11 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
                 if let Some(role) = name.strip_prefix("role:") {
                     return Some(Selection::Role(role.to_string()));
                 }
+                if let Some(kind) = name.strip_prefix("new-provider:") {
+                    return serde_json::from_value(serde_json::Value::String(kind.to_string()))
+                        .ok()
+                        .map(Selection::NewProvider);
+                }
                 if let Some(provider) = name.strip_prefix("provider:") {
                     return Some(Selection::Provider(provider.to_string()));
                 }

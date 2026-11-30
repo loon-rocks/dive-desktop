@@ -827,7 +827,6 @@ fn ProviderForm(
     let testing = RwSignal::new(false);
     let saving = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let has_reference = existing.as_ref().is_some_and(|p| !p.key_names.is_empty());
     let in_file = existing.as_ref().is_some_and(|p| p.key == KeyState::InFile);
     let moving = RwSignal::new(false);
     let move_key = {
@@ -994,6 +993,11 @@ fn ProviderForm(
                     </Field>
                 }
             }}
+            <Show when=move || kind.get().key_name().is_none()>
+                <Field label="API key variable" hint="optional">
+                    <input class="pm-input mono" type="text" spellcheck="false" placeholder=move || suggested_key_name(&name.get()) prop:value=move || key_name.get() on:input=move |ev| key_name.set(event_target_value(&ev).trim().to_ascii_uppercase()) />
+                </Field>
+            </Show>
             <div class="pm-test">
                 <button type="button" class="ds-button secondary" disabled=move || testing.get() on:click=test>
                     {move || if testing.get() { "Testing…" } else { "Test connection" }}
@@ -1009,7 +1013,7 @@ fn ProviderForm(
         </section>
         {move || {
             let name_now = key_name.get();
-            let needed = !name_now.trim().is_empty() && (kind.get().key_name().is_some() || has_reference);
+            let needed = !name_now.trim().is_empty();
             (in_file || needed).then(|| {
                 let live = live_name
                     .as_deref()
@@ -1086,6 +1090,25 @@ fn ProviderForm(
             <p class="pm-field-note">{format!("Remove is off while roles use {}. Point them at another provider first.", original.clone().unwrap_or_default())}</p>
         })}
         <p class="pm-field-note">"Saving runs graph's config check first."</p>
+    }
+}
+
+fn suggested_key_name(provider: &str) -> String {
+    let base: String = provider
+        .trim()
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if base.is_empty() {
+        "API_KEY".to_string()
+    } else {
+        format!("{base}_API_KEY")
     }
 }
 
