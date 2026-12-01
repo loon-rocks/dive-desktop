@@ -111,6 +111,8 @@ pub struct ToolCatalog {
     pub global_config: String,
     #[serde(default)]
     pub in_project: bool,
+    #[serde(default)]
+    pub isolated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -201,6 +203,7 @@ mod tests {
             project_config: "./.dive/config.toml".to_string(),
             global_config: "~/.config/dive/config.toml".to_string(),
             in_project: true,
+            isolated: false,
         };
         let text = serde_json::to_string(&catalog).unwrap();
         assert_eq!(serde_json::from_str::<ToolCatalog>(&text).unwrap(), catalog);

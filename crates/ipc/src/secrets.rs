@@ -78,6 +78,8 @@ pub struct SecretsView {
     pub root: String,
     #[serde(default)]
     pub global: bool,
+    #[serde(default)]
+    pub isolated: bool,
 }
 
 #[cfg(test)]
@@ -112,6 +114,7 @@ mod tests {
             project: Some("p1".to_string()),
             root: "~/work".to_string(),
             global: false,
+            isolated: false,
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""state":"envShadowsStore""#), "{text}");

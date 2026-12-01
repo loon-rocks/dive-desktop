@@ -173,6 +173,7 @@ fn secrets_never_carry_values_or_descriptions() {
         project: None,
         root: String::new(),
         global: false,
+        isolated: false,
     };
     let text = secrets(&view).to_string();
     assert!(!text.contains(SENTINEL), "{text}");

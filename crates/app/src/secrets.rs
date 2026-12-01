@@ -104,6 +104,7 @@ pub fn view(root: &Path) -> SecretsView {
         project: listed.project,
         root: home_relative(&root.display().to_string()),
         global: is_global(root),
+        isolated: listed.isolated,
     }
 }
 

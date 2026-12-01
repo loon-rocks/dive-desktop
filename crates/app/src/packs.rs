@@ -212,12 +212,12 @@ fn clone_default(url: &str, refs: &RemoteRefs) -> Result<tempfile::TempDir, Stri
     Ok(staging)
 }
 
-fn inspect_dir(dir: &Path, servers: &BTreeSet<String>) -> PackInfo {
-    let (loaded, _) = author::inspect(author::source_at(dir));
+fn inspect_dir(dir: &Path, root: &Path, servers: &BTreeSet<String>) -> PackInfo {
+    let (loaded, _) = author::inspect_for(author::source_at(dir), &Workspace::new(root));
     describe_loaded(&loaded, servers)
 }
 
-pub fn preview(source: &str, servers: &BTreeSet<String>) -> Result<PackInfo, String> {
+pub fn preview(source: &str, root: &Path, servers: &BTreeSet<String>) -> Result<PackInfo, String> {
     let (git, path) = dive_runtime::packs::git::source_of(source.trim(), None);
     let url = dive_runtime::packs::git::remote_url(&git);
     let refs = dive_runtime::packs::git::ls_remote(&url)?;
@@ -231,7 +231,7 @@ pub fn preview(source: &str, servers: &BTreeSet<String>) -> Result<PackInfo, Str
         official: url == dive_runtime::packs::git::remote_url(dive_config::pack::DEFAULT_REPO),
         layer: "git".to_string(),
         dir: String::new(),
-        ..inspect_dir(&dir, servers)
+        ..inspect_dir(&dir, root, servers)
     })
 }
 
@@ -280,7 +280,7 @@ pub fn registry(installed: &[PackInfo], root: &Path, servers: &BTreeSet<String>)
                                 layer: "registry".to_string(),
                                 dir: String::new(),
                                 tag: Some(format!("{name}/{newest}")),
-                                ..inspect_dir(&dir, servers)
+                                ..inspect_dir(&dir, root, servers)
                             });
                         AvailablePack {
                             installed,

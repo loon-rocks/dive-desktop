@@ -252,11 +252,12 @@ pub fn config_target(root: &Path) -> PathBuf {
     }
 }
 
-pub fn save_target(root: &Path, everywhere: bool) -> PathBuf {
+pub fn save_target(root: &Path, everywhere: bool) -> Result<PathBuf> {
     if everywhere {
-        global_config()
+        Workspace::new(root).refuse_global_write()?;
+        Ok(global_config())
     } else {
-        project_config(root)
+        Ok(project_config(root))
     }
 }
 
@@ -351,6 +352,7 @@ pub fn catalog(runtime: &Runtime, root: &Path) -> Result<ToolCatalog> {
         project_config: shown(root, &project_config(root)),
         global_config: crate::workspace::abbreviate(&global_config()),
         in_project: !dive_runtime::runtime::Workspace::new(root).is_global(),
+        isolated: dive_runtime::runtime::Workspace::new(root).is_isolated(),
     })
 }
 
@@ -560,7 +562,7 @@ pub fn remove_server(path: &Path, name: &str) -> Result<()> {
 
 pub fn defining_layer(root: &Path, name: &str) -> Option<PathBuf> {
     Workspace::new(root)
-        .config_paths()
+        .layers()
         .into_iter()
         .map(|path| {
             let full = dive_config::expand_tilde(&path);

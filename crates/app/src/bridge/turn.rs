@@ -171,7 +171,20 @@ mod tests {
         }
     }
 
-    fn runtime() -> Runtime {
+    fn isolated(dir: &std::path::Path) -> dive_runtime::runtime::Workspace {
+        std::fs::create_dir_all(dir.join(".dive")).unwrap();
+        std::fs::write(
+            dir.join(".dive").join("config.toml"),
+            format!(
+                "version = {}\n[project]\nisolate = true\n",
+                dive_config::CONFIG_FORMAT
+            ),
+        )
+        .unwrap();
+        dive_runtime::runtime::Workspace::new(dir)
+    }
+
+    fn runtime(dir: &std::path::Path) -> Runtime {
         let mut config = dive_config::Config::default();
         config.tools.paths = Vec::new();
         config.plans.paths = Vec::new();
@@ -197,7 +210,9 @@ mod tests {
             capture_content: false,
             ..Default::default()
         };
-        Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap()
+        Runtime::with_router(config, InstalledPacks::default(), options, router)
+            .unwrap()
+            .on_workspace(&isolated(dir))
     }
 
     fn collector() -> (Emit, Arc<Mutex<Vec<RunEvent>>>) {
@@ -211,7 +226,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_turn_streams_its_events_in_emission_order() {
-        let runtime = runtime();
+        let home = tempfile::tempdir().unwrap();
+        let runtime = runtime(home.path());
         let store = runtime.store().unwrap();
         let (emit, events) = collector();
         chat_turn(
@@ -270,7 +286,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_draft_start_records_a_network_that_reopens_with_the_session() {
-        let runtime = runtime();
+        let home = tempfile::tempdir().unwrap();
+        let runtime = runtime(home.path());
         let store = runtime.store().unwrap();
         let (emit, _) = collector();
         let root = tempfile::tempdir().unwrap();
@@ -338,8 +355,10 @@ mod tests {
             capture_content: false,
             ..Default::default()
         };
-        let runtime =
-            Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let runtime = Runtime::with_router(config, InstalledPacks::default(), options, router)
+            .unwrap()
+            .on_workspace(&isolated(home.path()));
         let store = runtime.store().unwrap();
         let (emit, events) = collector();
         let evidence = dive_runtime::evidence::Evidence {
@@ -417,7 +436,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_plain_chat_has_no_attachments_to_open() {
-        let runtime = runtime();
+        let home = tempfile::tempdir().unwrap();
+        let runtime = runtime(home.path());
         let store = runtime.store().unwrap();
         let (emit, _) = collector();
         let sent = chat_turn(
@@ -469,8 +489,10 @@ mod tests {
             capture_content: false,
             ..Default::default()
         };
-        let runtime =
-            Runtime::with_router(config, InstalledPacks::default(), options, router).unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let runtime = Runtime::with_router(config, InstalledPacks::default(), options, router)
+            .unwrap()
+            .on_workspace(&isolated(home.path()));
         let store = runtime.store().unwrap();
         let (emit, _) = collector();
         let cancel = CancelHandle::new();
@@ -552,7 +574,8 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_runs_keep_their_events_apart() {
-        let runtime = Arc::new(runtime());
+        let home = tempfile::tempdir().unwrap();
+        let runtime = Arc::new(runtime(home.path()));
         let (first, first_events) = collector();
         let (second, second_events) = collector();
         let a = {

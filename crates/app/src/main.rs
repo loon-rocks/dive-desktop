@@ -576,8 +576,9 @@ async fn add_mcp_server(
     server: NewMcpServer,
 ) -> Result<ToolCatalog, String> {
     let root = shell.root().await;
-    tools::add_server(&tools::save_target(&root, server.everywhere), &server)
-        .map_err(|error| format!("{error:#}"))?;
+    let target =
+        tools::save_target(&root, server.everywhere).map_err(|error| format!("{error:#}"))?;
+    tools::add_server(&target, &server).map_err(|error| format!("{error:#}"))?;
     shell.open(Some(root.clone())).await;
     let runtime = open_runtime(&shell).await?;
     tools::catalog(&runtime, &root).map_err(|error| format!("{error:#}"))
@@ -869,7 +870,8 @@ async fn pack_registry(shell: State<'_, Shell>) -> Result<Registry, String> {
 #[tauri::command]
 async fn preview_pack(shell: State<'_, Shell>, source: String) -> Result<PackInfo, String> {
     let servers = pack_context(&shell).await?.servers;
-    tauri::async_runtime::spawn_blocking(move || packs::preview(&source, &servers))
+    let root = shell.root().await;
+    tauri::async_runtime::spawn_blocking(move || packs::preview(&source, &root, &servers))
         .await
         .map_err(|error| error.to_string())?
 }

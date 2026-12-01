@@ -271,7 +271,10 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
                 .secrets
                 .set(name, Some(why), false, SecretScope::Project);
         }
-        (Some(name), _) => targets.secrets.set(name, None, false, SecretScope::Shared),
+        (Some(name), _) => {
+            let scope = targets.secrets.default_scope();
+            targets.secrets.set(name, None, false, scope)
+        }
         (None, _) => targets.secrets.ask.set(None),
     }
 }

@@ -75,8 +75,16 @@ impl SecretsState {
             name: None,
             why: None,
             replace: false,
-            scope: SecretScope::Shared,
+            scope: self.default_scope(),
         }));
+    }
+
+    pub fn default_scope(self) -> SecretScope {
+        if self.view.get_untracked().isolated {
+            SecretScope::Project
+        } else {
+            SecretScope::Shared
+        }
     }
 
     pub fn reveal(self, name: String) {
@@ -315,7 +323,7 @@ fn SecretRow(secret: SecretItem, state: SecretsState) -> impl IntoView {
         None => {
             let n = name.clone();
             view! {
-                <button type="button" class="ds-button primary secret-action" on:click=stop(Box::new(move || state.set(n.clone(), None, false, SecretScope::Shared)))>"Set"</button>
+                <button type="button" class="ds-button primary secret-action" on:click=stop(Box::new(move || state.set(n.clone(), None, false, state.default_scope())))>"Set"</button>
             }
             .into_any()
         }
@@ -323,7 +331,7 @@ fn SecretRow(secret: SecretItem, state: SecretsState) -> impl IntoView {
             let n = name.clone();
             view! {
                 <RevealButton state name=name.clone() />
-                <button type="button" class="ds-button secondary secret-action" on:click=stop(Box::new(move || state.keep_env(n.clone(), SecretScope::Shared)))>"Save to Keychain"</button>
+                <button type="button" class="ds-button secondary secret-action" on:click=stop(Box::new(move || state.keep_env(n.clone(), state.default_scope())))>"Save to Keychain"</button>
             }
             .into_any()
         }
@@ -384,11 +392,12 @@ fn unset_text(layer: SecretLayer) -> &'static str {
     }
 }
 
-fn ladder(secret: &SecretItem) -> Vec<Rung> {
+fn ladder(secret: &SecretItem, isolated: bool) -> Vec<Rung> {
     let name = &secret.name;
     let used = secret.in_use;
     let mut rungs: Vec<Rung> = LAYERS
         .into_iter()
+        .filter(|layer| !(isolated && *layer == SecretLayer::Shared))
         .map(|layer| {
             let value = secret.value(layer).cloned();
             let active = used == Some(layer);
@@ -476,7 +485,7 @@ pub fn SecretDetail(state: SecretsState) -> impl IntoView {
                 <section class="secret-section">
                     <h3>"Resolves from"</h3>
                     <ol class="secret-ladder">
-                        {ladder(&secret).into_iter().enumerate().map(|(index, rung)| {
+                        {ladder(&secret, state.view.get().isolated).into_iter().enumerate().map(|(index, rung)| {
                             let drop = name.clone();
                             view! {
                                 <li class:active=rung.active>
@@ -512,7 +521,7 @@ pub fn SecretDetail(state: SecretsState) -> impl IntoView {
                             let set = name.clone();
                             view! {
                                 <p class="secret-hint">{format!("{name} isn't set anywhere graph looks.")}</p>
-                                <button type="button" class="ds-button primary secret-wide" on:click=move |_| state.set(set.clone(), None, false, SecretScope::Shared)>{format!("Set {}", name.clone())}</button>
+                                <button type="button" class="ds-button primary secret-wide" on:click=move |_| state.set(set.clone(), None, false, state.default_scope())>{format!("Set {}", name.clone())}</button>
                             }
                             .into_any()
                         }
@@ -528,7 +537,7 @@ pub fn SecretDetail(state: SecretsState) -> impl IntoView {
                                 }
                                 .into_any(),
                                 None => view! {
-                                    <button type="button" class="ds-button secondary secret-wide" on:click=move |_| state.keep_env(main.clone(), SecretScope::Shared)>"Save to Keychain"</button>
+                                    <button type="button" class="ds-button secondary secret-wide" on:click=move |_| state.keep_env(main.clone(), state.default_scope())>"Save to Keychain"</button>
                                 }
                                 .into_any(),
                             };
@@ -572,8 +581,11 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
         let visible = RwSignal::new(false);
         let error = RwSignal::new(None::<String>);
         let global = state.view.get_untracked().global;
+        let isolated = state.view.get_untracked().isolated;
         let scope = RwSignal::new(if global {
             SecretScope::Shared
+        } else if isolated {
+            SecretScope::Project
         } else {
             ask.scope
         });
@@ -740,7 +752,7 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
                             </button>
                         </div>
                     </div>
-                    {(!global).then(|| view! {
+                    {(!global && !isolated).then(|| view! {
                         <fieldset class="pack-scope secret-scope">
                             <legend>"Location"</legend>
                             {choice(SecretScope::Project, "This project", root.clone())}
@@ -750,6 +762,7 @@ pub fn SecretDialog(state: SecretsState, saved: Callback<String>) -> impl IntoVi
                     <dl class="secret-where">
                         <div><dt>"Saved to"</dt><dd>"macOS Keychain · service "<code class="secret-chip">"graph"</code>" · account "<code class="secret-chip">{account}</code></dd></div>
                         <div><dt>"Used by"</dt><dd>{move || match scope.get() {
+                            SecretScope::Project if isolated => "only this project; it's isolated, so it never reads shared values".to_string(),
                             SecretScope::Project => "only this project; it wins over the shared value".to_string(),
                             SecretScope::Shared => "every project on this Mac that references the name".to_string(),
                         }}</dd></div>
@@ -817,19 +830,30 @@ mod tests {
 
     #[test]
     fn the_ladder_marks_the_rung_in_use_and_offers_removal_per_scope() {
-        let rungs = ladder(&secret(false, true, true));
+        let rungs = ladder(&secret(false, true, true), false);
         assert_eq!(rungs.len(), 4);
         assert!(rungs[1].active);
         assert_eq!(rungs[2].badge.1, "Shadowed");
         assert_eq!(rungs[0].badge.1, "Not set");
         assert_eq!(rungs[1].remove, Some(SecretScope::Project));
         assert_eq!(rungs[2].remove, Some(SecretScope::Shared));
-        assert!(ladder(&secret(false, false, false))[3].active);
-        assert_eq!(ladder(&secret(false, false, true))[1].badge.1, "Not set");
+        assert!(ladder(&secret(false, false, false), false)[3].active);
         assert_eq!(
-            ladder(&secret(true, false, false))[1].badge.1,
+            ladder(&secret(false, false, true), false)[1].badge.1,
+            "Not set"
+        );
+        assert_eq!(
+            ladder(&secret(true, false, false), false)[1].badge.1,
             "Not reached"
         );
+    }
+
+    #[test]
+    fn an_isolated_projects_ladder_has_no_shared_rung() {
+        let rungs = ladder(&secret(false, true, false), true);
+        assert_eq!(rungs.len(), 3);
+        assert!(rungs.iter().all(|rung| rung.title != "Shared"));
+        assert!(rungs[1].active);
     }
 
     #[test]

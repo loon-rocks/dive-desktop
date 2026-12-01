@@ -64,14 +64,19 @@ pub fn load(root: &Path, options: RuntimeOptions) -> Loaded {
         return Loaded::Failed(vec![format!("{} is not a folder", root.display())]);
     }
     let workspace = Workspace::new(root);
-    let opened = Runtime::open(&workspace, options).and_then(|runtime| {
+    let opened = (|| -> anyhow::Result<Runtime> {
+        let mut runtime = Runtime::open(&workspace, options.clone())?;
         if !workspace.is_global() {
+            let had_id = dive_config::project_id(&workspace.layers()).is_some();
             dive_config::ensure_project_id(&workspace.project_dir().join("config.toml"))?;
+            if !had_id {
+                runtime = Runtime::open(&workspace, options)?;
+            }
         }
         Ok(runtime
             .in_project(workspace.project())
             .signing_in_for(&workspace))
-    });
+    })();
     match opened {
         Ok(runtime) => Loaded::Ready(Box::new(runtime)),
         Err(error) => Loaded::Failed(vec![format!("{error:#}")]),

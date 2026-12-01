@@ -805,10 +805,12 @@ fn AddServer(
                             <input type="radio" name="mcp-scope" prop:checked=move || !everywhere.get() on:change=move |_| everywhere.set(false) />
                             <span><b>"This project"</b><span class="mono">{move || state.catalog.get().project_config}</span></span>
                         </label>
-                        <label class="connect-scope" class:checked=move || everywhere.get()>
-                            <input type="radio" name="mcp-scope" prop:checked=move || everywhere.get() on:change=move |_| everywhere.set(true) />
-                            <span><b>"Everywhere"</b><span class="mono">{move || state.catalog.get().global_config}</span></span>
-                        </label>
+                        {move || (!state.catalog.get().isolated).then(|| view! {
+                            <label class="connect-scope" class:checked=move || everywhere.get()>
+                                <input type="radio" name="mcp-scope" prop:checked=move || everywhere.get() on:change=move |_| everywhere.set(true) />
+                                <span><b>"Everywhere"</b><span class="mono">{move || state.catalog.get().global_config}</span></span>
+                            </label>
+                        })}
                     </div>
                 </fieldset>
                 <div class="connect-field">
