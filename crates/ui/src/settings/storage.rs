@@ -4,9 +4,40 @@ use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    Credentials, EntryOrigin, FilesChoice, KeyState, SecretScope, StateBackend, StorageEdit,
-    StorageKey, StorageProbe, StorageView,
+    Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, SecretScope, StateBackend,
+    StorageEdit, StorageKey, StorageProbe, StorageView,
 };
+
+const POSTGRES_URL_NAME: &str = "DIVE_POSTGRES_URL";
+
+fn url_key(view: &StorageView) -> StorageKey {
+    if view.state == StateBackend::Postgres {
+        return view.url.clone();
+    }
+    StorageKey {
+        name: Some(POSTGRES_URL_NAME.to_string()),
+        state: None,
+    }
+}
+
+fn secret_purpose(name: &str, url: &str) -> String {
+    if name == url {
+        format!("The Postgres session store reads {name} to connect.")
+    } else {
+        format!("S3 file storage reads {name} to reach the bucket.")
+    }
+}
+
+fn postgres_result(probe: &PostgresProbe) -> String {
+    match (&probe.error, probe.schema) {
+        (Some(error), _) => error.clone(),
+        (None, Some(schema)) => format!(
+            "Connected in {} ms · schema {schema} · can read and write",
+            probe.millis
+        ),
+        (None, None) => format!("Connected in {} ms", probe.millis),
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct StorageState {
@@ -163,14 +194,35 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
     let probing = RwSignal::new(false);
     let gw = move || view.with(|v| v.global_workspace);
 
+    let pg_probe = RwSignal::new(None::<Result<PostgresProbe, String>>);
+    let pg_probing = RwSignal::new(false);
     let set_secret = Callback::new(move |name: String| {
+        let url = view.with_untracked(|v| v.url.name.clone().unwrap_or_default());
         secrets.set(
             name.clone(),
-            Some(format!("S3 file storage reads {name} to reach the bucket.")),
+            Some(secret_purpose(&name, &url)),
             false,
             SecretScope::Project,
         );
+        pg_probe.set(None);
     });
+    let test_postgres = move |_| {
+        pg_probing.set(true);
+        pg_probe.set(None);
+        spawn_local(async move {
+            pg_probe.set(Some(ipc::probe_postgres().await));
+            pg_probing.set(false);
+        });
+    };
+    let choose_state = move |backend: StateBackend| {
+        draft.update(|d| {
+            d.state = backend;
+            if !d.files.allowed_with(backend) {
+                d.files = FilesChoice::S3;
+            }
+        });
+        pg_probe.set(None);
+    };
     let save = move |_| {
         saving.set(true);
         error.set(None);
@@ -187,6 +239,7 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
         draft.set(view.with_untracked(StorageView::edit));
         error.set(None);
         probe.set(None);
+        pg_probe.set(None);
     };
     let test = move |_| {
         probing.set(true);
@@ -243,9 +296,14 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
             }
             .into_any()
         };
+        let sessions = if v.state == StateBackend::Postgres {
+            view! { <div><span class="k">"Sessions"</span><span class="v">"Postgres"</span><span class="s">"Shared with everyone on the database"</span></div> }.into_any()
+        } else {
+            view! { <div><span class="k">"Sessions"</span><span class="v">{count(u.sessions, "session", "sessions")}</span><span class="s">{format!("{} on disk", size(u.session_bytes))}</span></div> }.into_any()
+        };
         view! {
             <div class="storage-usage">
-                <div><span class="k">"Sessions"</span><span class="v">{count(u.sessions, "session", "sessions")}</span><span class="s">{format!("{} on disk", size(u.session_bytes))}</span></div>
+                {sessions}
                 {files}
             </div>
         }
@@ -279,6 +337,46 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
                 <span>{format!("{names} {verb} set, so generated images and attachments fail until {until}.")}</span>
                 <button type="button" class="ds-button secondary small" on:click=move |_| set_secret.run(first.clone())>"Set secret"</button>
             </div>
+        })
+    };
+
+    let url_banner = move || {
+        let v = view.get();
+        (draft.with(|d| d.state == StateBackend::Postgres) && v.url_missing()).then(|| {
+            let name = v.url.name.clone().unwrap_or_else(|| POSTGRES_URL_NAME.to_string());
+            view! {
+                <div class="storage-banner failed">
+                    <b>"Sessions can't load"</b>
+                    <span>{format!("{name} isn't set, so Dive can't open the session store until it is.")}</span>
+                    <button type="button" class="ds-button secondary small" on:click=move |_| set_secret.run(name.clone())>"Set secret"</button>
+                </div>
+            }
+        })
+    };
+
+    let postgres_form = move || {
+        (draft.with(|d| d.state == StateBackend::Postgres)).then(|| {
+            let saved = move || view.with(|v| v.state == StateBackend::Postgres);
+            let key = view.with(url_key);
+            let ready = saved() && key.state == Some(KeyState::Set);
+            view! {
+                <div class="storage-form">
+                    <KeyField label="Connection URL" key set=set_secret />
+                    <p class="pm-field-note wide">"A role that can read and write sessions, runs, entries, spans and tool_shapes, and delete sessions. Dive never migrates from here: run dive store migrate, or let dive serve do it."</p>
+                    <div class="pm-test wide">
+                        <button type="button" class="ds-button secondary" disabled=move || pg_probing.get() || !ready on:click=test_postgres>
+                            {move || if pg_probing.get() { "Testing…" } else { "Test connection" }}
+                        </button>
+                        {move || match pg_probe.get() {
+                            Some(Ok(p)) if p.ok => Some(view! { <span class="pm-test-ok">{postgres_result(&p)}</span> }.into_any()),
+                            Some(Ok(p)) => Some(view! { <span class="pm-test-bad">{postgres_result(&p)}</span> }.into_any()),
+                            Some(Err(message)) => Some(view! { <span class="pm-test-bad">{message}</span> }.into_any()),
+                            None if !saved() => Some(view! { <span class="pm-field-note">"Save first, then set the URL"</span> }.into_any()),
+                            None => None,
+                        }}
+                    </div>
+                </div>
+            }
         })
     };
 
@@ -348,22 +446,29 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
                 })}
                 <div class="segmented" role="radiogroup" aria-label="Conversations and runs">
                     {StateBackend::CHOICES.into_iter().map(|b| view! {
-                        <button type="button" role="radio" aria-checked=move || (draft.with(|d| d.state) == b).to_string() on:click=move |_| draft.update(|d| d.state = b)>{b.label()}</button>
+                        <button type="button" role="radio" aria-checked=move || (draft.with(|d| d.state) == b).to_string() on:click=move |_| choose_state(b)>{b.label()}</button>
                     }).collect_view()}
                 </div>
-                <p class="hint">"In memory forgets every session when Dive quits. Use it for throwaway workspaces."</p>
+                {url_banner}
+                {postgres_form}
+                <p class="hint">{move || match draft.with(|d| d.state) {
+                    StateBackend::Postgres => "Shared with your team. Your runs hold a lease while they run, so a Mac that sleeps for 30 seconds mid-turn ends that turn as failed.",
+                    _ => "In memory forgets every session when Dive quits. Use it for throwaway workspaces.",
+                }}</p>
             </section>
 
             <section class="storage-group">
                 <div class="storage-group-head"><h3>"Images and attachments"</h3>{move || view! { <Origin origin=view.with(|v| v.files_origin) global_workspace=gw() /> }}</div>
                 <div class="segmented" role="radiogroup" aria-label="Images and attachments">
                     {FilesChoice::CHOICES.into_iter().map(|f| view! {
-                        <button type="button" role="radio" aria-checked=move || (draft.with(|d| d.files) == f).to_string() on:click=move |_| { draft.update(|d| d.files = f); probe.set(None); }>{f.label()}</button>
+                        <button type="button" role="radio" aria-checked=move || (draft.with(|d| d.files) == f).to_string() disabled=move || !f.allowed_with(draft.with(|d| d.state)) on:click=move |_| { draft.update(|d| d.files = f); probe.set(None); }>{f.label()}</button>
                     }).collect_view()}
                 </div>
                 {missing_banner}
                 {s3_form}
-                <p class="hint">{move || if draft.with(|d| d.files == FilesChoice::S3) {
+                <p class="hint">{move || if draft.with(|d| d.state == StateBackend::Postgres) {
+                    "Postgres sessions need a shared bucket so teammates can open each other's images and attachments. On disk and With conversations are unavailable while conversations are in Postgres."
+                } else if draft.with(|d| d.files == FilesChoice::S3) {
                     "Files already saved on this Mac stay there; chats that show them won't find them in the bucket."
                 } else {
                     "Generated images, images from tools and files you attach to chats. With conversations keeps them in the data folder, or in memory when conversations are."
@@ -392,6 +497,50 @@ mod tests {
         assert_eq!(size(18_400_000), "17.5 MB");
         assert_eq!(size(412 * 1024 * 1024), "412 MB");
         assert_eq!(size(3 * 1024 * 1024 * 1024), "3.0 GB");
+    }
+
+    #[test]
+    fn the_postgres_url_reads_set_after_saving_until_postgres_is_saved() {
+        let saved = StorageView {
+            state: StateBackend::Postgres,
+            url: StorageKey {
+                name: Some("TEAM_DB".into()),
+                state: Some(KeyState::Set),
+            },
+            ..StorageView::default()
+        };
+        assert_eq!(url_key(&saved).name.as_deref(), Some("TEAM_DB"));
+        let local = StorageView::default();
+        assert_eq!(url_key(&local).name.as_deref(), Some(POSTGRES_URL_NAME));
+        assert_eq!(url_key(&local).state, None);
+    }
+
+    #[test]
+    fn a_postgres_test_reads_its_schema_or_its_error() {
+        let ok = PostgresProbe {
+            ok: true,
+            millis: 42,
+            schema: Some(2),
+            error: None,
+        };
+        assert_eq!(
+            postgres_result(&ok),
+            "Connected in 42 ms · schema 2 · can read and write"
+        );
+        let refused = PostgresProbe {
+            error: Some("dive_desktop can't insert into entries".into()),
+            ..ok
+        };
+        assert_eq!(
+            postgres_result(&refused),
+            "dive_desktop can't insert into entries"
+        );
+    }
+
+    #[test]
+    fn secrets_are_explained_by_what_reads_them() {
+        assert!(secret_purpose("DIVE_POSTGRES_URL", "DIVE_POSTGRES_URL").contains("Postgres"));
+        assert!(secret_purpose("DIVE_S3_ACCESS_KEY_ID", "DIVE_POSTGRES_URL").contains("S3"));
     }
 
     #[test]

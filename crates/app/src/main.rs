@@ -37,10 +37,10 @@ use bridge::interlocutor::Asks;
 use bridge::runs::Runs;
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, DraftStart, ItemRemoval,
-    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit,
-    PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope,
-    SecretsView, SendResult, SessionSummary, SessionView, Settings, StorageEdit, StorageProbe,
-    StorageView, ToolCatalog, TryResult, WorkspaceState,
+    McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView,
+    PostgresProbe, PriceEdit, PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit,
+    RunEvent, SecretScope, SecretsView, SendResult, SessionSummary, SessionView, Settings,
+    StorageEdit, StorageProbe, StorageView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -753,6 +753,11 @@ async fn probe_storage(shell: State<'_, Shell>, edit: StorageEdit) -> Result<Sto
 }
 
 #[tauri::command]
+async fn probe_postgres(shell: State<'_, Shell>) -> Result<PostgresProbe, String> {
+    Ok(storage::probe_postgres(&shell.root().await).await)
+}
+
+#[tauri::command]
 async fn reveal_data_dir(shell: State<'_, Shell>) -> Result<(), String> {
     let folder = dive_data_dir(&shell).await;
     std::fs::create_dir_all(&folder)
@@ -1092,6 +1097,7 @@ fn main() {
             storage_view,
             save_storage,
             probe_storage,
+            probe_postgres,
             reveal_data_dir,
             pick_data_dir,
             provider_models,

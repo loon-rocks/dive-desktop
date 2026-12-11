@@ -2,13 +2,14 @@ use anyhow::Result;
 use dive_config::{FilesBackend, StorageBackend};
 use dive_runtime::ops::models::{KeyState as OpsKey, Origin};
 use dive_runtime::ops::storage::{
-    self as ops, FilesEdit, FilesEntry, KeyEntry, ACCESS_KEY_NAME, SECRET_KEY_NAME,
+    self as ops, FilesEdit, FilesEntry, KeyEntry, ACCESS_KEY_NAME, POSTGRES_URL_NAME,
+    SECRET_KEY_NAME,
 };
 use dive_runtime::runtime::Workspace;
 use dive_runtime::secrets::Secrets;
 use loon_dive_ipc::{
-    Credentials, EntryOrigin, FilesChoice, KeyState, StateBackend, StorageEdit, StorageKey,
-    StorageProbe, StorageUsage, StorageView,
+    Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, StateBackend, StorageEdit,
+    StorageKey, StorageProbe, StorageUsage, StorageView,
 };
 use std::path::Path;
 
@@ -23,6 +24,7 @@ fn state_backend(backend: StorageBackend) -> StateBackend {
     match backend {
         StorageBackend::File => StateBackend::File,
         StorageBackend::Memory => StateBackend::Memory,
+        StorageBackend::Postgres => StateBackend::Postgres,
     }
 }
 
@@ -30,6 +32,7 @@ fn storage_backend(backend: StateBackend) -> StorageBackend {
     match backend {
         StateBackend::File => StorageBackend::File,
         StateBackend::Memory => StorageBackend::Memory,
+        StateBackend::Postgres => StorageBackend::Postgres,
     }
 }
 
@@ -88,6 +91,8 @@ pub fn view(root: &Path, data_dir: &Path) -> StorageView {
         state: state_backend(view.state),
         state_origin: view.state_origin.map(origin),
         env_override: view.env_override,
+        url: key(view.url.as_ref(), POSTGRES_URL_NAME),
+        url_origin: view.url_origin.map(origin),
         data_dir: view
             .data_dir
             .clone()
@@ -198,8 +203,8 @@ pub fn change(view: &ops::StorageView, edit: &StorageEdit, data_dir: &Path) -> o
         }
         (None, Some(current)) if current.origin == Origin::Global => Some(FilesEdit {
             backend: match state.unwrap_or(view.state) {
-                StorageBackend::File => FilesBackend::File,
                 StorageBackend::Memory => FilesBackend::Memory,
+                StorageBackend::File | StorageBackend::Postgres => FilesBackend::File,
             },
             endpoint: None,
             bucket: None,
@@ -210,8 +215,14 @@ pub fn change(view: &ops::StorageView, edit: &StorageEdit, data_dir: &Path) -> o
         }),
         (files, _) => files,
     };
+    let postgres = edit.state == StateBackend::Postgres;
+    let url = (postgres && (state.is_some() || owned(view.url_origin))).then(|| match &view.url {
+        Some(entry) => reference(entry, POSTGRES_URL_NAME),
+        None => format!("${{{POSTGRES_URL_NAME}}}"),
+    });
     ops::StorageEdit {
         state,
+        url,
         data_dir,
         files,
     }
@@ -238,6 +249,32 @@ pub async fn probe(root: &Path, edit: &StorageEdit) -> StorageProbe {
     StorageProbe {
         ok: probe.ok,
         millis: probe.millis,
+        error: probe.error,
+    }
+}
+
+pub async fn probe_postgres(root: &Path) -> PostgresProbe {
+    let workspace = Workspace::new(root);
+    let secrets = Secrets::system();
+    let view = ops::view(&workspace, &secrets);
+    let Some(url) = view
+        .url
+        .as_ref()
+        .and_then(|entry| entry.value.clone())
+        .filter(|_| view.state == StorageBackend::Postgres)
+    else {
+        return PostgresProbe {
+            ok: false,
+            millis: 0,
+            schema: None,
+            error: Some("Save first, then set the URL".to_string()),
+        };
+    };
+    let probe = ops::probe_postgres(&workspace, &secrets, &url).await;
+    PostgresProbe {
+        ok: probe.ok,
+        millis: probe.millis,
+        schema: probe.schema,
         error: probe.error,
     }
 }
@@ -283,6 +320,8 @@ mod tests {
             state: StorageBackend::File,
             state_origin: None,
             env_override: None,
+            url: None,
+            url_origin: None,
             data_dir: None,
             data_dir_origin: None,
             files: None,
@@ -377,5 +416,56 @@ mod tests {
         assert_eq!(kept.data_dir.as_deref(), Some("~/elsewhere"));
         edit.data_dir = "  ".into();
         assert_eq!(change(&view, &edit, Path::new("/data")).data_dir, None);
+    }
+
+    #[test]
+    fn choosing_postgres_writes_the_backend_and_the_default_url_reference() {
+        let view = base();
+        let mut edit = edit_of(&view);
+        edit.state = StateBackend::Postgres;
+        edit.files = FilesChoice::S3;
+        edit.bucket = Some("b".into());
+        let change = change(&view, &edit, Path::new("/data"));
+        assert_eq!(change.state, Some(StorageBackend::Postgres));
+        assert_eq!(change.url.as_deref(), Some("${DIVE_POSTGRES_URL}"));
+    }
+
+    #[test]
+    fn an_inherited_postgres_url_is_left_to_its_layer_and_a_custom_name_is_kept() {
+        let mut view = base();
+        view.state = StorageBackend::Postgres;
+        view.state_origin = Some(Origin::Global);
+        view.url = Some(key_entry(Some("${TEAM_DB}")));
+        view.url_origin = Some(Origin::Global);
+        view.files = Some(s3_entry(Origin::Global));
+        let edit = edit_of(&view);
+        let change = change(&view, &edit, Path::new("/data"));
+        assert_eq!(change.state, None);
+        assert_eq!(change.url, None);
+        view.state_origin = Some(Origin::Workspace);
+        let change = super::change(&view, &edit, Path::new("/data"));
+        assert_eq!(change.url.as_deref(), Some("${TEAM_DB}"));
+    }
+
+    #[test]
+    fn leaving_postgres_drops_the_url_from_the_project() {
+        let mut view = base();
+        view.state = StorageBackend::Postgres;
+        view.state_origin = Some(Origin::Workspace);
+        view.url = Some(key_entry(Some("${DIVE_POSTGRES_URL}")));
+        view.url_origin = Some(Origin::Workspace);
+        let mut edit = edit_of(&view);
+        edit.state = StateBackend::File;
+        let change = change(&view, &edit, Path::new("/data"));
+        assert_eq!(change.state, Some(StorageBackend::File));
+        assert_eq!(change.url, None);
+    }
+
+    #[tokio::test]
+    async fn testing_postgres_before_saving_it_asks_for_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let probe = probe_postgres(dir.path()).await;
+        assert!(!probe.ok);
+        assert_eq!(probe.error.as_deref(), Some("Save first, then set the URL"));
     }
 }

@@ -1,9 +1,9 @@
 use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
-    ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PriceEdit, PricesFetched,
-    ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope, SecretsView,
-    SendResult, SessionSummary, SessionView, Settings, ShotScript, ShotTheme, StorageEdit,
-    StorageProbe, StorageView, Theme, ToolCatalog, TryResult, WorkspaceState,
+    ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PostgresProbe, PriceEdit,
+    PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope,
+    SecretsView, SendResult, SessionSummary, SessionView, Settings, ShotScript, ShotTheme,
+    StorageEdit, StorageProbe, StorageView, Theme, ToolCatalog, TryResult, WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -632,6 +632,10 @@ pub async fn save_storage(edit: &StorageEdit) -> Result<StorageView, String> {
 
 pub async fn probe_storage(edit: &StorageEdit) -> Result<StorageProbe, String> {
     invoke("probe_storage", &StorageArgs { edit }).await
+}
+
+pub async fn probe_postgres() -> Result<PostgresProbe, String> {
+    invoke("probe_postgres", &NoArgs {}).await
 }
 
 pub async fn reveal_data_dir() -> Result<(), String> {

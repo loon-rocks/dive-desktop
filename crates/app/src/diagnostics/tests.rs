@@ -248,6 +248,7 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
                 trace_id: None,
                 plan: None,
                 synthetic: false,
+                catalog: None,
             },
         })
         .await

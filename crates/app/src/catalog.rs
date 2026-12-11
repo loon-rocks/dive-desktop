@@ -23,6 +23,7 @@ pub fn agent_scope(context: &ListContext, doc: &AgentDoc) -> Scope {
         AgentSource::Builtin => Scope::Builtin,
         AgentSource::Pack { .. } => Scope::Pack,
         AgentSource::File(path) => scope(context.scope_of_path(path)),
+        AgentSource::Catalog { .. } => Scope::Global,
     }
 }
 

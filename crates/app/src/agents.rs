@@ -31,6 +31,7 @@ pub fn info(runtime: &Runtime, context: &ListContext, doc: &AgentDoc) -> AgentIn
             official_pack(runtime, &source.name),
             Some(path.clone()),
         ),
+        AgentSource::Catalog { .. } => (Origin::User, doc.source.describe(), false, None),
     };
     let yaml = path
         .as_ref()

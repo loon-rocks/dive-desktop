@@ -55,8 +55,8 @@ pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, 
 pub use settings::{Onboarding, Settings, ThemeChoice};
 pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};
 pub use storage::{
-    Credentials, FilesChoice, StateBackend, StorageEdit, StorageKey, StorageProbe, StorageUsage,
-    StorageView,
+    Credentials, FilesChoice, PostgresProbe, StateBackend, StorageEdit, StorageKey, StorageProbe,
+    StorageUsage, StorageView,
 };
 pub use themes::{
     builtin_themes, hex_from_css, is_builtin_theme, is_hex, Theme, ThemeColors, ThemeMode,

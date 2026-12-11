@@ -7,15 +7,21 @@ pub enum StateBackend {
     #[default]
     File,
     Memory,
+    Postgres,
 }
 
 impl StateBackend {
-    pub const CHOICES: [StateBackend; 2] = [StateBackend::File, StateBackend::Memory];
+    pub const CHOICES: [StateBackend; 3] = [
+        StateBackend::File,
+        StateBackend::Memory,
+        StateBackend::Postgres,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             StateBackend::File => "On disk",
             StateBackend::Memory => "In memory",
+            StateBackend::Postgres => "Postgres",
         }
     }
 }
@@ -31,6 +37,10 @@ pub enum FilesChoice {
 }
 
 impl FilesChoice {
+    pub fn allowed_with(self, state: StateBackend) -> bool {
+        state != StateBackend::Postgres || matches!(self, FilesChoice::Memory | FilesChoice::S3)
+    }
+
     pub const CHOICES: [FilesChoice; 4] = [
         FilesChoice::Follow,
         FilesChoice::File,
@@ -93,6 +103,8 @@ pub struct StorageView {
     pub state: StateBackend,
     pub state_origin: Option<EntryOrigin>,
     pub env_override: Option<String>,
+    pub url: StorageKey,
+    pub url_origin: Option<EntryOrigin>,
     pub data_dir: String,
     pub data_dir_origin: Option<EntryOrigin>,
     pub files: FilesChoice,
@@ -110,13 +122,18 @@ pub struct StorageView {
 
 impl StorageView {
     pub fn missing_keys(&self) -> usize {
+        let url = usize::from(self.url_missing());
         if self.files != FilesChoice::S3 || self.credentials != Credentials::Keychain {
-            return 0;
+            return url;
         }
-        [&self.access_key, &self.secret_key]
+        url + [&self.access_key, &self.secret_key]
             .into_iter()
             .filter(|key| key.state == Some(KeyState::Missing))
             .count()
+    }
+
+    pub fn url_missing(&self) -> bool {
+        self.state == StateBackend::Postgres && self.url.state == Some(KeyState::Missing)
     }
 
     pub fn edit(&self) -> StorageEdit {
@@ -144,6 +161,14 @@ pub struct StorageEdit {
     pub region: Option<String>,
     pub prefix: Option<String>,
     pub credentials: Credentials,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PostgresProbe {
+    pub ok: bool,
+    pub millis: u64,
+    pub schema: Option<i64>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -182,6 +207,37 @@ mod tests {
             ..s3(Credentials::Keychain)
         };
         assert_eq!(local.missing_keys(), 0);
+    }
+
+    #[test]
+    fn an_unset_postgres_url_counts_as_missing_only_while_postgres_is_saved() {
+        let url = StorageKey {
+            name: Some("DIVE_POSTGRES_URL".into()),
+            state: Some(KeyState::Missing),
+        };
+        let postgres = StorageView {
+            state: StateBackend::Postgres,
+            url: url.clone(),
+            ..StorageView::default()
+        };
+        assert_eq!(postgres.missing_keys(), 1);
+        let local = StorageView {
+            url,
+            ..StorageView::default()
+        };
+        assert_eq!(local.missing_keys(), 0);
+    }
+
+    #[test]
+    fn postgres_keeps_files_in_s3_or_memory_only() {
+        let allowed: Vec<FilesChoice> = FilesChoice::CHOICES
+            .into_iter()
+            .filter(|choice| choice.allowed_with(StateBackend::Postgres))
+            .collect();
+        assert_eq!(allowed, vec![FilesChoice::Memory, FilesChoice::S3]);
+        assert!(FilesChoice::CHOICES
+            .into_iter()
+            .all(|choice| choice.allowed_with(StateBackend::File)));
     }
 
     #[test]

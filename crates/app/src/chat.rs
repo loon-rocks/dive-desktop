@@ -965,6 +965,7 @@ pub fn agents(runtime: &Runtime) -> Vec<AgentSummary> {
                 AgentSource::Builtin => "Built-in".to_string(),
                 AgentSource::File(path) => crate::workspace::abbreviate(path),
                 AgentSource::Pack { source, .. } => format!("{} pack", source.name),
+                AgentSource::Catalog { .. } => doc.source.describe(),
             },
         })
         .collect();
@@ -1644,6 +1645,7 @@ mod tests {
                     trace_id: None,
                     plan: None,
                     synthetic: false,
+                    catalog: None,
                 }),
             )
         };
