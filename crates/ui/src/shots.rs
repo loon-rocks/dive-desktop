@@ -68,11 +68,17 @@ pub fn staged(base: &Settings, shot: &Shot, theme: Option<ShotTheme>) -> Setting
             None => base.theme,
         },
         light_theme: match theme {
-            Some(_) => DEFAULT_LIGHT_THEME.to_string(),
+            Some(_) => shot
+                .light_theme
+                .clone()
+                .unwrap_or_else(|| DEFAULT_LIGHT_THEME.to_string()),
             None => base.light_theme.clone(),
         },
         dark_theme: match theme {
-            Some(_) => DEFAULT_DARK_THEME.to_string(),
+            Some(_) => shot
+                .dark_theme
+                .clone()
+                .unwrap_or_else(|| DEFAULT_DARK_THEME.to_string()),
             None => base.dark_theme.clone(),
         },
         left_pane: shot.left_pane.unwrap_or(base.left_pane),

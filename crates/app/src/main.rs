@@ -12,6 +12,7 @@ mod draft;
 mod edit;
 mod events;
 mod files;
+mod glass;
 mod log;
 #[cfg(unix)]
 mod login_path;
@@ -1036,6 +1037,7 @@ fn main() {
             let offer_web_pack = !current.installed_web_pack;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(settings::window_theme(current.theme));
+                glass::apply(&window);
             }
             themes::watch(app.handle().clone(), themes::folder(&data_dir));
             app.manage(AppSettings {

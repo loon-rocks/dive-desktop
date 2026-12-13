@@ -196,9 +196,14 @@ pub async fn shot_capture(
     shots: State<'_, Shots>,
     file: String,
 ) -> Result<String, String> {
-    let png = crate::snapshot::png(&window).await?;
     let path = shots.out.join(&file);
-    std::fs::write(&path, png).map_err(|error| format!("writing {}: {error}", path.display()))?;
+    if std::env::var_os("LOON_DIVE_SHOTS_NATIVE").is_some() {
+        crate::snapshot::window_png(&window, &path)?;
+    } else {
+        let png = crate::snapshot::png(&window).await?;
+        std::fs::write(&path, png)
+            .map_err(|error| format!("writing {}: {error}", path.display()))?;
+    }
     println!("shot {}", path.display());
     Ok(path.display().to_string())
 }

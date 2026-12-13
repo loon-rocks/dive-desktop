@@ -56,3 +56,28 @@ pub async fn png(window: &tauri::WebviewWindow) -> Result<Vec<u8>, String> {
         .await
         .map_err(|_| "the snapshot never finished".to_string())?
 }
+
+#[cfg(target_os = "macos")]
+pub fn window_png(window: &tauri::WebviewWindow, path: &std::path::Path) -> Result<(), String> {
+    use objc2_app_kit::NSWindow;
+
+    let ns_window = window.ns_window().map_err(|error| error.to_string())?;
+    let number = unsafe { &*ns_window.cast::<NSWindow>() }.windowNumber();
+    let status = std::process::Command::new("screencapture")
+        .arg("-x")
+        .arg("-o")
+        .arg(format!("-l{number}"))
+        .arg(path)
+        .status()
+        .map_err(|error| format!("running screencapture: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("screencapture failed with {status}"))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn window_png(_: &tauri::WebviewWindow, _: &std::path::Path) -> Result<(), String> {
+    Err("screenshots need macOS".to_string())
+}

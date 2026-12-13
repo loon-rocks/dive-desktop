@@ -58,6 +58,10 @@ pub struct Shot {
     #[serde(default)]
     pub expand: bool,
     #[serde(default)]
+    pub light_theme: Option<String>,
+    #[serde(default)]
+    pub dark_theme: Option<String>,
+    #[serde(default)]
     pub width: Option<u32>,
     #[serde(default)]
     pub height: Option<u32>,

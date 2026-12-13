@@ -58,6 +58,10 @@
   --mix-wash: 3%;
   --mix-line: 50%;
   --mix-accent-text: 100%;
+  --mix-glass: 75%;
+  --mix-content: 100%;
+  --mix-content-surface: 100%;
+  --mix-detail: 100%;
   --mix-field: 0%;
   --mix-start: 45%;
   --mix-border-soft: 55%;
@@ -106,6 +110,10 @@
   --mix-wash: 15%;
   --mix-line: 45%;
   --mix-accent-text: 74%;
+  --mix-glass: 100%;
+  --mix-content: 83%;
+  --mix-content-surface: 0%;
+  --mix-detail: 0%;
   --mix-field: 55%;
   --mix-start: 0%;
   --mix-border-soft: 70%;
@@ -118,6 +126,9 @@
   --ink-2: color-mix(in srgb, var(--ink) 55%, var(--muted));
   --faint: color-mix(in srgb, var(--border) 35%, var(--muted));
   --accent-text: color-mix(in srgb, var(--accent) var(--mix-accent-text), var(--ink));
+  --glass: color-mix(in srgb, color-mix(in srgb, var(--ground) var(--mix-glass), var(--border)) 82%, transparent);
+  --content: color-mix(in srgb, color-mix(in srgb, var(--surface) var(--mix-content-surface), var(--ground)) var(--mix-content), #000000);
+  --detail-bg: color-mix(in srgb, var(--pane) var(--mix-detail), var(--content));
   --danger-tint: color-mix(in srgb, var(--danger) var(--mix-tint), var(--surface));
   --agent-tint: color-mix(in srgb, var(--agent) var(--mix-tint), var(--surface));
   --image-tint: color-mix(in srgb, var(--image) var(--mix-tint), var(--surface));

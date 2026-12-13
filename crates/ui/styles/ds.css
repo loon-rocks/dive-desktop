@@ -947,7 +947,7 @@
   width: 52px;
   padding: 12px 8px;
   border-left: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--glass);
 }
 
 .view-rail-button {

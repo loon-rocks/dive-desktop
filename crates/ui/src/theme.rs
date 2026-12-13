@@ -59,9 +59,12 @@ pub const FIXED: [&str; 21] = [
     "shadow-modal",
 ];
 
-pub const DERIVED: [&str; 42] = [
+pub const DERIVED: [&str; 45] = [
     "nav",
     "nav-border",
+    "glass",
+    "content",
+    "detail-bg",
     "ink-2",
     "faint",
     "accent-text",

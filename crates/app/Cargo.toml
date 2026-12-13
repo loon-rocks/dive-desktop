@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 loon-dive-ipc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.12", features = [] }
+tauri = { version = "2.12", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 dive-runtime = { git = "https://github.com/loon-rocks/dive", branch = "main" }
 dive-config = { git = "https://github.com/loon-rocks/dive", branch = "main" }
@@ -39,8 +39,9 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSError", "NSString"] }
-objc2-app-kit = { version = "0.3", features = ["NSImage", "NSImageRep", "NSBitmapImageRep"] }
+objc2-app-kit = { version = "0.3", features = ["NSImage", "NSImageRep", "NSBitmapImageRep", "NSResponder", "NSWindow"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKSnapshotConfiguration", "block2", "objc2-app-kit"] }
+window-vibrancy = "0.8"
 
 [dev-dependencies]
 tempfile = "3"
