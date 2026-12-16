@@ -242,6 +242,8 @@ async fn a_snapshot_of_a_real_workspace_carries_items_but_no_message_text() {
             kind: dive_core::SessionKind::Chat,
             holder: "test".into(),
             token_expires_at: None,
+            resumable: false,
+            token: None,
             started: dive_core::store::RunStarted {
                 input: json!(SENTINEL),
                 identity,

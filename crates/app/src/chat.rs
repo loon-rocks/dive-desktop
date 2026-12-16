@@ -378,7 +378,10 @@ pub fn entries(
             EntryBody::RunStarted(_) => run_start = views.len(),
             EntryBody::RunEnded(ended) => {
                 subagents.ended();
-                if ended.status == RunStatus::Completed {
+                if matches!(
+                    ended.status,
+                    RunStatus::Completed | RunStatus::Queued | RunStatus::Suspended
+                ) {
                     continue;
                 }
                 let mut index = 0;
@@ -1631,6 +1634,37 @@ mod tests {
             }
         ));
         assert!(matches!(&views[1], EntryView::Agent { text, .. } if text == "Moving on."));
+    }
+
+    #[test]
+    fn a_queued_or_suspended_run_keeps_its_pending_call_and_shows_no_failure() {
+        for status in [
+            dive_core::store::RunStatus::Queued,
+            dive_core::store::RunStatus::Suspended,
+        ] {
+            let session = vec![
+                entry(0, "user", message(ChatMessage::user("look it up"))),
+                entry(1, "chat", calls(vec![("t1", "lookup", json!({}))])),
+                run_ended(2, dive_core::store::RunEnded::new(status)),
+            ];
+            let views = entries(&session, "chat", &BTreeMap::new(), &BTreeMap::new());
+            assert!(
+                views.iter().any(|view| matches!(
+                    view,
+                    EntryView::Tool {
+                        state: ToolCallState::Pending,
+                        ..
+                    }
+                )),
+                "{status:?}: {views:?}"
+            );
+            assert!(
+                !views
+                    .iter()
+                    .any(|view| matches!(view, EntryView::Failed { .. })),
+                "{status:?}: {views:?}"
+            );
+        }
     }
 
     #[test]
