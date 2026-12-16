@@ -13,6 +13,7 @@ out="${2:-$target/shots}"
 
 config='{"build":{"frontendDist":"../../target/ui-shots","beforeBuildCommand":{"script":"trunk build --release --dist ../../target/ui-shots","cwd":"../ui"}}}'
 (cd "$root/crates/app" && cargo tauri build --debug --no-bundle --config "$config")
+rm -f "$target/debug/loon-dive-shots"
 cp "$target/debug/loon-dive" "$target/debug/loon-dive-shots"
 rm -f "$out"/*.png
 mkdir -p "$out"
