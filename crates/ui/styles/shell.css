@@ -1057,6 +1057,59 @@ body {
   background: var(--raised);
 }
 
+.sessions-filter {
+  width: auto;
+  min-width: 28px;
+  height: 28px;
+  gap: 4px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sessions-filter.on {
+  color: var(--accent-text);
+}
+
+.sessions-scope {
+  margin: -4px 0 0;
+  padding: 0 10px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessions-dialog .pm-field-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.sessions-dialog-from {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.sessions-dialog-from label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sessions-dialog-gap {
+  flex: 1;
+}
+
 .sessions-list {
   display: flex;
   flex-direction: column;
@@ -1540,6 +1593,23 @@ body {
   gap: 8px;
   max-width: 720px;
   margin: 0 auto;
+}
+
+.composer-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.composer-note b {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .composer-error {

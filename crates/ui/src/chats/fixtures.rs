@@ -478,12 +478,14 @@ fn session(lines: Vec<Line>) -> SessionView {
             updated_at: at,
             owner: "front_desk".into(),
             active: DRAFTER.into(),
+            ..SessionSummary::default()
         },
         entries,
         usage: Vec::new(),
         attachments: Vec::new(),
         editable: Default::default(),
         spans: trace.finish(at),
+        live: None,
     }
 }
 

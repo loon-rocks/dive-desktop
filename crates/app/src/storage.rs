@@ -1,5 +1,6 @@
 use anyhow::Result;
 use dive_config::{FilesBackend, StorageBackend};
+use dive_runtime::ops::models::Layers;
 use dive_runtime::ops::models::{KeyState as OpsKey, Origin};
 use dive_runtime::ops::storage::{
     self as ops, FilesEdit, FilesEntry, KeyEntry, ACCESS_KEY_NAME, POSTGRES_URL_NAME,
@@ -8,10 +9,121 @@ use dive_runtime::ops::storage::{
 use dive_runtime::runtime::Workspace;
 use dive_runtime::secrets::Secrets;
 use loon_dive_ipc::{
-    Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, StateBackend, StorageEdit,
-    StorageKey, StorageProbe, StorageUsage, StorageView,
+    Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, RunIdentity, StateBackend,
+    StorageEdit, StorageIdentity, StorageKey, StorageProbe, StorageUsage, StorageView,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+const IDENTITY: &str = "identity";
+const IDENTITY_KEYS: [&str; 4] = ["user", "tenant", "deployment", "environment"];
+const DESKTOP_DEPLOYMENT: &str = "desktop";
+
+fn identity_paths(layers: &Layers) -> Vec<(PathBuf, Origin)> {
+    if layers.global_workspace || layers.isolated {
+        vec![(layers.file.clone(), Origin::Workspace)]
+    } else {
+        vec![
+            (layers.global.clone(), Origin::Global),
+            (layers.file.clone(), Origin::Workspace),
+        ]
+    }
+}
+
+fn identity_value(identity: &StorageIdentity, key: &str) -> Option<String> {
+    match key {
+        "user" => identity.user.clone(),
+        "tenant" => identity.tenant.clone(),
+        "deployment" => identity.deployment.clone(),
+        _ => identity.environment.clone(),
+    }
+}
+
+fn set_identity_value(identity: &mut StorageIdentity, key: &str, value: Option<String>) {
+    match key {
+        "user" => identity.user = value,
+        "tenant" => identity.tenant = value,
+        "deployment" => identity.deployment = value,
+        _ => identity.environment = value,
+    }
+}
+
+pub fn read_identity(layers: &Layers) -> (StorageIdentity, Option<EntryOrigin>) {
+    let mut identity = StorageIdentity::default();
+    let mut found = None;
+    for (path, layer) in identity_paths(layers) {
+        let Some(table) = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+        else {
+            continue;
+        };
+        let Some(section) = table.get(IDENTITY).and_then(toml::Value::as_table) else {
+            continue;
+        };
+        for key in IDENTITY_KEYS {
+            if let Some(value) = section.get(key).and_then(toml::Value::as_str) {
+                set_identity_value(&mut identity, key, trimmed(&Some(value.to_string())));
+                found = Some(origin(layer));
+            }
+        }
+    }
+    (identity, found)
+}
+
+pub fn identity_defaults() -> RunIdentity {
+    let local = dive_runtime::identity::local(
+        &dive_config::IdentityConfig::default(),
+        DESKTOP_DEPLOYMENT,
+        std::env::var("USER").ok(),
+        dive_runtime::identity::hostname,
+    );
+    crate::sessions::identity(&local)
+}
+
+pub fn identity_changes(
+    shown: &StorageIdentity,
+    edit: &StorageIdentity,
+) -> Vec<(&'static str, Option<String>)> {
+    IDENTITY_KEYS
+        .into_iter()
+        .filter_map(|key| {
+            let wanted = trimmed(&identity_value(edit, key));
+            (wanted != trimmed(&identity_value(shown, key))).then_some((key, wanted))
+        })
+        .collect()
+}
+
+fn write_identity(file: &Path, changes: &[(&'static str, Option<String>)]) -> Result<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut doc: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|error| anyhow::anyhow!("parsing {}: {error}", file.display()))?;
+    let section = doc
+        .entry(IDENTITY)
+        .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
+        .as_table_mut()
+        .ok_or_else(|| anyhow::anyhow!("[{IDENTITY}] must be a table"))?;
+    for (key, value) in changes {
+        match value {
+            Some(value) => {
+                section.insert(key, toml_edit::value(value.as_str()));
+            }
+            None => {
+                section.remove(key);
+            }
+        }
+    }
+    if section.is_empty() {
+        doc.remove(IDENTITY);
+    }
+    let temp = file.with_extension("toml.tmp");
+    std::fs::write(&temp, doc.to_string())?;
+    std::fs::rename(&temp, file)?;
+    Ok(())
+}
 
 fn origin(origin: Origin) -> EntryOrigin {
     match origin {
@@ -77,6 +189,7 @@ fn uses_keys(files: Option<&FilesEntry>) -> bool {
 pub fn view(root: &Path, data_dir: &Path) -> StorageView {
     let workspace = Workspace::new(root);
     let view = ops::view(&workspace, &Secrets::system());
+    let (identity, identity_origin) = read_identity(&Layers::of(&workspace));
     let files = view.files.as_ref();
     let choice = files_choice(files);
     let credentials = if choice == FilesChoice::S3 && !uses_keys(files) {
@@ -109,6 +222,9 @@ pub fn view(root: &Path, data_dir: &Path) -> StorageView {
         secret_key: key(files.map(|files| &files.secret_access_key), SECRET_KEY_NAME),
         usage: usage(data_dir),
         problems: view.problems,
+        identity,
+        identity_origin,
+        identity_defaults: identity_defaults(),
     }
 }
 
@@ -229,9 +345,15 @@ pub fn change(view: &ops::StorageView, edit: &StorageEdit, data_dir: &Path) -> o
 }
 
 pub fn save(root: &Path, data_dir: &Path, edit: &StorageEdit) -> Result<()> {
+    if edit.identity.incomplete_for(edit.state) {
+        anyhow::bail!("Postgres needs a user and a tenant under Identity");
+    }
     let workspace = Workspace::new(root);
     let view = ops::view(&workspace, &Secrets::system());
-    ops::save(&workspace, &change(&view, edit, data_dir))
+    ops::save(&workspace, &change(&view, edit, data_dir))?;
+    let layers = Layers::of(&workspace);
+    let (shown, _) = read_identity(&layers);
+    write_identity(&layers.file, &identity_changes(&shown, &edit.identity))
 }
 
 pub async fn probe(root: &Path, edit: &StorageEdit) -> StorageProbe {
@@ -459,6 +581,66 @@ mod tests {
         let change = change(&view, &edit, Path::new("/data"));
         assert_eq!(change.state, Some(StorageBackend::File));
         assert_eq!(change.url, None);
+    }
+
+    fn layers(dir: &Path) -> Layers {
+        Layers {
+            global: dir.join("global.toml"),
+            file: dir.join("project.toml"),
+            global_workspace: false,
+            isolated: false,
+            load_paths: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn identity_reads_through_the_layers_and_writes_only_what_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let layers = layers(dir.path());
+        std::fs::write(
+            &layers.global,
+            "version = 10\n[identity]\nuser = \"ada@example.com\"\ntenant = \"acme\"\n",
+        )
+        .unwrap();
+        std::fs::write(&layers.file, "version = 10\n").unwrap();
+        let (shown, origin) = read_identity(&layers);
+        assert_eq!(shown.user.as_deref(), Some("ada@example.com"));
+        assert_eq!(origin, Some(EntryOrigin::Global));
+        let mut edit = shown.clone();
+        edit.environment = Some(" staging ".into());
+        let changes = identity_changes(&shown, &edit);
+        assert_eq!(changes, vec![("environment", Some("staging".to_string()))]);
+        write_identity(&layers.file, &changes).unwrap();
+        let text = std::fs::read_to_string(&layers.file).unwrap();
+        assert!(text.contains("environment = \"staging\""), "{text}");
+        assert!(!text.contains("ada@example.com"), "{text}");
+        let (read, origin) = read_identity(&layers);
+        assert_eq!(read.environment.as_deref(), Some("staging"));
+        assert_eq!(read.tenant.as_deref(), Some("acme"));
+        assert_eq!(origin, Some(EntryOrigin::Workspace));
+        write_identity(&layers.file, &[("environment", None)]).unwrap();
+        assert!(!std::fs::read_to_string(&layers.file)
+            .unwrap()
+            .contains("[identity]"));
+    }
+
+    #[test]
+    fn saving_postgres_without_a_user_or_tenant_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let edit = StorageEdit {
+            state: StateBackend::Postgres,
+            ..StorageEdit::default()
+        };
+        let error = save(dir.path(), dir.path(), &edit).unwrap_err();
+        assert!(error.to_string().contains("user and a tenant"), "{error}");
+    }
+
+    #[test]
+    fn desktop_runs_default_to_the_desktop_deployment_and_local_environment() {
+        let defaults = identity_defaults();
+        assert_eq!(defaults.deployment, "desktop");
+        assert_eq!(defaults.environment, "local");
+        assert_eq!(defaults.tenant, "local");
     }
 
     #[tokio::test]

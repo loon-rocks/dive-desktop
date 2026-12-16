@@ -58,6 +58,8 @@ pub fn App() -> impl IntoView {
     let settings_tab = RwSignal::new(Tab::General);
     let secrets = SecretsState::new(toasts);
     provide_context(secrets);
+    let store_problem = crate::settings::storage::StoreProblem(RwSignal::new(None));
+    provide_context(store_problem);
     let models = crate::settings::models::ModelsState::new();
     let themes = theme::ThemesState::new();
     themes.reload();
@@ -103,6 +105,14 @@ pub fn App() -> impl IntoView {
     Effect::new(move |previous: Option<Option<String>>| {
         let root = workspace.get().map(|state| state.current.root);
         if root.is_some() && previous.flatten() != root {
+            spawn_local(async move {
+                let problem = crate::settings::storage::store_problem().await;
+                if problem.is_some() {
+                    settings_tab.set(Tab::Storage);
+                    current.set(Section::Settings);
+                }
+                store_problem.0.set(problem);
+            });
             chats.reload();
             agents.reload();
             plans.reload();

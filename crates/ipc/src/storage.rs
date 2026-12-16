@@ -84,6 +84,22 @@ pub struct StorageKey {
     pub state: Option<KeyState>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageIdentity {
+    pub user: Option<String>,
+    pub tenant: Option<String>,
+    pub deployment: Option<String>,
+    pub environment: Option<String>,
+}
+
+impl StorageIdentity {
+    pub fn incomplete_for(&self, state: StateBackend) -> bool {
+        let blank = |value: &Option<String>| value.as_deref().is_none_or(|v| v.trim().is_empty());
+        state == StateBackend::Postgres && (blank(&self.user) || blank(&self.tenant))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StorageUsage {
@@ -118,6 +134,9 @@ pub struct StorageView {
     pub secret_key: StorageKey,
     pub usage: StorageUsage,
     pub problems: Vec<String>,
+    pub identity: StorageIdentity,
+    pub identity_origin: Option<EntryOrigin>,
+    pub identity_defaults: crate::RunIdentity,
 }
 
 impl StorageView {
@@ -146,6 +165,7 @@ impl StorageView {
             region: self.region.clone(),
             prefix: self.prefix.clone(),
             credentials: self.credentials,
+            identity: self.identity.clone(),
         }
     }
 }
@@ -161,6 +181,7 @@ pub struct StorageEdit {
     pub region: Option<String>,
     pub prefix: Option<String>,
     pub credentials: Credentials,
+    pub identity: StorageIdentity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -226,6 +247,22 @@ mod tests {
             ..StorageView::default()
         };
         assert_eq!(local.missing_keys(), 0);
+    }
+
+    #[test]
+    fn postgres_needs_a_user_and_a_tenant() {
+        let named = StorageIdentity {
+            user: Some("ada@example.com".into()),
+            tenant: Some("acme".into()),
+            ..StorageIdentity::default()
+        };
+        assert!(!named.incomplete_for(StateBackend::Postgres));
+        let unnamed = StorageIdentity {
+            tenant: Some("  ".into()),
+            ..named
+        };
+        assert!(unnamed.incomplete_for(StateBackend::Postgres));
+        assert!(!unnamed.incomplete_for(StateBackend::File));
     }
 
     #[test]

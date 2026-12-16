@@ -275,12 +275,14 @@ fn session(title: &str, lines: Vec<Line>) -> SessionView {
             updated_at: at,
             owner: EDITOR.into(),
             active: EDITOR.into(),
+            ..SessionSummary::default()
         },
         entries,
         usage: Vec::new(),
         attachments: Vec::new(),
         editable: Default::default(),
         spans: trace.finish(at),
+        live: None,
     }
 }
 
@@ -301,6 +303,7 @@ fn source() -> Option<SessionSummary> {
         updated_at: START - 600_000,
         owner: "chat".into(),
         active: "chat".into(),
+        ..SessionSummary::default()
     })
 }
 

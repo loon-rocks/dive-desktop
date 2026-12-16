@@ -5,8 +5,52 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
     Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, SecretScope, StateBackend,
-    StorageEdit, StorageKey, StorageProbe, StorageView,
+    StorageEdit, StorageIdentity, StorageKey, StorageProbe, StorageView,
 };
+
+#[derive(Clone, Copy)]
+pub struct StoreProblem(pub RwSignal<Option<String>>);
+
+pub const IDENTITY_NEEDED: &str = "Postgres needs a user and a tenant under Identity.";
+
+pub fn store_problem_of(view: &StorageView, probe: Option<&PostgresProbe>) -> Option<String> {
+    let postgres = match view.env_override.as_deref() {
+        Some(backend) => backend == "postgres",
+        None => view.state == StateBackend::Postgres,
+    };
+    if !postgres {
+        return None;
+    }
+    if view.url_missing() {
+        let name = view
+            .url
+            .name
+            .clone()
+            .unwrap_or_else(|| POSTGRES_URL_NAME.to_string());
+        return Some(format!("{name} isn't set."));
+    }
+    if view.identity.incomplete_for(StateBackend::Postgres) {
+        return Some(IDENTITY_NEEDED.to_string());
+    }
+    probe.filter(|probe| !probe.ok).map(|probe| {
+        probe
+            .error
+            .clone()
+            .unwrap_or_else(|| "the database didn't answer".to_string())
+    })
+}
+
+pub async fn store_problem() -> Option<String> {
+    let view = ipc::storage_view().await.ok()?;
+    if let Some(problem) = store_problem_of(&view, None) {
+        return Some(problem);
+    }
+    if view.state != StateBackend::Postgres {
+        return None;
+    }
+    let probe = ipc::probe_postgres().await.ok()?;
+    store_problem_of(&view, Some(&probe))
+}
 
 const POSTGRES_URL_NAME: &str = "DIVE_POSTGRES_URL";
 
@@ -178,8 +222,68 @@ fn KeyField(label: &'static str, key: StorageKey, set: Callback<String>) -> impl
     }
 }
 
+fn identity_field(identity: &StorageIdentity, key: &str) -> Option<String> {
+    match key {
+        "user" => identity.user.clone(),
+        "tenant" => identity.tenant.clone(),
+        "deployment" => identity.deployment.clone(),
+        _ => identity.environment.clone(),
+    }
+}
+
+fn set_identity_field(identity: &mut StorageIdentity, key: &str, value: Option<String>) {
+    match key {
+        "user" => identity.user = value,
+        "tenant" => identity.tenant = value,
+        "deployment" => identity.deployment = value,
+        _ => identity.environment = value,
+    }
+}
+
+#[component]
+fn IdentityFields(state: StorageState) -> impl IntoView {
+    let draft = state.draft;
+    let view = state.view;
+    let defaults = move || view.with(|v| v.identity_defaults.clone());
+    let fields: [(&'static str, &'static str, bool); 4] = [
+        ("user", "User", false),
+        ("tenant", "Tenant", false),
+        ("deployment", "Deployment", true),
+        ("environment", "Environment", true),
+    ];
+    view! {
+        <div class="storage-form">
+            {fields.into_iter().map(|(key, label, optional_field)| {
+                let placeholder = move || {
+                    let d = defaults();
+                    match key {
+                        "user" => d.user,
+                        "tenant" => d.tenant,
+                        "deployment" => d.deployment,
+                        _ => d.environment,
+                    }
+                };
+                view! {
+                    <label class="pm-field storage-field">
+                        <span class="pm-field-label">{label}{optional_field.then(|| view! { " "<span class="muted">"optional"</span> })}</span>
+                        <input
+                            class="pm-input mono"
+                            type="text"
+                            spellcheck="false"
+                            placeholder=placeholder
+                            prop:value=move || draft.with(|d| identity_field(&d.identity, key).unwrap_or_default())
+                            on:input=move |ev| draft.update(|d| set_identity_field(&mut d.identity, key, optional(event_target_value(&ev))))
+                        />
+                    </label>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
 #[component]
 pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
+    let problem = use_context::<StoreProblem>();
     Effect::new(move |seen: Option<()>| {
         secrets.view.track();
         if seen.is_some() {
@@ -229,7 +333,12 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
         let edit = draft.get_untracked();
         spawn_local(async move {
             match ipc::save_storage(&edit).await {
-                Ok(next) => state.apply(next),
+                Ok(next) => {
+                    state.apply(next);
+                    if let Some(problem) = problem {
+                        problem.0.set(store_problem().await);
+                    }
+                }
                 Err(message) => error.set(Some(message)),
             }
             saving.set(false);
@@ -421,6 +530,12 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
 
     view! {
         <div class="storage">
+            {move || problem.and_then(|problem| problem.0.get()).map(|reason| view! {
+                <div class="storage-banner failed" role="alert">
+                    <b>"Can't open the session store"</b>
+                    <span>{reason}</span>
+                </div>
+            })}
             {move || view.with(|v| v.blocked.clone()).map(|reason| view! {
                 <div class="storage-banner failed"><b>"Can't save"</b><span>{reason}</span></div>
             })}
@@ -458,6 +573,15 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
             </section>
 
             <section class="storage-group">
+                <div class="storage-group-head"><h3>"Identity"</h3>{move || view! { <Origin origin=view.with(|v| v.identity_origin) global_workspace=gw() /> }}</div>
+                <IdentityFields state />
+                {move || draft.with(|d| d.identity.incomplete_for(d.state)).then(|| view! {
+                    <p class="pm-test-bad">{IDENTITY_NEEDED}</p>
+                })}
+                <p class="hint">"Recorded on every chat and run you start. User and tenant are needed for Postgres; on disk, the user falls back to your login and then this Mac's name."</p>
+            </section>
+
+            <section class="storage-group">
                 <div class="storage-group-head"><h3>"Images and attachments"</h3>{move || view! { <Origin origin=view.with(|v| v.files_origin) global_workspace=gw() /> }}</div>
                 <div class="segmented" role="radiogroup" aria-label="Images and attachments">
                     {FilesChoice::CHOICES.into_iter().map(|f| view! {
@@ -479,7 +603,7 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
             <div class="storage-actions">
                 <span class="storage-where">"Saves to "<code>{move || view.with(|v| v.file.clone())}</code></span>
                 <button type="button" class="ds-button ghost" disabled=move || !state.dirty() on:click=revert>"Revert"</button>
-                <button type="button" class="ds-button primary" disabled=move || !state.dirty() || saving.get() || view.with(|v| v.blocked.is_some()) on:click=save>
+                <button type="button" class="ds-button primary" disabled=move || !state.dirty() || saving.get() || view.with(|v| v.blocked.is_some()) || draft.with(|d| d.identity.incomplete_for(d.state)) on:click=save>
                     {move || if saving.get() { "Saving…" } else { "Save" }}
                 </button>
             </div>
@@ -541,6 +665,50 @@ mod tests {
     fn secrets_are_explained_by_what_reads_them() {
         assert!(secret_purpose("DIVE_POSTGRES_URL", "DIVE_POSTGRES_URL").contains("Postgres"));
         assert!(secret_purpose("DIVE_S3_ACCESS_KEY_ID", "DIVE_POSTGRES_URL").contains("S3"));
+    }
+
+    #[test]
+    fn the_store_problem_names_the_first_thing_stopping_postgres() {
+        let local = StorageView::default();
+        assert_eq!(store_problem_of(&local, None), None);
+        let mut postgres = StorageView {
+            state: StateBackend::Postgres,
+            url: StorageKey {
+                name: Some(POSTGRES_URL_NAME.into()),
+                state: Some(KeyState::Missing),
+            },
+            ..StorageView::default()
+        };
+        assert_eq!(
+            store_problem_of(&postgres, None).as_deref(),
+            Some("DIVE_POSTGRES_URL isn't set.")
+        );
+        postgres.url.state = Some(KeyState::Set);
+        assert_eq!(
+            store_problem_of(&postgres, None).as_deref(),
+            Some(IDENTITY_NEEDED)
+        );
+        postgres.identity = StorageIdentity {
+            user: Some("ada@example.com".into()),
+            tenant: Some("acme".into()),
+            ..StorageIdentity::default()
+        };
+        assert_eq!(store_problem_of(&postgres, None), None);
+        let refused = PostgresProbe {
+            ok: false,
+            millis: 3,
+            schema: Some(4),
+            error: Some("schema 4; this build of Dive reads schema 3".into()),
+        };
+        assert_eq!(
+            store_problem_of(&postgres, Some(&refused)).as_deref(),
+            Some("schema 4; this build of Dive reads schema 3")
+        );
+        let overridden = StorageView {
+            env_override: Some("file".into()),
+            ..postgres
+        };
+        assert_eq!(store_problem_of(&overridden, Some(&refused)), None);
     }
 
     #[test]

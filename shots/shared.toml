@@ -1,0 +1,28 @@
+workspace = "~/.config/dive"
+width = 1280
+height = 820
+
+[[shot]]
+name = "shared-list"
+section = "chats"
+draft = "shared-list"
+
+[[shot]]
+name = "shared-filter"
+section = "chats"
+draft = "shared-filter"
+
+[[shot]]
+name = "shared-live"
+section = "chats"
+draft = "shared-live"
+
+[[shot]]
+name = "shared-unknown"
+section = "chats"
+draft = "shared-unknown"
+
+[[shot]]
+name = "shared-lost"
+section = "chats"
+draft = "shared-lost"

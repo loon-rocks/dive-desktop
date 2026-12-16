@@ -23,6 +23,7 @@ mod remove;
 mod screenshot;
 mod scrub;
 mod secrets;
+mod sessions;
 mod settings;
 mod shell;
 mod shots;
@@ -40,8 +41,8 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, DraftStart, ItemRemoval,
     McpConnection, ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView,
     PostgresProbe, PriceEdit, PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit,
-    RunEvent, SecretScope, SecretsView, SendResult, SessionSummary, SessionView, Settings,
-    StorageEdit, StorageProbe, StorageView, ToolCatalog, TryResult, WorkspaceState,
+    RunEvent, SecretScope, SecretsView, SendResult, SessionView, Settings, StorageEdit,
+    StorageProbe, StorageView, ToolCatalog, TryResult, WorkspaceState,
 };
 use shell::Shell;
 use std::path::PathBuf;
@@ -289,21 +290,24 @@ async fn open_runtime(shell: &Shell) -> Result<Arc<dive_runtime::runtime::Runtim
 }
 
 #[tauri::command]
-async fn sessions(shell: State<'_, Shell>) -> Result<Vec<SessionSummary>, String> {
+async fn sessions(
+    shell: State<'_, Shell>,
+    query: Option<loon_dive_ipc::SessionQuery>,
+) -> Result<loon_dive_ipc::SessionPage, String> {
     let runtime = open_runtime(&shell).await?;
-    let store = runtime.store().map_err(|error| format!("{error:#}"))?;
-    let filter = dive_core::store::SessionFilter {
-        kind: Some(dive_core::SessionKind::Chat),
-        ..dive_runtime::ops::session::in_project(runtime.project())
-    };
-    let listed = dive_runtime::ops::session::list(
-        store.as_ref(),
-        &filter,
-        dive_core::store::Page::first(dive_runtime::ops::session::DEFAULT_PAGE),
-    )
-    .await
-    .map_err(|error| format!("{error:#}"))?;
-    Ok(listed.sessions.iter().map(chat::summary).collect())
+    sessions::list(&runtime, &query.unwrap_or_default())
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn session_origins(
+    shell: State<'_, Shell>,
+) -> Result<Vec<loon_dive_ipc::SessionOrigin>, String> {
+    let runtime = open_runtime(&shell).await?;
+    sessions::origins(&runtime)
+        .await
+        .map_err(|error| format!("{error:#}"))
 }
 
 #[tauri::command]
@@ -326,6 +330,7 @@ async fn session(shell: State<'_, Shell>, id: String) -> Result<SessionView, Str
             .chain(callers.iter().map(String::as_str))
             .chain(traced.iter().map(String::as_str)),
     );
+    view.live = sessions::live(store.as_ref(), &id).await;
     let root = shell.root().await;
     if let Some(session) = bridge::turn::open(&runtime, store, id, root.clone()).await? {
         view.attachments = attachment::views(&session.attachments());
@@ -362,6 +367,9 @@ async fn attachment_act(
 #[tauri::command]
 async fn delete_session(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
+    if sessions::shared(&runtime) {
+        return Err("Sessions in a shared Postgres store can't be deleted from Dive".to_string());
+    }
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
     dive_runtime::ops::session::delete(store.as_ref(), runtime.files().as_ref(), &id)
         .await
@@ -959,6 +967,8 @@ async fn send_message(
     };
     let runs = runs.inner().clone();
     let run = start_run(&app, &runs, "Chat", channel);
+    let kept = store.clone();
+    let continued = session.clone();
     let result = bridge::turn::send(
         &runtime,
         store,
@@ -976,6 +986,12 @@ async fn send_message(
         run.cancel,
     )
     .await;
+    let result = match result {
+        Err(error) if error == "cancelled" && !runs.stopped(run.id) => {
+            Err(sessions::lost(kept.as_ref(), continued.as_deref()).await)
+        }
+        other => other,
+    };
     finish_run(&app, &runs, run.id);
     result
 }
@@ -1079,6 +1095,7 @@ fn main() {
             answer,
             stop_run,
             sessions,
+            session_origins,
             session,
             attachment_act,
             delete_session,

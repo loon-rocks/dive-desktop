@@ -21,6 +21,8 @@ pub fn summary(session: &session::SessionSummary) -> SessionSummary {
         updated_at: session.updated_at,
         owner: session.agent.clone(),
         active: session.active.clone(),
+        user: session.owner.clone(),
+        ..SessionSummary::default()
     }
 }
 
@@ -66,6 +68,7 @@ pub fn view(
         attachments: Vec::new(),
         editable: Default::default(),
         spans: detail.spans.iter().map(crate::trace::view).collect(),
+        live: None,
     }
 }
 

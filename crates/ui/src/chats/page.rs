@@ -77,7 +77,7 @@ pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
             <ChatHead
                 title=Signal::derive(title)
                 route=Signal::derive(agents)
-                deletable=Signal::derive(move || state.selected.get().is_some())
+                deletable=Signal::derive(move || state.selected.get().is_some() && !state.shared.get())
                 on_delete=Callback::new(move |_| confirming.set(true))
                 source=Signal::derive(move || state.source())
                 open_source=Callback::new(move |id: String| state.open(id))
@@ -130,7 +130,12 @@ fn ChatComposer(state: ChatState) -> impl IntoView {
             })
     };
     let placeholder = move || {
-        if state
+        if let Some(lock) = state.composer_lock() {
+            match lock {
+                super::ComposerLock::Unknown(agent) => format!("Install {agent} to reply"),
+                super::ComposerLock::Live(_) => "Waiting for the turn to finish".to_string(),
+            }
+        } else if state
             .network()
             .is_some_and(|network| network.network.testing.is_some())
         {

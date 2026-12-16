@@ -8,6 +8,7 @@ use tokio::sync::Notify;
 struct Run {
     item: ActivityItem,
     cancel: CancelHandle,
+    stopped: bool,
 }
 
 #[derive(Default)]
@@ -30,6 +31,7 @@ impl Runs {
                     state: RunState::Running,
                 },
                 cancel,
+                stopped: false,
             },
         );
         id
@@ -51,8 +53,9 @@ impl Runs {
     }
 
     pub fn cancel(&self, id: u64) -> bool {
-        match self.inner.lock().unwrap().1.get(&id) {
+        match self.inner.lock().unwrap().1.get_mut(&id) {
             Some(run) => {
+                run.stopped = true;
                 run.cancel.cancel();
                 true
             }
@@ -61,9 +64,19 @@ impl Runs {
     }
 
     pub fn cancel_all(&self) {
-        for run in self.inner.lock().unwrap().1.values() {
+        for run in self.inner.lock().unwrap().1.values_mut() {
+            run.stopped = true;
             run.cancel.cancel();
         }
+    }
+
+    pub fn stopped(&self, id: u64) -> bool {
+        self.inner
+            .lock()
+            .unwrap()
+            .1
+            .get(&id)
+            .is_none_or(|run| run.stopped)
     }
 
     pub fn is_idle(&self) -> bool {
@@ -122,12 +135,23 @@ mod tests {
         let first = CancelHandle::new();
         let second = CancelHandle::new();
         let a = runs.start("first", first.clone());
-        runs.start("second", second.clone());
+        let b = runs.start("second", second.clone());
         assert!(runs.cancel(a));
         assert!(first.is_cancelled() && !second.is_cancelled());
+        assert!(runs.stopped(a) && !runs.stopped(b));
         assert!(!runs.cancel(99));
         runs.cancel_all();
         assert!(second.is_cancelled());
+        assert!(runs.stopped(b));
+    }
+
+    #[test]
+    fn a_run_cancelled_by_its_own_engine_is_not_stopped_by_the_user() {
+        let runs = Runs::default();
+        let handle = CancelHandle::new();
+        let id = runs.start("turn", handle.clone());
+        handle.cancel();
+        assert!(!runs.stopped(id));
     }
 
     #[tokio::test]

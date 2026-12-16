@@ -78,6 +78,7 @@ mod tests {
             updated_at: 0,
             owner: owner.into(),
             active: active.into(),
+            ..SessionSummary::default()
         };
         let sessions = vec![
             session("a", "triage", "release_notes"),

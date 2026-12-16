@@ -123,11 +123,21 @@ pub async fn send(
         Some(message) => chat.send_with(message, images).await,
         None => chat.begin().await,
     }
-    .map_err(|error| format!("{error:#}"))?;
+    .map_err(turn_error)?;
     Ok(SendResult {
         session_id: chat.session().map(|meta| meta.id.clone()),
         active: report.turn.active,
     })
+}
+
+pub fn turn_error(error: anyhow::Error) -> String {
+    if error
+        .downcast_ref::<dive_runtime::chat::SessionBusy>()
+        .is_some()
+    {
+        return loon_dive_ipc::TURN_IN_PROGRESS.to_string();
+    }
+    format!("{error:#}")
 }
 
 #[cfg(test)]
@@ -629,5 +639,15 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn a_busy_session_refuses_the_turn_as_turn_in_progress() {
+        let busy = anyhow::Error::new(dive_runtime::chat::SessionBusy {
+            session: "s".into(),
+            run: "r".into(),
+        });
+        assert_eq!(turn_error(busy), loon_dive_ipc::TURN_IN_PROGRESS);
+        assert_eq!(turn_error(anyhow::anyhow!("boom")), "boom");
     }
 }

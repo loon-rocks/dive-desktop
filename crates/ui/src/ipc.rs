@@ -2,8 +2,9 @@ use loon_dive_ipc::{
     ActivityItem, AgentInfo, AgentSummary, ConfigInfo, DraftKind, ItemRemoval, McpConnection,
     ModelsView, NewMcpServer, PackChange, PackInfo, PlanBrowse, PlanView, PostgresProbe, PriceEdit,
     PricesFetched, ProviderEdit, ProviderProbe, Registry, RoleEdit, RunEvent, SecretScope,
-    SecretsView, SendResult, SessionSummary, SessionView, Settings, ShotScript, ShotTheme,
-    StorageEdit, StorageProbe, StorageView, Theme, ToolCatalog, TryResult, WorkspaceState,
+    SecretsView, SendResult, SessionOrigin, SessionPage, SessionQuery, SessionView, Settings,
+    ShotScript, ShotTheme, StorageEdit, StorageProbe, StorageView, Theme, ToolCatalog, TryResult,
+    WorkspaceState,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -240,8 +241,17 @@ struct IdArgs<'a> {
     id: &'a str,
 }
 
-pub async fn sessions() -> Result<Vec<SessionSummary>, String> {
-    invoke("sessions", &NoArgs {}).await
+#[derive(Serialize)]
+struct QueryArgs<'a> {
+    query: &'a SessionQuery,
+}
+
+pub async fn sessions(query: &SessionQuery) -> Result<SessionPage, String> {
+    invoke("sessions", &QueryArgs { query }).await
+}
+
+pub async fn session_origins() -> Result<Vec<SessionOrigin>, String> {
+    invoke("session_origins", &NoArgs {}).await
 }
 
 pub async fn session(id: &str) -> Result<SessionView, String> {

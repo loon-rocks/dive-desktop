@@ -12,6 +12,7 @@ pub mod markdown;
 pub mod network;
 pub mod page;
 pub mod session;
+pub mod shared_fixtures;
 pub mod spans;
 pub mod start;
 pub mod turn;
@@ -23,10 +24,64 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
     AgentSummary, AttachedImage, AttachmentView, DraftStart, EvidenceView, NetworkAttachmentView,
-    RunEvent, SaveResult, SessionSummary, SessionView,
+    RunEvent, RunIdentity, SaveResult, SessionPage, SessionQuery, SessionSummary, SessionView,
+    PAGE_SIZE, WORKBENCH_AGENTS,
 };
 
 pub const DEFAULT_AGENT: &str = "chat";
+
+const LIVE_POLL_MS: u32 = 2000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposerLock {
+    Unknown(String),
+    Live(RunIdentity),
+}
+
+pub fn unknown_agent(agents: &[AgentSummary], summary: &SessionSummary) -> Option<String> {
+    if agents.is_empty() || list::is_draft(&summary.owner) {
+        return None;
+    }
+    let known = |name: &str| {
+        name.is_empty()
+            || WORKBENCH_AGENTS.contains(&name)
+            || agents.iter().any(|agent| agent.name == name)
+    };
+    (!known(&summary.active) && !known(&summary.owner)).then(|| summary.active.clone())
+}
+
+pub fn live_note(by: &RunIdentity, me: &RunIdentity) -> String {
+    let origin = by.origin();
+    if by.user.is_empty() || by.user == me.user {
+        format!("Live from {origin}. You can reply once this turn ends.")
+    } else {
+        format!(
+            "Live from {} on {origin}. You can reply once this turn ends.",
+            by.user
+        )
+    }
+}
+
+pub fn refresh_limit(loaded: usize) -> usize {
+    loaded.max(1).div_ceil(PAGE_SIZE) * PAGE_SIZE
+}
+
+pub fn merge_origins(
+    known: &mut Vec<loon_dive_ipc::SessionOrigin>,
+    found: Vec<loon_dive_ipc::SessionOrigin>,
+) {
+    known.extend(found);
+    known.sort();
+    known.dedup();
+}
+
+pub fn merge_page(sessions: &mut Vec<SessionSummary>, page: Vec<SessionSummary>) {
+    for row in page {
+        if !sessions.iter().any(|known| known.id == row.id) {
+            sessions.push(row);
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallDetail {
@@ -63,6 +118,14 @@ pub struct CallOpener {
 #[derive(Clone, Copy)]
 pub struct ChatState {
     pub sessions: RwSignal<Vec<SessionSummary>>,
+    pub query: RwSignal<SessionQuery>,
+    pub more: RwSignal<bool>,
+    pub loading: RwSignal<bool>,
+    pub shared: RwSignal<bool>,
+    pub me: RwSignal<RunIdentity>,
+    pub filtering: RwSignal<bool>,
+    pub origins: RwSignal<Vec<loon_dive_ipc::SessionOrigin>>,
+    listing: StoredValue<u64>,
     pub selected: RwSignal<Option<String>>,
     pub view: RwSignal<Option<SessionView>>,
     pub agents: RwSignal<Vec<AgentSummary>>,
@@ -146,6 +209,14 @@ impl ChatState {
     pub fn new() -> Self {
         Self {
             sessions: RwSignal::new(Vec::new()),
+            query: RwSignal::new(SessionQuery::default()),
+            more: RwSignal::new(false),
+            loading: RwSignal::new(false),
+            shared: RwSignal::new(false),
+            me: RwSignal::new(RunIdentity::default()),
+            filtering: RwSignal::new(false),
+            origins: RwSignal::new(Vec::new()),
+            listing: StoredValue::new(0),
             selected: RwSignal::new(None),
             view: RwSignal::new(None),
             agents: RwSignal::new(Vec::new()),
@@ -182,6 +253,8 @@ impl ChatState {
         self.selected.set(None);
         self.view.set(None);
         self.error.set(None);
+        self.query.set(SessionQuery::default());
+        self.sessions.set(Vec::new());
         self.refresh_sessions();
         self.agent.set(String::new());
         self.reload_agents();
@@ -208,13 +281,125 @@ impl ChatState {
         });
     }
 
+    fn next_listing(self) -> u64 {
+        let listing = self.listing.get_value() + 1;
+        self.listing.set_value(listing);
+        listing
+    }
+
+    pub fn apply_page(self, page: SessionPage) {
+        self.sessions.set(page.sessions);
+        self.more.set(page.more);
+        self.shared.set(page.shared);
+        self.me.set(page.me);
+    }
+
     pub fn refresh_sessions(self) {
+        let listing = self.next_listing();
+        let query = SessionQuery {
+            offset: 0,
+            limit: refresh_limit(self.sessions.with_untracked(Vec::len)),
+            ..self.query.get_untracked()
+        };
         spawn_local(async move {
-            match ipc::sessions().await {
-                Ok(sessions) => self.sessions.set(sessions),
-                Err(_) => self.sessions.set(Vec::new()),
+            let result = ipc::sessions(&query).await;
+            if self.listing.get_value() != listing {
+                return;
+            }
+            match result {
+                Ok(page) => self.apply_page(page),
+                Err(_) => {
+                    self.sessions.set(Vec::new());
+                    self.more.set(false);
+                }
             }
         });
+    }
+
+    pub fn filter(self, query: SessionQuery) {
+        self.query.set(query);
+        self.sessions.set(Vec::new());
+        self.more.set(false);
+        self.loading.set(false);
+        self.refresh_sessions();
+    }
+
+    pub fn load_more(self) {
+        if !self.more.get_untracked() || self.loading.get_untracked() {
+            return;
+        }
+        self.loading.set(true);
+        let listing = self.listing.get_value();
+        let query = SessionQuery {
+            offset: self.sessions.with_untracked(Vec::len),
+            limit: PAGE_SIZE,
+            ..self.query.get_untracked()
+        };
+        spawn_local(async move {
+            let result = ipc::sessions(&query).await;
+            if self.listing.get_value() != listing {
+                return;
+            }
+            self.loading.set(false);
+            if let Ok(page) = result {
+                self.more.set(page.more);
+                self.sessions
+                    .update(|sessions| merge_page(sessions, page.sessions));
+            }
+        });
+    }
+
+    pub fn composer_lock(self) -> Option<ComposerLock> {
+        if self.sending.get() {
+            return None;
+        }
+        let selected = self.selected.get()?;
+        self.view.with(|view| {
+            let view = view.as_ref().filter(|view| view.summary.id == selected)?;
+            if let Some(live) = &view.live {
+                return Some(ComposerLock::Live(live.clone()));
+            }
+            self.agents
+                .with(|agents| unknown_agent(agents, &view.summary))
+                .map(ComposerLock::Unknown)
+        })
+    }
+
+    fn follow_live(self, id: String) {
+        let picked = self.picked.get_untracked();
+        spawn_local(async move {
+            loop {
+                crate::timing::sleep(LIVE_POLL_MS).await;
+                let current = || {
+                    self.picked.get_untracked() == picked
+                        && self.selected.get_untracked().as_deref() == Some(id.as_str())
+                        && !self.sending.get_untracked()
+                };
+                if !current() {
+                    return;
+                }
+                let Ok(view) = ipc::session(&id).await else {
+                    return;
+                };
+                if !current() {
+                    return;
+                }
+                let still = view.live.is_some();
+                self.view.set(Some(view));
+                if !still {
+                    self.refresh_sessions();
+                    return;
+                }
+            }
+        });
+    }
+
+    fn show_view(self, view: SessionView) {
+        let live = view.live.is_some().then(|| view.summary.id.clone());
+        self.view.set(Some(view));
+        if let Some(id) = live {
+            self.follow_live(id);
+        }
     }
 
     fn park(self) {
@@ -493,7 +678,7 @@ impl ChatState {
         self.resume(&id);
         spawn_local(async move {
             match ipc::session(&id).await {
-                Ok(view) => self.view.set(Some(view)),
+                Ok(view) => self.show_view(view),
                 Err(problem) => self.error.set(Some(problem)),
             }
         });
@@ -539,7 +724,7 @@ impl ChatState {
         };
         spawn_local(async move {
             if let Ok(view) = ipc::session(&id).await {
-                self.view.set(Some(view));
+                self.show_view(view);
             }
         });
     }
@@ -588,6 +773,7 @@ impl ChatState {
             self.seed.get_untracked().is_some(),
         )
         .is_some()
+            || untrack(|| self.composer_lock()).is_some()
         {
             return;
         }
@@ -797,6 +983,13 @@ impl ChatState {
             self.pending_images.set(Vec::new());
             self.sending.set(false);
             self.shown.set(None);
+            if let Some(id) = self.view.with_untracked(|view| {
+                view.as_ref()
+                    .filter(|view| view.live.is_some())
+                    .map(|view| view.summary.id.clone())
+            }) {
+                self.follow_live(id);
+            }
         });
     }
 
@@ -937,6 +1130,83 @@ mod tests {
         );
         assert_eq!(route("chat", "chat"), "chat");
         assert_eq!(route("", "chat"), "chat");
+    }
+
+    fn agent(name: &str) -> AgentSummary {
+        AgentSummary {
+            name: name.into(),
+            description: String::new(),
+            source: String::new(),
+            scope: Default::default(),
+            missing: Vec::new(),
+        }
+    }
+
+    fn session(owner: &str, active: &str) -> SessionSummary {
+        SessionSummary {
+            owner: owner.into(),
+            active: active.into(),
+            ..SessionSummary::default()
+        }
+    }
+
+    #[test]
+    fn a_session_whose_agents_are_not_installed_here_is_read_only() {
+        let agents = [agent("chat"), agent("support")];
+        assert_eq!(
+            unknown_agent(&agents, &session("billing", "billing")).as_deref(),
+            Some("billing")
+        );
+        assert_eq!(unknown_agent(&agents, &session("support", "billing")), None);
+        assert_eq!(unknown_agent(&agents, &session("chat", "chat")), None);
+        assert_eq!(
+            unknown_agent(&agents, &session("network_drafter", "x")),
+            None
+        );
+        assert_eq!(unknown_agent(&[], &session("billing", "billing")), None);
+    }
+
+    #[test]
+    fn a_live_session_says_where_its_turn_runs() {
+        let me = RunIdentity {
+            user: "ada@example.com".into(),
+            ..RunIdentity::default()
+        };
+        let api = RunIdentity {
+            user: "bo@example.com".into(),
+            tenant: "acme".into(),
+            deployment: "api".into(),
+            environment: "production".into(),
+        };
+        assert_eq!(
+            live_note(&api, &me),
+            "Live from bo@example.com on api \u{b7} production. You can reply once this turn ends."
+        );
+        let elsewhere = RunIdentity {
+            user: me.user.clone(),
+            ..api
+        };
+        assert_eq!(
+            live_note(&elsewhere, &me),
+            "Live from api \u{b7} production. You can reply once this turn ends."
+        );
+    }
+
+    #[test]
+    fn a_refresh_reloads_the_pages_already_shown_and_a_page_adds_only_new_rows() {
+        assert_eq!(refresh_limit(0), 100);
+        assert_eq!(refresh_limit(100), 100);
+        assert_eq!(refresh_limit(150), 200);
+        let row = |id: &str| SessionSummary {
+            id: id.into(),
+            ..SessionSummary::default()
+        };
+        let mut shown = vec![row("a"), row("b")];
+        merge_page(&mut shown, vec![row("b"), row("c")]);
+        assert_eq!(
+            shown.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
     }
 
     #[test]

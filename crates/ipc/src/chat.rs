@@ -1,7 +1,12 @@
 use crate::draft::DraftFact;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub const TURN_IN_PROGRESS: &str =
+    "turn_in_progress: another turn is running in this session. You can reply once it ends.";
+
+pub const PAGE_SIZE: usize = 100;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionSummary {
     pub id: String,
     pub title: String,
@@ -9,6 +14,96 @@ pub struct SessionSummary {
     pub updated_at: i64,
     pub owner: String,
     pub active: String,
+    #[serde(default)]
+    pub user: String,
+    #[serde(default)]
+    pub deployment: String,
+    #[serde(default)]
+    pub environment: String,
+    #[serde(default)]
+    pub running: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunIdentity {
+    pub user: String,
+    pub tenant: String,
+    pub deployment: String,
+    pub environment: String,
+}
+
+impl RunIdentity {
+    pub fn origin(&self) -> String {
+        origin_label(&self.deployment, &self.environment)
+    }
+}
+
+pub fn origin_label(deployment: &str, environment: &str) -> String {
+    [deployment, environment]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
+impl SessionSummary {
+    pub fn other_user(&self, me: &RunIdentity) -> Option<&str> {
+        (!self.user.is_empty() && self.user != me.user).then_some(self.user.as_str())
+    }
+
+    pub fn other_origin(&self, me: &RunIdentity) -> Option<String> {
+        let elsewhere = !self.deployment.is_empty()
+            && (self.deployment != me.deployment || self.environment != me.environment);
+        elsewhere.then(|| origin_label(&self.deployment, &self.environment))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct SessionOrigin {
+    pub deployment: String,
+    pub environment: String,
+}
+
+impl SessionOrigin {
+    pub fn label(&self) -> String {
+        origin_label(&self.deployment, &self.environment)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionQuery {
+    pub everyone: bool,
+    pub origin: Option<SessionOrigin>,
+    pub offset: usize,
+    pub limit: usize,
+}
+
+impl SessionQuery {
+    pub fn filters_on(&self) -> usize {
+        usize::from(self.everyone) + usize::from(self.origin.is_some())
+    }
+
+    pub fn describe(&self) -> Option<String> {
+        if self.filters_on() == 0 {
+            return None;
+        }
+        let who = if self.everyone { "Everyone" } else { "Mine" };
+        Some(match &self.origin {
+            Some(origin) => format!("{who} \u{b7} {}", origin.label()),
+            None => who.to_string(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionPage {
+    pub sessions: Vec<SessionSummary>,
+    pub more: bool,
+    pub shared: bool,
+    pub me: RunIdentity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +302,8 @@ pub struct SessionView {
     pub editable: std::collections::BTreeMap<String, crate::draft::EditItem>,
     #[serde(default)]
     pub spans: Vec<crate::SpanView>,
+    #[serde(default)]
+    pub live: Option<RunIdentity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +326,7 @@ mod tests {
                 updated_at: 1,
                 owner: "chat".to_string(),
                 active: "chat".to_string(),
+                ..SessionSummary::default()
             },
             entries: vec![
                 EntryView::User {
@@ -280,9 +378,63 @@ mod tests {
                 },
             )]),
             spans: Vec::new(),
+            live: None,
         };
         let text = serde_json::to_string(&view).unwrap();
         assert!(text.contains(r#""kind":"tool""#), "{text}");
         assert_eq!(serde_json::from_str::<SessionView>(&text).unwrap(), view);
+    }
+
+    fn me() -> RunIdentity {
+        RunIdentity {
+            user: "ada@example.com".into(),
+            tenant: "acme".into(),
+            deployment: "desktop".into(),
+            environment: "local".into(),
+        }
+    }
+
+    #[test]
+    fn a_row_names_another_person_and_a_session_from_elsewhere() {
+        let mine = SessionSummary {
+            user: "ada@example.com".into(),
+            deployment: "desktop".into(),
+            environment: "local".into(),
+            ..SessionSummary::default()
+        };
+        assert_eq!(mine.other_user(&me()), None);
+        assert_eq!(mine.other_origin(&me()), None);
+        let theirs = SessionSummary {
+            user: "bo@example.com".into(),
+            deployment: "api".into(),
+            environment: "production".into(),
+            ..SessionSummary::default()
+        };
+        assert_eq!(theirs.other_user(&me()), Some("bo@example.com"));
+        assert_eq!(
+            theirs.other_origin(&me()).as_deref(),
+            Some("api \u{b7} production")
+        );
+        assert_eq!(SessionSummary::default().other_origin(&me()), None);
+    }
+
+    #[test]
+    fn the_filter_counts_and_names_what_differs_from_mine() {
+        let mine = SessionQuery::default();
+        assert_eq!(mine.filters_on(), 0);
+        assert_eq!(mine.describe(), None);
+        let production = SessionQuery {
+            everyone: true,
+            origin: Some(SessionOrigin {
+                deployment: "api".into(),
+                environment: "production".into(),
+            }),
+            ..SessionQuery::default()
+        };
+        assert_eq!(production.filters_on(), 2);
+        assert_eq!(
+            production.describe().as_deref(),
+            Some("Everyone \u{b7} api \u{b7} production")
+        );
     }
 }

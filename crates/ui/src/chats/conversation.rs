@@ -115,12 +115,26 @@ pub fn ComposerField(
     let empty = move || {
         state.draft.with(|draft| draft.trim().is_empty()) && state.attached.with(Vec::is_empty)
     };
+    let locked = move || state.composer_lock().is_some();
     view! {
         <form
             class=format!("composer {class}")
             on:submit=move |event| { event.prevent_default(); send.run(()); }
         >
             <div class="composer-inner">
+                {move || state.composer_lock().map(|lock| match lock {
+                    super::ComposerLock::Unknown(agent) => view! {
+                        <div class="composer-note" role="status">
+                            <b><code>{agent}</code>" isn't installed here"</b>
+                            <span>"You can read this session but not continue it."</span>
+                        </div>
+                    }.into_any(),
+                    super::ComposerLock::Live(by) => view! {
+                        <div class="composer-note" role="status">
+                            <span>{super::live_note(&by, &state.me.get())}</span>
+                        </div>
+                    }.into_any(),
+                })}
                 {move || state.attach_error.get().map(|problem| view! { <p class="composer-error" role="alert">{problem}</p> })}
                 <Show when=move || !state.attached.with(Vec::is_empty) || busy()>
                     <div class="composer-files">
@@ -205,6 +219,7 @@ pub fn ComposerField(
                         node_ref=input
                         rows=1
                         aria-label="Message"
+                        disabled=locked
                         placeholder=move || placeholder.get()
                         prop:value=move || state.draft.get()
                         on:input=move |event| state.draft.set(event_target_value(&event))
@@ -230,7 +245,7 @@ pub fn ComposerField(
                                 class="composer-send"
                                 aria-label="Send"
                                 title="Send (Enter)"
-                                disabled=move || empty() || busy() || state.blocked_agent().is_some()
+                                disabled=move || empty() || busy() || locked() || state.blocked_agent().is_some()
                             >
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
                             </button>

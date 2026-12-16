@@ -132,6 +132,13 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         ));
         return;
     }
+    if shot
+        .draft
+        .as_deref()
+        .is_some_and(|name| crate::chats::shared_fixtures::stage(targets.chats, name))
+    {
+        return;
+    }
     if let Some((staged, attachments)) = shot
         .draft
         .as_deref()

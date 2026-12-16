@@ -793,11 +793,13 @@ mod tests {
                 updated_at: 0,
                 owner: "triage".into(),
                 active: "release_notes".into(),
+                ..SessionSummary::default()
             },
             usage: Vec::new(),
             attachments: Vec::new(),
             editable: Default::default(),
             spans: Vec::new(),
+            live: None,
             entries: vec![
                 EntryView::User {
                     text: "hi".into(),

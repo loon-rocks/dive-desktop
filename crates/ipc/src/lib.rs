@@ -22,8 +22,9 @@ mod workspace;
 pub use agents::{AgentInfo, Origin};
 pub use catalog::{CatalogRef, Hop, MissingItem, MissingReason, Scope};
 pub use chat::{
-    AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, SendResult, SessionSummary,
-    SessionView, ToolCallState, ToolCard, ValueField,
+    origin_label, AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, RunIdentity,
+    SendResult, SessionOrigin, SessionPage, SessionQuery, SessionSummary, SessionView,
+    ToolCallState, ToolCard, ValueField, PAGE_SIZE, TURN_IN_PROGRESS,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use diagnostics::UiState;
@@ -55,8 +56,8 @@ pub use secrets::{SecretItem, SecretLayer, SecretScope, SecretState, SecretUse, 
 pub use settings::{Onboarding, Settings, ThemeChoice};
 pub use shots::{Frame, Shot, ShotScript, ShotSection, ShotTab, ShotTheme};
 pub use storage::{
-    Credentials, FilesChoice, PostgresProbe, StateBackend, StorageEdit, StorageKey, StorageProbe,
-    StorageUsage, StorageView,
+    Credentials, FilesChoice, PostgresProbe, StateBackend, StorageEdit, StorageIdentity,
+    StorageKey, StorageProbe, StorageUsage, StorageView,
 };
 pub use themes::{
     builtin_themes, hex_from_css, is_builtin_theme, is_hex, Theme, ThemeColors, ThemeMode,
