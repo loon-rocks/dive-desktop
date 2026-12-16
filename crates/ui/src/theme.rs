@@ -65,6 +65,7 @@ pub const DERIVED: [&str; 45] = [
     "glass",
     "content",
     "detail-bg",
+    "overlay",
     "ink-2",
     "faint",
     "accent-text",
@@ -104,7 +105,6 @@ pub const DERIVED: [&str; 45] = [
     "field-soft",
     "border-soft",
     "file-card",
-    "start-ground",
 ];
 
 #[derive(Clone, Copy)]

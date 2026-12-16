@@ -217,7 +217,7 @@ body {
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--overlay);
   box-shadow: 0 6px 18px var(--shadow);
 }
 
@@ -698,7 +698,7 @@ body {
   transform: translateX(-50%);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--overlay);
   box-shadow: 0 16px 48px var(--shadow-modal);
   overflow: hidden;
 }
@@ -1704,7 +1704,7 @@ body {
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--overlay);
   box-shadow: 0 6px 18px var(--shadow);
 }
 
@@ -3298,7 +3298,7 @@ button.side-group:hover {
   padding: 12px;
   overflow-y: auto;
   border-right: 1px solid var(--border);
-  background: var(--pane);
+  background: var(--detail-bg);
   list-style: none;
 }
 
@@ -3752,7 +3752,7 @@ button.shape-row:not(:disabled):hover {
   padding: 8px 10px;
   border: 1px solid var(--nav-border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--overlay);
   box-shadow: 0 6px 18px var(--shadow);
   text-align: left;
 }

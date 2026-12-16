@@ -397,7 +397,7 @@ textarea.pm-input {
   padding: 6px;
   border: 1px solid var(--nav-border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--overlay);
   box-shadow: 0 8px 24px var(--shadow);
 }
 

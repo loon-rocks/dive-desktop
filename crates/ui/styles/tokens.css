@@ -63,7 +63,6 @@
   --mix-content-surface: 100%;
   --mix-detail: 100%;
   --mix-field: 0%;
-  --mix-start: 45%;
   --mix-border-soft: 55%;
 }
 
@@ -115,7 +114,6 @@
   --mix-content-surface: 0%;
   --mix-detail: 0%;
   --mix-field: 55%;
-  --mix-start: 0%;
   --mix-border-soft: 70%;
 }
 
@@ -128,6 +126,7 @@
   --accent-text: color-mix(in srgb, var(--accent) var(--mix-accent-text), var(--ink));
   --glass: color-mix(in srgb, color-mix(in srgb, var(--ground) var(--mix-glass), var(--border)) 82%, transparent);
   --content: color-mix(in srgb, color-mix(in srgb, var(--surface) var(--mix-content-surface), var(--ground)) var(--mix-content), #000000);
+  --overlay: var(--content);
   --detail-bg: color-mix(in srgb, var(--pane) var(--mix-detail), var(--content));
   --danger-tint: color-mix(in srgb, var(--danger) var(--mix-tint), var(--surface));
   --agent-tint: color-mix(in srgb, var(--agent) var(--mix-tint), var(--surface));
@@ -160,7 +159,6 @@
   --line-highlight: color-mix(in srgb, var(--accent) var(--mix-tint), var(--surface));
   --field-soft: color-mix(in srgb, var(--raised) var(--mix-field), var(--surface));
   --border-soft: color-mix(in srgb, var(--border) var(--mix-border-soft), var(--surface));
-  --start-ground: color-mix(in srgb, var(--ground) var(--mix-start), var(--surface));
   --file-card: color-mix(in srgb, var(--ground) 55%, var(--surface));
 
   --agent-shade-1: color-mix(in srgb, var(--agent) 55%, var(--surface));

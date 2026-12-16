@@ -35,7 +35,7 @@
 }
 
 .start.start-new {
-  background: var(--start-ground);
+  background: var(--content);
 }
 
 .start-field.composer {

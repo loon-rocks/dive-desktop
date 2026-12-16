@@ -517,7 +517,7 @@
   margin: 0;
   padding: 22px 24px;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--overlay);
   box-shadow: 0 16px 48px var(--shadow-modal);
 }
 
