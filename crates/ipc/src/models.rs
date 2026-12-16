@@ -95,9 +95,16 @@ pub enum EntryOrigin {
 pub enum KeyState {
     None,
     Set,
+    InEnv,
     Missing,
     InFile,
     Unreadable,
+}
+
+impl KeyState {
+    pub fn available(self) -> bool {
+        matches!(self, KeyState::Set | KeyState::InEnv)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

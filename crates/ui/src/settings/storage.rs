@@ -4,8 +4,9 @@ use crate::ipc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use loon_dive_ipc::{
-    Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, SecretScope, StateBackend,
-    StorageEdit, StorageIdentity, StorageKey, StorageProbe, StorageView,
+    parse_connections, Credentials, EntryOrigin, FilesChoice, KeyState, PostgresProbe, SecretScope,
+    StateBackend, StorageEdit, StorageIdentity, StorageKey, StorageProbe, StorageView,
+    DEFAULT_MAX_CONNECTIONS,
 };
 
 #[derive(Clone, Copy)]
@@ -191,6 +192,9 @@ fn KeyField(label: &'static str, key: StorageKey, set: Callback<String>) -> impl
     let state = match key.state {
         Some(KeyState::Set) => {
             view! { <span class="storage-key-ok">"In Keychain"</span> }.into_any()
+        }
+        Some(KeyState::InEnv) => {
+            view! { <span class="storage-key-ok">"From environment"</span> }.into_any()
         }
         Some(KeyState::Unreadable) => {
             view! { <span class="storage-key-bad">"Can't read"</span> }.into_any()
@@ -467,10 +471,23 @@ pub fn StorageTab(state: StorageState, secrets: SecretsState) -> impl IntoView {
         (draft.with(|d| d.state == StateBackend::Postgres)).then(|| {
             let saved = move || view.with(|v| v.state == StateBackend::Postgres);
             let key = view.with(url_key);
-            let ready = saved() && key.state == Some(KeyState::Set);
+            let ready = saved() && key.state.is_some_and(KeyState::available);
             view! {
                 <div class="storage-form">
                     <KeyField label="Connection URL" key set=set_secret />
+                    <label class="pm-field storage-field">
+                        <span class="pm-field-label">"Connections"" "<span class="muted">"optional"</span></span>
+                        <input
+                            class="pm-input mono"
+                            type="number"
+                            min="1"
+                            step="1"
+                            placeholder=DEFAULT_MAX_CONNECTIONS.to_string()
+                            prop:value=move || draft.with(|d| d.max_connections.map(|n| n.to_string()).unwrap_or_default())
+                            on:input=move |ev| draft.update(|d| d.max_connections = parse_connections(&event_target_value(&ev)))
+                        />
+                        <p class="pm-field-note">{format!("The most connections Dive opens to the database. Empty means {DEFAULT_MAX_CONNECTIONS}.")}</p>
+                    </label>
                     <p class="pm-field-note wide">"A role that can read and write sessions, runs, entries, spans and tool_shapes, and delete sessions. Dive never migrates from here: run dive store migrate, or let dive serve do it."</p>
                     <div class="pm-test wide">
                         <button type="button" class="ds-button secondary" disabled=move || pg_probing.get() || !ready on:click=test_postgres>

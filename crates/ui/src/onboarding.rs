@@ -35,7 +35,7 @@ pub fn configured(view: &ModelsView) -> bool {
             view.provider(&role.provider).is_some_and(|provider| {
                 matches!(
                     provider.key,
-                    KeyState::Set | KeyState::None | KeyState::InFile
+                    KeyState::Set | KeyState::InEnv | KeyState::None | KeyState::InFile
                 )
             })
         })
@@ -252,7 +252,7 @@ fn SetupStep(
             && key.get().trim().is_empty()
             && models.view.with(|view| {
                 view.provider(chosen.id())
-                    .is_none_or(|provider| provider.key != KeyState::Set)
+                    .is_none_or(|provider| !provider.key.available())
             })
     };
     let can_save = move || !saving.get() && !needs_key() && !model.get().trim().is_empty();

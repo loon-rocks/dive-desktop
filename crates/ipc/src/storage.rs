@@ -84,6 +84,12 @@ pub struct StorageKey {
     pub state: Option<KeyState>,
 }
 
+pub const DEFAULT_MAX_CONNECTIONS: u32 = 10;
+
+pub fn parse_connections(text: &str) -> Option<u32> {
+    text.trim().parse::<u32>().ok().filter(|count| *count >= 1)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StorageIdentity {
@@ -121,6 +127,8 @@ pub struct StorageView {
     pub env_override: Option<String>,
     pub url: StorageKey,
     pub url_origin: Option<EntryOrigin>,
+    pub max_connections: Option<u32>,
+    pub max_connections_origin: Option<EntryOrigin>,
     pub data_dir: String,
     pub data_dir_origin: Option<EntryOrigin>,
     pub files: FilesChoice,
@@ -158,6 +166,7 @@ impl StorageView {
     pub fn edit(&self) -> StorageEdit {
         StorageEdit {
             state: self.state,
+            max_connections: self.max_connections,
             data_dir: self.data_dir.clone(),
             files: self.files,
             endpoint: self.endpoint.clone(),
@@ -174,6 +183,7 @@ impl StorageView {
 #[serde(default)]
 pub struct StorageEdit {
     pub state: StateBackend,
+    pub max_connections: Option<u32>,
     pub data_dir: String,
     pub files: FilesChoice,
     pub endpoint: Option<String>,
@@ -247,6 +257,15 @@ mod tests {
             ..StorageView::default()
         };
         assert_eq!(local.missing_keys(), 0);
+    }
+
+    #[test]
+    fn connections_are_a_whole_number_of_at_least_one_or_the_default() {
+        assert_eq!(parse_connections(" 4 "), Some(4));
+        assert_eq!(parse_connections(""), None);
+        assert_eq!(parse_connections("0"), None);
+        assert_eq!(parse_connections("-2"), None);
+        assert_eq!(parse_connections("2.5"), None);
     }
 
     #[test]

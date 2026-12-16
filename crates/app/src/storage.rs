@@ -161,6 +161,7 @@ fn key_state(state: OpsKey) -> KeyState {
     match state {
         OpsKey::None => KeyState::None,
         OpsKey::Set => KeyState::Set,
+        OpsKey::InEnv => KeyState::InEnv,
         OpsKey::Missing => KeyState::Missing,
         OpsKey::InFile => KeyState::InFile,
         OpsKey::Unreadable => KeyState::Unreadable,
@@ -206,6 +207,8 @@ pub fn view(root: &Path, data_dir: &Path) -> StorageView {
         env_override: view.env_override,
         url: key(view.url.as_ref(), POSTGRES_URL_NAME),
         url_origin: view.url_origin.map(origin),
+        max_connections: view.max_connections,
+        max_connections_origin: view.max_connections_origin.map(origin),
         data_dir: view
             .data_dir
             .clone()
@@ -336,9 +339,14 @@ pub fn change(view: &ops::StorageView, edit: &StorageEdit, data_dir: &Path) -> o
         Some(entry) => reference(entry, POSTGRES_URL_NAME),
         None => format!("${{{POSTGRES_URL_NAME}}}"),
     });
+    let max_connections = (postgres
+        && (owned(view.max_connections_origin) || edit.max_connections != view.max_connections))
+        .then_some(edit.max_connections)
+        .flatten();
     ops::StorageEdit {
         state,
         url,
+        max_connections,
         data_dir,
         files,
     }
@@ -444,6 +452,8 @@ mod tests {
             env_override: None,
             url: None,
             url_origin: None,
+            max_connections: None,
+            max_connections_origin: None,
             data_dir: None,
             data_dir_origin: None,
             files: None,
@@ -567,6 +577,39 @@ mod tests {
         view.state_origin = Some(Origin::Workspace);
         let change = super::change(&view, &edit, Path::new("/data"));
         assert_eq!(change.url.as_deref(), Some("${TEAM_DB}"));
+    }
+
+    #[test]
+    fn the_pool_size_is_written_when_changed_and_left_to_its_layer_otherwise() {
+        let mut view = base();
+        view.state = StorageBackend::Postgres;
+        view.state_origin = Some(Origin::Global);
+        view.max_connections = Some(20);
+        view.max_connections_origin = Some(Origin::Global);
+        let mut edit = edit_of(&view);
+        edit.max_connections = view.max_connections;
+        assert_eq!(
+            change(&view, &edit, Path::new("/data")).max_connections,
+            None
+        );
+        edit.max_connections = Some(4);
+        assert_eq!(
+            change(&view, &edit, Path::new("/data")).max_connections,
+            Some(4)
+        );
+        edit.state = StateBackend::File;
+        assert_eq!(
+            change(&view, &edit, Path::new("/data")).max_connections,
+            None
+        );
+        view.max_connections_origin = Some(Origin::Workspace);
+        let mut kept = edit_of(&view);
+        kept.state = StateBackend::Postgres;
+        kept.max_connections = Some(20);
+        assert_eq!(
+            change(&view, &kept, Path::new("/data")).max_connections,
+            Some(20)
+        );
     }
 
     #[test]

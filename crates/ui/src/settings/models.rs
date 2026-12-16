@@ -144,6 +144,7 @@ fn text_only_pill(role: &RoleItem) -> Option<AnyView> {
 fn key_pill(provider: &ProviderItem) -> AnyView {
     match provider.key {
         KeyState::Set => view! { <Pill text="Key set" class="set" /> }.into_any(),
+        KeyState::InEnv => view! { <Pill text="From environment" class="set" /> }.into_any(),
         KeyState::Missing => view! { <Pill text="Missing" class="missing" /> }.into_any(),
         KeyState::None => view! { <Pill text="No key" class="neutral" /> }.into_any(),
         KeyState::InFile => view! { <Pill text="In file" class="missing" /> }.into_any(),
@@ -1020,7 +1021,7 @@ fn ProviderForm(
                     .and_then(|name| state.view.with(|v| v.provider(name).map(|p| p.key)))
                     .or(key_state);
                 let just_set = secrets.last_saved.get().as_deref() == Some(name_now.trim());
-                let met = !in_file && (live == Some(KeyState::Set) || just_set);
+                let met = !in_file && (live.is_some_and(KeyState::available) || just_set);
                 let on_set = set_key.clone();
                 let on_move = move_key.clone();
                 view! {

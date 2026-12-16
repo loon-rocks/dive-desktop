@@ -87,6 +87,7 @@ pub fn view(root: &Path) -> ModelsView {
                 key: match provider.key {
                     ops::KeyState::None => KeyState::None,
                     ops::KeyState::Set => KeyState::Set,
+                    ops::KeyState::InEnv => KeyState::InEnv,
                     ops::KeyState::Missing => KeyState::Missing,
                     ops::KeyState::InFile => KeyState::InFile,
                     ops::KeyState::Unreadable => KeyState::Unreadable,
