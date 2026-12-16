@@ -367,10 +367,10 @@ async fn attachment_act(
 #[tauri::command]
 async fn delete_session(shell: State<'_, Shell>, id: String) -> Result<(), String> {
     let runtime = open_runtime(&shell).await?;
-    if sessions::shared(&runtime) {
-        return Err("Sessions in a shared Postgres store can't be deleted from Dive".to_string());
-    }
     let store = runtime.store().map_err(|error| format!("{error:#}"))?;
+    if sessions::live(store.as_ref(), &id).await.is_some() {
+        return Err("This session has a turn running; delete it once the turn ends".to_string());
+    }
     dive_runtime::ops::session::delete(store.as_ref(), runtime.files().as_ref(), &id)
         .await
         .map(|_| ())

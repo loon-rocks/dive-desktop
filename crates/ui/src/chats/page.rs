@@ -77,7 +77,7 @@ pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
             <ChatHead
                 title=Signal::derive(title)
                 route=Signal::derive(agents)
-                deletable=Signal::derive(move || state.selected.get().is_some() && !state.shared.get())
+                deletable=Signal::derive(move || state.selected.get().is_some() && !matches!(state.composer_lock(), Some(super::ComposerLock::Live(_))))
                 on_delete=Callback::new(move |_| confirming.set(true))
                 source=Signal::derive(move || state.source())
                 open_source=Callback::new(move |id: String| state.open(id))

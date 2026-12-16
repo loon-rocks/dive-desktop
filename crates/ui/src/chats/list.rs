@@ -17,8 +17,8 @@ pub fn row_meta(session: &SessionSummary, me: &RunIdentity, now: f64) -> String 
         .running
         .then(|| "live".to_string())
         .into_iter()
-        .chain(session.other_user(me).map(str::to_string))
         .chain(session.other_origin(me))
+        .chain(session.other_user(me).map(str::to_string))
         .chain([route, ago(now, session.updated_at)])
         .collect::<Vec<_>>()
         .join(" \u{b7} ")
@@ -246,7 +246,7 @@ mod tests {
         };
         assert_eq!(
             row_meta(&theirs, &me, now),
-            "live \u{b7} bo@example.com \u{b7} api \u{b7} production \u{b7} support \u{2192} billing \u{b7} now"
+            "live \u{b7} api \u{b7} production \u{b7} bo@example.com \u{b7} support \u{2192} billing \u{b7} now"
         );
     }
 }
