@@ -3183,7 +3183,7 @@ button.side-group:hover {
   flex-direction: column;
   width: 100%;
   min-height: 0;
-  background: var(--surface);
+  background: var(--content);
 }
 
 .item-head {
@@ -3387,7 +3387,7 @@ button.side-group:hover {
   margin: 0;
   padding: 16px 0;
   overflow: auto;
-  background: var(--surface);
+  background: var(--content);
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 12.5px;
