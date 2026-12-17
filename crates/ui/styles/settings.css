@@ -915,13 +915,17 @@
 .theme-row-name {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.theme-hex {
+.theme-row .theme-hex {
   flex: none;
-  width: 104px;
+  width: 96px;
   min-height: 30px;
+  padding: 0 8px;
 }
 
 .theme-row-swatch {
@@ -932,7 +936,7 @@
   border-radius: 3px;
 }
 
-.theme-row:not(.overridden) .theme-color {
+.theme-row.override:not(.overridden) .theme-color {
   opacity: 0.55;
 }
 

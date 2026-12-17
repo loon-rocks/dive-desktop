@@ -221,6 +221,7 @@ pub fn App() -> impl IntoView {
         models,
         removing,
         groups: use_context(),
+        themes,
     });
 
     Effect::new(move |_| {
@@ -484,7 +485,8 @@ pub fn App() -> impl IntoView {
             _ => None,
         };
         let now = (section, key);
-        let from_nothing = matches!(section, Section::Plans | Section::Tools);
+        let from_nothing = matches!(section, Section::Plans | Section::Tools)
+            || (section == Section::Settings && settings_tab.get() == Tab::General);
         if panes::reveals(before.as_ref(), &now, from_nothing)
             && !settings.get_untracked().right_pane
         {

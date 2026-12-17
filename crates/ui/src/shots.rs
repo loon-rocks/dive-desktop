@@ -35,6 +35,7 @@ pub struct Targets {
     pub models: crate::settings::models::ModelsState,
     pub removing: crate::remove::Removing,
     pub groups: Option<crate::chats::turn::OpenGroups>,
+    pub themes: crate::theme::ThemesState,
 }
 
 pub fn section_of(section: ShotSection) -> Section {
@@ -344,8 +345,21 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
                 }
                 (name == "new-role").then_some(Selection::NewRole(None))
             });
+            let theme = select
+                .as_deref()
+                .and_then(|name| name.strip_prefix("theme:"))
+                .and_then(|id| {
+                    targets
+                        .themes
+                        .list
+                        .get_untracked()
+                        .into_iter()
+                        .find(|t| t.id == id)
+                });
+            targets.themes.draft.set(theme.clone());
             match picked {
                 Some(selection) => targets.models.selected.set(selection),
+                None if theme.is_some() => {}
                 None if select.is_some() => targets.secrets.selected.set(select),
                 None => {}
             }

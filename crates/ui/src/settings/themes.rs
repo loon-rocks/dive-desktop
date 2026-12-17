@@ -366,7 +366,7 @@ fn EditorBody(
             </section>
             <section class="pm-pane-section">
                 <h3>"Terminal"</h3>
-                <p class="pm-field-note">"Every colour in the app comes from these and the 16 below, the same set Ghostty, kitty and Rex use."</p>
+                <p class="pm-field-note">"Every colour in the app comes from these and the 16 below, the same set terminals like Ghostty and kitty use."</p>
                 <div class="theme-rows">
                     {ThemePalette::TERMINAL.into_iter().map(|(name, label)| view! { <BaseRow themes name=name.to_string() label=label.to_string() /> }).collect_view()}
                 </div>
@@ -499,7 +499,7 @@ fn OverrideRow(themes: ThemesState, name: &'static str) -> impl IntoView {
         }
     };
     view! {
-        <div class="theme-row" class:overridden=move || value().is_some()>
+        <div class="theme-row override" class:overridden=move || value().is_some()>
             <input
                 type="color"
                 class="theme-color"
