@@ -60,8 +60,8 @@ pub use storage::{
     StorageIdentity, StorageKey, StorageProbe, StorageUsage, StorageView, DEFAULT_MAX_CONNECTIONS,
 };
 pub use themes::{
-    builtin_themes, hex_from_css, is_builtin_theme, is_hex, Theme, ThemeColors, ThemeMode,
-    DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME,
+    ansi_name, builtin_themes, hex_from_css, is_builtin_theme, is_hex, Role, Theme, ThemeGroup,
+    ThemeMode, ThemePalette, Tokens, ANSI_NAMES, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME,
 };
 pub use tools::{
     McpConnection, McpServerInfo, McpSignIn, NeedsSignIn, NewMcpServer, SignInScope, SignInStart,

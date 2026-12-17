@@ -2,7 +2,10 @@ use crate::ipc;
 use crate::theme::{self, ThemesState, DERIVED, FIXED};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{is_hex, Settings, Theme, ThemeColors, ThemeMode};
+use loon_dive_ipc::{
+    ansi_name, is_hex, Settings, Theme, ThemeChoice, ThemeGroup, ThemeMode, ThemePalette,
+    ANSI_NAMES,
+};
 
 fn pick(settings: RwSignal<Settings>, save: Callback<Settings>, mode: ThemeMode, id: String) {
     let mut next = settings.get_untracked();
@@ -54,19 +57,45 @@ fn normal_hex(text: &str) -> Option<String> {
     is_hex(&text).then_some(text)
 }
 
+fn starting_slot(settings: &Settings) -> ThemeMode {
+    match settings.theme {
+        ThemeChoice::Dark => ThemeMode::Dark,
+        _ => ThemeMode::Light,
+    }
+}
+
+fn matches(theme: &Theme, query: &str, filter: Option<ThemeGroup>) -> bool {
+    filter.is_none_or(|group| theme.group == group)
+        && (query.is_empty() || theme.name.to_lowercase().contains(query))
+}
+
 #[component]
 pub fn ThemePicker(
-    mode: ThemeMode,
     settings: RwSignal<Settings>,
     save: Callback<Settings>,
     themes: ThemesState,
 ) -> impl IntoView {
-    let label = match mode {
-        ThemeMode::Light => "Light theme",
-        ThemeMode::Dark => "Dark theme",
+    let target = RwSignal::new(starting_slot(&settings.get_untracked()));
+    let query = RwSignal::new(String::new());
+    let filter = RwSignal::new(None::<ThemeGroup>);
+    let current = move |mode: ThemeMode| theme::active(&themes.list.get(), &settings.get(), mode);
+    let in_slot = move || themes.of(target.get());
+    let shown = move || {
+        let wanted = query.get().trim().to_lowercase();
+        let group = filter.get();
+        in_slot()
+            .into_iter()
+            .filter(|theme| matches(theme, &wanted, group))
+            .collect::<Vec<_>>()
     };
-    let current = move || theme::active(&themes.list.get(), &settings.get(), mode).id;
+    let count = move |group: Option<ThemeGroup>| {
+        in_slot()
+            .iter()
+            .filter(|theme| group.is_none_or(|g| theme.group == g))
+            .count()
+    };
     let new_theme = move |_| {
+        let mode = target.get_untracked();
         let mut copy = theme::active(
             &themes.list.get_untracked(),
             &settings.get_untracked(),
@@ -74,6 +103,7 @@ pub fn ThemePicker(
         );
         copy.id = String::new();
         copy.name = format!("{} copy", copy.name);
+        copy.group = ThemeGroup::Custom;
         copy.builtin = false;
         copy.path = None;
         spawn_local(async move {
@@ -88,61 +118,156 @@ pub fn ThemePicker(
             }
         });
     };
+    let filters = std::iter::once(None)
+        .chain(ThemeGroup::ALL.into_iter().map(Some))
+        .map(|group| {
+            let label = group.map_or("All", ThemeGroup::label);
+            view! {
+                <button
+                    type="button"
+                    class="theme-filter"
+                    aria-pressed=move || (filter.get() == group).to_string()
+                    on:click=move |_| filter.set(group)
+                >
+                    {label}
+                    <span class="theme-filter-count">{move || count(group)}</span>
+                </button>
+            }
+        })
+        .collect_view();
     view! {
         <fieldset class="theme-picker">
-            <legend>{label}</legend>
-            <div class="theme-grid" role="radiogroup" aria-label=label>
-                {move || themes.of(mode).into_iter().map(|theme| {
-                    let id = theme.id.clone();
-                    let checked = {
-                        let id = id.clone();
-                        move || current() == id
-                    };
-                    let editing = {
-                        let id = id.clone();
-                        move || themes.draft.with(|d| d.as_ref().is_some_and(|d| d.id == id))
-                    };
-                    let builtin = theme.builtin;
-                    let chosen = theme.clone();
-                    view! {
+            <legend>"Themes"</legend>
+            <div class="theme-toolbar">
+                <div class="segmented" role="radiogroup" aria-label="Theme to set">
+                    {[ThemeMode::Light, ThemeMode::Dark].into_iter().map(|mode| view! {
                         <button
                             type="button"
                             role="radio"
-                            class="theme-card"
-                            class:editing=editing
-                            aria-checked=move || checked().to_string()
-                            title=if builtin { "Built-in theme" } else { "Custom theme · click to edit" }
-                            on:click=move |_| {
-                                pick(settings, save, mode, chosen.id.clone());
-                                themes.draft.set((!builtin).then(|| chosen.clone()));
-                            }
+                            aria-checked=move || (target.get() == mode).to_string()
+                            on:click=move |_| target.set(mode)
                         >
-                            <Swatch colors=theme.colors.clone() />
-                            <span class="theme-card-name">
-                                <span>{theme.name.clone()}</span>
-                                {(!builtin).then(|| view! { <span class="theme-card-tag">"Custom"</span> })}
-                            </span>
+                            {match mode { ThemeMode::Light => "Light", ThemeMode::Dark => "Dark" }}
                         </button>
-                    }
-                }).collect_view()}
+                    }).collect_view()}
+                </div>
+                <span class="theme-current">
+                    "Light uses "<b>{move || current(ThemeMode::Light).name}</b>
+                    " · Dark uses "<b>{move || current(ThemeMode::Dark).name}</b>
+                </span>
+                <label class="theme-search">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+                    <input
+                        id="theme-search"
+                        type="search"
+                        aria-label="Search themes"
+                        placeholder="Search themes"
+                        prop:value=move || query.get()
+                        on:input=move |ev| query.set(event_target_value(&ev))
+                    />
+                </label>
+            </div>
+            <div class="theme-filters" role="group" aria-label="Filter themes">{filters}</div>
+            <div
+                class="theme-grid"
+                role="radiogroup"
+                aria-label=move || match target.get() { ThemeMode::Light => "Light theme", ThemeMode::Dark => "Dark theme" }
+            >
+                <For
+                    each=shown
+                    key=|item| (item.id.clone(), item.palette.clone(), item.name.clone())
+                    children=move |item| view! { <ThemeCard item settings save themes target /> }
+                />
                 <button type="button" class="theme-card new" on:click=new_theme>
                     <span class="theme-new-mark" aria-hidden="true">"+"</span>
                     <span class="theme-card-name">"New theme…"</span>
                 </button>
             </div>
+            {move || shown().is_empty().then(|| view! { <p class="hint">"No themes match."</p> })}
         </fieldset>
     }
 }
 
 #[component]
-fn Swatch(colors: ThemeColors) -> impl IntoView {
+fn ThemeCard(
+    item: Theme,
+    settings: RwSignal<Settings>,
+    save: Callback<Settings>,
+    themes: ThemesState,
+    target: RwSignal<ThemeMode>,
+) -> impl IntoView {
+    let id = item.id.clone();
+    let checked = {
+        let id = id.clone();
+        move || theme::active(&themes.list.get(), &settings.get(), target.get()).id == id
+    };
+    let editing = {
+        let id = id.clone();
+        move || {
+            themes
+                .draft
+                .with(|d| d.as_ref().is_some_and(|d| d.id == id))
+        }
+    };
+    let builtin = item.builtin;
+    let tag = if builtin {
+        format!("{:.0}:1", item.palette.text_contrast())
+    } else {
+        "Custom".to_string()
+    };
+    let name = item.name.clone();
+    let chosen = item.clone();
     view! {
-        <span class="theme-swatch" aria-hidden="true" style=format!("background: {}; border-color: {};", colors.ground, colors.border)>
-            <span class="theme-swatch-surface" style=format!("background: {}; border-color: {};", colors.surface, colors.border)>
-                <span class="theme-swatch-ink" style=format!("background: {};", colors.ink)></span>
-                <span class="theme-swatch-muted" style=format!("background: {};", colors.muted)></span>
-                <span class="theme-swatch-accent" style=format!("background: {};", colors.accent)></span>
+        <button
+            type="button"
+            role="radio"
+            class="theme-card"
+            class:editing=editing
+            aria-checked=move || checked().to_string()
+            title=if builtin { format!("{name} · text contrast {:.1}:1", item.palette.text_contrast()) } else { format!("{name} · custom theme, click to edit") }
+            on:click=move |_| {
+                pick(settings, save, chosen.mode, chosen.id.clone());
+                themes.draft.set((!builtin).then(|| chosen.clone()));
+            }
+        >
+            <ThemePreview theme=item.clone() />
+            <span class="theme-card-name">
+                <span>{item.name.clone()}</span>
+                <span class="theme-card-tag">{tag}</span>
             </span>
+        </button>
+    }
+}
+
+#[component]
+fn ThemePreview(theme: Theme) -> impl IntoView {
+    let tokens = theme.tokens();
+    let chip = |key: &str, label: &'static str| {
+        let role = tokens.role(key).cloned();
+        let style = role
+            .map(|r| format!("background: {}; color: {};", r.tint, r.ink))
+            .unwrap_or_default();
+        view! { <span class="theme-preview-chip" style=style>{label}</span> }
+    };
+    let bars = theme.palette.palette[1..7]
+        .iter()
+        .map(|colour| view! { <span style=format!("background: {colour};")></span> })
+        .collect_view();
+    view! {
+        <span
+            class="theme-preview"
+            aria-hidden="true"
+            style=format!("background: {}; border-color: {};", tokens.ground, tokens.border)
+        >
+            <span class="theme-preview-text" style=format!("color: {};", tokens.ink)>
+                "Aa "<span style=format!("color: {};", tokens.muted)>"text"</span>
+            </span>
+            <span class="theme-preview-chips">
+                {chip("agent", "Agent")}
+                {chip("plan", "Plan")}
+                {chip("tool", "Tool")}
+            </span>
+            <span class="theme-preview-bars">{bars}</span>
         </span>
     }
 }
@@ -240,10 +365,19 @@ fn EditorBody(
                 </label>
             </section>
             <section class="pm-pane-section">
-                <h3>"Colours"</h3>
-                <p class="pm-field-note">"Everything else, chips, status labels, dividers and the rest, is derived from these seven."</p>
+                <h3>"Terminal"</h3>
+                <p class="pm-field-note">"Every colour in the app comes from these and the 16 below, the same set Ghostty, kitty and Rex use."</p>
                 <div class="theme-rows">
-                    {ThemeColors::NAMES.into_iter().map(|name| view! { <BaseRow themes name /> }).collect_view()}
+                    {ThemePalette::TERMINAL.into_iter().map(|(name, label)| view! { <BaseRow themes name=name.to_string() label=label.to_string() /> }).collect_view()}
+                </div>
+            </section>
+            <section class="pm-pane-section">
+                <h3>"ANSI"</h3>
+                <div class="theme-rows">
+                    {(0..16usize).map(|i| {
+                        let label = match i { 0..8 => ANSI_NAMES[i].to_string(), _ => format!("Bright {}", ANSI_NAMES[i - 8].to_lowercase()) };
+                        view! { <BaseRow themes name=ansi_name(i) label /> }
+                    }).collect_view()}
                 </div>
             </section>
             <details class="theme-advanced">
@@ -283,23 +417,29 @@ fn EditorBody(
 }
 
 #[component]
-fn BaseRow(themes: ThemesState, name: &'static str) -> impl IntoView {
-    let value = move || {
-        themes.draft.with(|d| {
-            d.as_ref()
-                .and_then(|t| t.colors.get(name))
-                .unwrap_or_default()
-                .to_string()
-        })
+fn BaseRow(themes: ThemesState, name: String, label: String) -> impl IntoView {
+    let value = {
+        let name = name.clone();
+        move || {
+            themes.draft.with(|d| {
+                d.as_ref()
+                    .and_then(|t| t.palette.get(&name))
+                    .unwrap_or_default()
+                    .to_string()
+            })
+        }
     };
-    let set = move |hex: String| edit(themes, |t| t.colors.set(name, hex));
-    let label = {
-        let mut chars = name.chars();
-        chars
-            .next()
-            .map(|c| c.to_uppercase().chain(chars).collect::<String>())
-            .unwrap_or_default()
+    let set = {
+        let name = name.clone();
+        move |hex: String| {
+            edit(themes, |t| {
+                t.palette.set(&name, hex);
+                t.mode = t.palette.mode();
+            })
+        }
     };
+    let error_name = label.clone();
+    let (value_hex, set_hex) = (value.clone(), set.clone());
     view! {
         <div class="theme-row">
             <input
@@ -311,19 +451,19 @@ fn BaseRow(themes: ThemesState, name: &'static str) -> impl IntoView {
                 on:input=move |ev| set(event_target_value(&ev))
                 on:change=move |_| persist(themes)
             />
-            <span class="theme-row-name">{label}</span>
+            <span class="theme-row-name">{label.clone()}</span>
             <input
                 class="pm-input mono theme-hex"
                 id=format!("theme-hex-{name}")
-                aria-label=format!("{name} hex")
-                prop:value=value
+                aria-label=format!("{label} hex")
+                prop:value=value_hex
                 on:change=move |ev| match normal_hex(&event_target_value(&ev)) {
                     Some(hex) => {
-                        set(hex);
+                        set_hex(hex);
                         persist(themes);
                     }
                     None => {
-                        themes.error.set(Some(format!("{name} needs a six-digit hex colour.")));
+                        themes.error.set(Some(format!("{error_name} needs a six-digit hex colour.")));
                         themes.draft.update(|_| ());
                     }
                 }

@@ -1,4 +1,4 @@
-use loon_dive_ipc::{builtin_themes, is_builtin_theme, Theme, ThemeColors, ThemeMode};
+use loon_dive_ipc::{builtin_themes, is_builtin_theme, Theme, ThemeGroup, ThemePalette};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,8 +12,8 @@ const POLL: Duration = Duration::from_secs(1);
 #[derive(Serialize, Deserialize)]
 struct ThemeFile {
     name: String,
-    mode: ThemeMode,
-    colors: ThemeColors,
+    #[serde(flatten)]
+    palette: ThemePalette,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     overrides: BTreeMap<String, String>,
 }
@@ -31,8 +31,9 @@ fn custom(path: &Path) -> Option<Theme> {
     let theme = Theme {
         id,
         name: file.name,
-        mode: file.mode,
-        colors: file.colors,
+        mode: file.palette.mode(),
+        group: ThemeGroup::Custom,
+        palette: file.palette,
         overrides: file.overrides,
         builtin: false,
         path: Some(path.display().to_string()),
@@ -91,8 +92,7 @@ pub fn save(dir: &Path, theme: Theme) -> Result<Theme, String> {
     };
     let file = ThemeFile {
         name: theme.name.trim().to_string(),
-        mode: theme.mode,
-        colors: theme.colors,
+        palette: theme.palette,
         overrides: theme.overrides,
     };
     let text = toml::to_string_pretty(&file).map_err(|error| error.to_string())?;
@@ -189,16 +189,19 @@ mod tests {
     #[test]
     fn a_copy_of_a_builtin_gets_its_own_file_and_loads_after_the_builtins() {
         let dir = tempfile::tempdir().unwrap();
-        let mut theme = copy_of("dimmed", "My Dimmed!");
+        let mut theme = copy_of("github-dark-dimmed", "My Dimmed!");
         theme.overrides.insert("agent".into(), "#112233".into());
         let saved = save(dir.path(), theme).unwrap();
         assert_eq!(saved.id, "my-dimmed");
         assert!(!saved.builtin);
         let text = std::fs::read_to_string(dir.path().join("my-dimmed.toml")).unwrap();
-        assert!(text.contains("mode = \"dark\""), "{text}");
+        assert!(text.contains("background = \"#212830\""), "{text}");
+        assert!(text.contains("cursor-color = "), "{text}");
         assert!(text.contains("[overrides]"), "{text}");
         let all = load(dir.path());
-        assert_eq!(all.len(), 15);
+        assert_eq!(all.len(), 41);
+        assert_eq!(all.last().unwrap().mode, loon_dive_ipc::ThemeMode::Dark);
+        assert_eq!(all.last().unwrap().group, ThemeGroup::Custom);
         assert_eq!(all.last().unwrap().overrides["agent"], "#112233");
     }
 
@@ -206,38 +209,61 @@ mod tests {
     fn names_that_clash_get_a_number_and_builtin_ids_are_never_taken() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            save(dir.path(), copy_of("paper", "Paper")).unwrap().id,
-            "paper-2"
+            save(dir.path(), copy_of("github-light", "GitHub Light"))
+                .unwrap()
+                .id,
+            "github-light-2"
         );
         assert_eq!(
-            save(dir.path(), copy_of("paper", "Paper")).unwrap().id,
-            "paper-3"
+            save(dir.path(), copy_of("github-light", "GitHub Light"))
+                .unwrap()
+                .id,
+            "github-light-3"
         );
         let mut again = load(dir.path())
             .into_iter()
-            .find(|t| t.id == "paper-3")
+            .find(|t| t.id == "github-light-3")
             .unwrap();
         again.name = "Renamed".into();
-        assert_eq!(save(dir.path(), again).unwrap().id, "paper-3");
+        assert_eq!(save(dir.path(), again).unwrap().id, "github-light-3");
     }
 
     #[test]
     fn bad_colours_are_refused_and_bad_files_are_skipped() {
         let dir = tempfile::tempdir().unwrap();
-        let mut theme = copy_of("paper", "Broken");
-        theme.colors.ground = "beige".into();
-        assert!(save(dir.path(), theme).unwrap_err().contains("ground"));
+        let mut theme = copy_of("github-light", "Broken");
+        theme.palette.background = "beige".into();
+        assert!(save(dir.path(), theme).unwrap_err().contains("background"));
         std::fs::write(dir.path().join("junk.toml"), "name = 3").unwrap();
-        std::fs::write(dir.path().join("paper.toml"), "name = \"x\"").unwrap();
-        assert_eq!(load(dir.path()).len(), 14);
+        std::fs::write(dir.path().join("github-light.toml"), "name = \"x\"").unwrap();
+        assert_eq!(load(dir.path()).len(), 40);
+    }
+
+    #[test]
+    fn a_hand_written_file_with_ghostty_names_loads_and_takes_its_mode_from_the_colours() {
+        let dir = tempfile::tempdir().unwrap();
+        let palette = (0..16)
+            .map(|i| format!("\"#{:02x}{:02x}{:02x}\"", 40 + i * 10, 80, 200 - i * 5))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let text = format!(
+            "name = \"Night\"\nbackground = \"#101010\"\nforeground = \"#f0f0f0\"\ncursor-color = \"#ff8800\"\ncursor-text = \"#101010\"\nselection-background = \"#333333\"\nselection-foreground = \"#f0f0f0\"\npalette = [{palette}]\n"
+        );
+        std::fs::write(dir.path().join("night.toml"), text).unwrap();
+        let night = load(dir.path())
+            .into_iter()
+            .find(|t| t.id == "night")
+            .unwrap();
+        assert_eq!(night.mode, loon_dive_ipc::ThemeMode::Dark);
+        assert_eq!(night.palette.cursor, "#ff8800");
     }
 
     #[test]
     fn builtins_cannot_be_deleted() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(delete(dir.path(), "paper").is_err());
-        let saved = save(dir.path(), copy_of("mist", "Fog")).unwrap();
+        assert!(delete(dir.path(), "github-light").is_err());
+        let saved = save(dir.path(), copy_of("nord", "Fog")).unwrap();
         delete(dir.path(), &saved.id).unwrap();
-        assert_eq!(load(dir.path()).len(), 14);
+        assert_eq!(load(dir.path()).len(), 40);
     }
 }

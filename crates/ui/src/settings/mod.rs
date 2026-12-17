@@ -7,7 +7,7 @@ use crate::ipc;
 use crate::theme::{ThemesState, CHOICES};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice, ThemeMode};
+use loon_dive_ipc::{ConfigInfo, Settings, ThemeChoice};
 use models::{ModelsState, ModelsTab};
 use secrets::{SecretsState, SecretsTab};
 use storage::{StorageState, StorageTab};
@@ -148,8 +148,7 @@ fn General(
                 </div>
                 <p class="hint">"System follows your Mac, switching between your light and dark themes."</p>
             </fieldset>
-            <ThemePicker mode=ThemeMode::Light settings save themes />
-            <ThemePicker mode=ThemeMode::Dark settings save themes />
+            <ThemePicker settings save themes />
         </div>
     }
 }

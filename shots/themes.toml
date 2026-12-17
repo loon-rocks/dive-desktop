@@ -1,0 +1,162 @@
+workspace = "~/.config/dive"
+width = 1280
+height = 820
+
+[[shot]]
+name = "settings-general"
+section = "settings"
+tab = "general"
+
+[[shot]]
+name = "chats-github-light"
+section = "chats"
+select = "12958dead7b3"
+light_theme = "github-light"
+themes = ["light"]
+
+[[shot]]
+name = "plans-github-light"
+section = "plans"
+select = "compose_plan"
+light_theme = "github-light"
+themes = ["light"]
+
+[[shot]]
+name = "chats-github-dark-dimmed"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "github-dark-dimmed"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-github-dark-dimmed"
+section = "plans"
+select = "compose_plan"
+dark_theme = "github-dark-dimmed"
+themes = ["dark"]
+
+[[shot]]
+name = "chats-gruvbox-light"
+section = "chats"
+select = "12958dead7b3"
+light_theme = "gruvbox-light"
+themes = ["light"]
+
+[[shot]]
+name = "plans-gruvbox-light"
+section = "plans"
+select = "compose_plan"
+light_theme = "gruvbox-light"
+themes = ["light"]
+
+[[shot]]
+name = "chats-rose-pine-dawn"
+section = "chats"
+select = "12958dead7b3"
+light_theme = "rose-pine-dawn"
+themes = ["light"]
+
+[[shot]]
+name = "plans-rose-pine-dawn"
+section = "plans"
+select = "compose_plan"
+light_theme = "rose-pine-dawn"
+themes = ["light"]
+
+[[shot]]
+name = "chats-modus-operandi"
+section = "chats"
+select = "12958dead7b3"
+light_theme = "modus-operandi"
+themes = ["light"]
+
+[[shot]]
+name = "plans-modus-operandi"
+section = "plans"
+select = "compose_plan"
+light_theme = "modus-operandi"
+themes = ["light"]
+
+[[shot]]
+name = "chats-dracula"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "dracula"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-dracula"
+section = "plans"
+select = "compose_plan"
+dark_theme = "dracula"
+themes = ["dark"]
+
+[[shot]]
+name = "chats-catppuccin-mocha"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "catppuccin-mocha"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-catppuccin-mocha"
+section = "plans"
+select = "compose_plan"
+dark_theme = "catppuccin-mocha"
+themes = ["dark"]
+
+[[shot]]
+name = "chats-nord"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "nord"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-nord"
+section = "plans"
+select = "compose_plan"
+dark_theme = "nord"
+themes = ["dark"]
+
+[[shot]]
+name = "chats-modus-vivendi"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "modus-vivendi"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-modus-vivendi"
+section = "plans"
+select = "compose_plan"
+dark_theme = "modus-vivendi"
+themes = ["dark"]
+
+[[shot]]
+name = "chats-graphite"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "graphite"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-graphite"
+section = "plans"
+select = "compose_plan"
+dark_theme = "graphite"
+themes = ["dark"]
+
+[[shot]]
+name = "chats-green-screen"
+section = "chats"
+select = "12958dead7b3"
+dark_theme = "green-screen"
+themes = ["dark"]
+
+[[shot]]
+name = "plans-green-screen"
+section = "plans"
+select = "compose_plan"
+dark_theme = "green-screen"
+themes = ["dark"]

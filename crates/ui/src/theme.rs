@@ -35,7 +35,8 @@ pub const CHOICES: [(ThemeChoice, &str); 3] = [
     (ThemeChoice::Dark, "Dark"),
 ];
 
-pub const FIXED: [&str; 21] = [
+pub const FIXED: [&str; 22] = [
+    "accent-text",
     "on-accent",
     "danger",
     "shadow",
@@ -59,7 +60,7 @@ pub const FIXED: [&str; 21] = [
     "shadow-modal",
 ];
 
-pub const DERIVED: [&str; 45] = [
+pub const DERIVED: [&str; 44] = [
     "nav",
     "nav-border",
     "glass",
@@ -68,7 +69,6 @@ pub const DERIVED: [&str; 45] = [
     "overlay",
     "ink-2",
     "faint",
-    "accent-text",
     "danger-tint",
     "agent-tint",
     "image-tint",
@@ -184,7 +184,11 @@ pub fn computed_hex(token: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const BASE: [&str; 7] = [
+        "ground", "surface", "raised", "border", "ink", "muted", "accent",
+    ];
 
     #[test]
     fn system_follows_the_os_and_explicit_choices_ignore_it() {
@@ -204,24 +208,73 @@ mod tests {
             .filter(|name| {
                 !name.starts_with("font-") && !name.starts_with("mix-") && *name != "radius"
             })
-            .filter(|name| !loon_dive_ipc::ThemeColors::NAMES.contains(name))
+            .filter(|name| !BASE.contains(name))
             .collect();
         let offered: BTreeSet<&str> = FIXED.iter().chain(DERIVED.iter()).copied().collect();
         assert_eq!(offered.len(), FIXED.len() + DERIVED.len());
         assert_eq!(declared, offered);
     }
 
+    fn block(css: &str, selector: &str) -> BTreeMap<String, String> {
+        let start = css.find(selector).expect("selector") + selector.len();
+        let body = &css[start..start + css[start..].find('}').expect("block end")];
+        body.lines()
+            .filter_map(|line| line.trim().strip_prefix("--"))
+            .filter_map(|line| line.split_once(':'))
+            .map(|(name, value)| {
+                (
+                    name.trim().to_string(),
+                    value.trim().trim_end_matches(';').to_string(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn token_defaults_are_the_default_themes() {
+        let css = include_str!("../styles/tokens.css");
+        let list = builtin_themes();
+        for (selector, id) in [
+            (
+                "[data-theme=\"light\"] {",
+                loon_dive_ipc::DEFAULT_LIGHT_THEME,
+            ),
+            ("[data-theme=\"dark\"] {", loon_dive_ipc::DEFAULT_DARK_THEME),
+        ] {
+            let declared = block(css, selector);
+            let theme = list.iter().find(|t| t.id == id).unwrap();
+            let wrong: Vec<String> = theme
+                .tokens()
+                .vars()
+                .into_iter()
+                .filter(|(name, value)| declared.get(*name) != Some(value))
+                .map(|(name, value)| format!("  --{name}: {value};"))
+                .collect();
+            assert!(
+                wrong.is_empty(),
+                "{id} in tokens.css should have:\n{}",
+                wrong.join("\n")
+            );
+        }
+    }
+
     #[test]
     fn an_unknown_or_wrong_mode_id_falls_back_to_the_default() {
         let list = builtin_themes();
         let mut settings = Settings {
-            light_theme: "dimmed".into(),
+            light_theme: "github-dark-dimmed".into(),
             dark_theme: "gone".into(),
             ..Settings::default()
         };
-        assert_eq!(active(&list, &settings, ThemeMode::Light).id, "paper");
-        assert_eq!(active(&list, &settings, ThemeMode::Dark).id, "dimmed");
-        settings.dark_theme = "dusk".into();
-        assert_eq!(active(&list, &settings, ThemeMode::Dark).id, "dusk");
+        assert_eq!(
+            active(&list, &settings, ThemeMode::Light).id,
+            "github-light"
+        );
+        assert_eq!(
+            active(&list, &settings, ThemeMode::Dark).id,
+            "github-dark-dimmed"
+        );
+        settings.dark_theme = "nord".into();
+        assert_eq!(active(&list, &settings, ThemeMode::Dark).id, "nord");
     }
 }

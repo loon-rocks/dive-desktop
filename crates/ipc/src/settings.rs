@@ -72,8 +72,8 @@ mod tests {
         assert!(settings.left_pane && settings.right_pane);
         assert_eq!(settings.right_width, 360);
         assert_eq!(settings.onboarding, Onboarding::default());
-        assert_eq!(settings.theme_for(ThemeMode::Light), "paper");
-        assert_eq!(settings.theme_for(ThemeMode::Dark), "dimmed");
+        assert_eq!(settings.theme_for(ThemeMode::Light), "github-light");
+        assert_eq!(settings.theme_for(ThemeMode::Dark), "github-dark-dimmed");
     }
 
     #[test]

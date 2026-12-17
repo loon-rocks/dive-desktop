@@ -532,8 +532,8 @@ mod tests {
     fn staging_overrides_only_what_the_shot_names() {
         let base = Settings {
             theme: ThemeChoice::System,
-            light_theme: "mist".into(),
-            dark_theme: "dusk".into(),
+            light_theme: "nord-light".into(),
+            dark_theme: "nord".into(),
             left_pane: false,
             right_pane: true,
             right_width: 360,
@@ -548,7 +548,7 @@ mod tests {
         assert_eq!(plain.theme, ThemeChoice::Dark);
         assert_eq!(
             (plain.light_theme.as_str(), plain.dark_theme.as_str()),
-            ("paper", "dimmed")
+            ("github-light", "github-dark-dimmed")
         );
         assert!(!plain.left_pane && plain.right_pane);
         let narrow = staged(
@@ -557,7 +557,7 @@ mod tests {
             None,
         );
         assert_eq!(narrow.theme, ThemeChoice::System);
-        assert_eq!(narrow.dark_theme, "dusk");
+        assert_eq!(narrow.dark_theme, "nord");
         assert!(narrow.left_pane && !narrow.right_pane);
         assert!(narrow.onboarding.finished);
         let tour = staged(&base, &shot(r#"{"name":"a","onboarding":5}"#), None);
