@@ -1350,7 +1350,7 @@ dependencies = [
 [[package]]
 name = "dive-config"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
+source = "git+https://github.com/loon-rocks/dive?branch=main#8f1eaee1a9235411eccf6aaf4f0166b3abd6c7b3"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -1368,7 +1368,7 @@ dependencies = [
 [[package]]
 name = "dive-core"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
+source = "git+https://github.com/loon-rocks/dive?branch=main#8f1eaee1a9235411eccf6aaf4f0166b3abd6c7b3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1400,7 +1400,7 @@ dependencies = [
 [[package]]
 name = "dive-llm"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
+source = "git+https://github.com/loon-rocks/dive?branch=main#8f1eaee1a9235411eccf6aaf4f0166b3abd6c7b3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1422,7 +1422,7 @@ dependencies = [
 [[package]]
 name = "dive-mcp"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
+source = "git+https://github.com/loon-rocks/dive?branch=main#8f1eaee1a9235411eccf6aaf4f0166b3abd6c7b3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1443,7 +1443,7 @@ dependencies = [
 [[package]]
 name = "dive-runtime"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
+source = "git+https://github.com/loon-rocks/dive?branch=main#8f1eaee1a9235411eccf6aaf4f0166b3abd6c7b3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1485,7 +1485,7 @@ dependencies = [
 [[package]]
 name = "dive-store"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
+source = "git+https://github.com/loon-rocks/dive?branch=main#8f1eaee1a9235411eccf6aaf4f0166b3abd6c7b3"
 dependencies = [
  "anyhow",
  "async-trait",

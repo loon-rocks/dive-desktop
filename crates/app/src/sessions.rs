@@ -11,7 +11,6 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 const MOST_PER_PAGE: usize = 1000;
-const ORIGIN_SCAN: usize = 500;
 const LOST_LOOKUP: Duration = Duration::from_secs(3);
 
 pub fn now_ms() -> i64 {
@@ -38,12 +37,12 @@ pub fn identity(identity: &Identity) -> RunIdentity {
 }
 
 pub fn listed(meta: &SessionMeta, now: i64) -> SessionSummary {
+    let session = session::SessionSummary::from(meta);
     SessionSummary {
-        user: meta.owner.clone(),
-        deployment: meta.deployment.clone(),
-        environment: meta.environment.clone(),
+        deployment: session.deployment.clone(),
+        environment: session.environment.clone(),
         running: meta.active_run.is_some() && meta.held(now),
-        ..crate::chat::summary(&session::SessionSummary::from(meta))
+        ..crate::chat::summary(&session)
     }
 }
 
@@ -99,14 +98,14 @@ pub async fn list(runtime: &Runtime, query: &SessionQuery) -> anyhow::Result<Ses
     })
 }
 
-pub fn distinct_origins(sessions: &[SessionMeta]) -> Vec<SessionOrigin> {
-    sessions
-        .iter()
-        .map(|meta| SessionOrigin {
-            deployment: meta.deployment.clone(),
-            environment: meta.environment.clone(),
-        })
+pub fn distinct_origins(found: Vec<dive_core::store::SessionOrigin>) -> Vec<SessionOrigin> {
+    found
+        .into_iter()
         .filter(|origin| !origin.deployment.is_empty())
+        .map(|origin| SessionOrigin {
+            deployment: origin.deployment,
+            environment: origin.environment,
+        })
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
@@ -114,20 +113,13 @@ pub fn distinct_origins(sessions: &[SessionMeta]) -> Vec<SessionOrigin> {
 
 pub async fn origins(runtime: &Runtime) -> anyhow::Result<Vec<SessionOrigin>> {
     let store = runtime.store()?;
-    let query = SessionQuery {
-        everyone: true,
-        ..SessionQuery::default()
-    };
-    let filter = filter(
-        &query,
-        shared(runtime),
-        &runtime.identity(),
-        runtime.project(),
-    );
-    let scanned = store
-        .list_sessions(&filter, Page::first(ORIGIN_SCAN))
-        .await?;
-    Ok(distinct_origins(&scanned.sessions))
+    let found = session::origins(
+        store.as_ref(),
+        &runtime.identity().tenant,
+        Some(SessionKind::Chat),
+    )
+    .await?;
+    Ok(distinct_origins(found))
 }
 
 pub async fn live(store: &dyn Store, id: &str) -> Option<RunIdentity> {
@@ -253,12 +245,25 @@ mod tests {
                 .await
                 .unwrap();
         }
+        let mut worker = me();
+        worker.deployment = "worker".into();
+        store
+            .create_session(dive_core::store::NewSession::plan(
+                "digest", "digest", &worker,
+            ))
+            .await
+            .unwrap();
         let all = store
             .list_sessions(&SessionFilter::default(), Page::ALL)
             .await
             .unwrap();
         assert_eq!(
-            distinct_origins(&all.sessions),
+            distinct_origins(
+                store
+                    .session_origins("acme", Some(SessionKind::Chat))
+                    .await
+                    .unwrap()
+            ),
             vec![
                 production(),
                 SessionOrigin {
