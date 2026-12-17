@@ -104,6 +104,7 @@ pub fn network(view: &NetworkView) -> DraftNetwork {
                 passed: test.passed,
                 ran: test.ran.clone(),
                 answer: test.answer.clone(),
+                reason: test.reason.clone(),
             })
             .collect(),
         tested: view.tested,

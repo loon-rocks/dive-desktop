@@ -1321,7 +1321,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1350,7 +1350,7 @@ dependencies = [
 [[package]]
 name = "dive-config"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#99a1d19ba9cdfa6511bc269e2aeb7ae82ce341e1"
+source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -1368,7 +1368,7 @@ dependencies = [
 [[package]]
 name = "dive-core"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#99a1d19ba9cdfa6511bc269e2aeb7ae82ce341e1"
+source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1400,7 +1400,7 @@ dependencies = [
 [[package]]
 name = "dive-llm"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#99a1d19ba9cdfa6511bc269e2aeb7ae82ce341e1"
+source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1422,7 +1422,7 @@ dependencies = [
 [[package]]
 name = "dive-mcp"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#99a1d19ba9cdfa6511bc269e2aeb7ae82ce341e1"
+source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1443,7 +1443,7 @@ dependencies = [
 [[package]]
 name = "dive-runtime"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#99a1d19ba9cdfa6511bc269e2aeb7ae82ce341e1"
+source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1485,7 +1485,7 @@ dependencies = [
 [[package]]
 name = "dive-store"
 version = "0.21.0"
-source = "git+https://github.com/loon-rocks/dive?branch=main#99a1d19ba9cdfa6511bc269e2aeb7ae82ce341e1"
+source = "git+https://github.com/loon-rocks/dive?branch=main#b13a0463f847852274daac4b62c7b527ddcadd32"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1712,7 +1712,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4633,7 +4633,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.21",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4718,7 +4718,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4850,7 +4850,7 @@ version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "51e219e79014df21a225b1860a479e2dcd7cbd9130f4defd4bd0e191ea31d67d"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.21.7",
  "chrono",
  "getrandom 0.2.17",
  "http",
@@ -5857,7 +5857,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6366,7 +6366,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6424,7 +6424,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7032,7 +7032,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7818,7 +7818,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8237,7 +8237,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.21",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8286,7 +8286,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8781,7 +8781,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8802,7 +8802,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-quartz-core",
  "raw-window-handle",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
  "windows-version",
 ]
 
@@ -9269,7 +9269,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

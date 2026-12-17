@@ -147,6 +147,7 @@ pub struct ChatState {
     pub pane: RwSignal<Option<PaneView>>,
     pub pane_open: RwSignal<bool>,
     pub acting: RwSignal<bool>,
+    pub testing: RwSignal<bool>,
     pub approved_tests: RwSignal<Vec<Option<String>>>,
     pub next_test: RwSignal<Vec<Option<String>>>,
     pub skipped: RwSignal<Option<String>>,
@@ -197,6 +198,14 @@ pub fn sketching(network: &loon_dive_ipc::DraftNetwork) -> bool {
 
 pub const TEST_EDITS: &str = "Test the edits against the evidence.";
 
+pub const FIX_TEST: &str = "The test failed. Fix what it found.";
+
+pub fn test_failed(before: usize, network: &loon_dive_ipc::DraftNetwork) -> bool {
+    network.tests.len() > before
+        && !network.waiting_on_secrets
+        && network.tests.last().is_some_and(|test| !test.passed)
+}
+
 pub fn test_message(evidence: bool) -> &'static str {
     if evidence {
         TEST_EDITS
@@ -238,6 +247,7 @@ impl ChatState {
             pane: RwSignal::new(None),
             pane_open: RwSignal::new(false),
             acting: RwSignal::new(false),
+            testing: RwSignal::new(false),
             approved_tests: RwSignal::new(Vec::new()),
             next_test: RwSignal::new(Vec::new()),
             skipped: RwSignal::new(None),
@@ -573,25 +583,39 @@ impl ChatState {
     }
 
     pub fn begin_edit(self, start: DraftStart) {
-        let waits = start.evidence.is_none();
+        let start_now = start.evidence.is_some();
+        self.open_edit(start, start_now);
+    }
+
+    fn open_edit(self, start: DraftStart, start_now: bool) {
         self.new_chat();
         self.seed.set(Some(start));
-        if !waits {
+        if start_now {
             self.dispatch(String::new(), Vec::new());
         }
+    }
+
+    pub fn sends_empty(self) -> bool {
+        self.selected.get().is_none()
+            && self
+                .seed
+                .with(|seed| seed.as_ref().is_some_and(|start| start.evidence.is_some()))
     }
 
     pub fn edit_target(self, target: &improve::Target) {
         let Some(session) = self.selected.get_untracked() else {
             return;
         };
-        self.begin_edit(DraftStart::edit(
-            target.items.clone(),
-            Some(loon_dive_ipc::EvidenceSource {
-                session,
-                call: target.span.clone(),
-            }),
-        ));
+        self.open_edit(
+            DraftStart::edit(
+                target.items.clone(),
+                Some(loon_dive_ipc::EvidenceSource {
+                    session,
+                    call: target.span.clone(),
+                }),
+            ),
+            target.failed,
+        );
     }
 
     pub fn improve_target(self, id: &str) -> Option<improve::Target> {
@@ -605,6 +629,10 @@ impl ChatState {
     }
 
     pub fn test_edits(self) {
+        if self.evidence().is_some() {
+            self.run_test();
+            return;
+        }
         let session = self.selected.get_untracked();
         self.next_test.update(|next| {
             if !next.contains(&session) {
@@ -612,6 +640,50 @@ impl ChatState {
             }
         });
         self.send_text(test_message(self.evidence().is_some()).to_string());
+    }
+
+    fn run_test(self) {
+        let Some(session) = self.selected.get_untracked() else {
+            return;
+        };
+        if self.testing.get_untracked() || self.sending.get_untracked() {
+            return;
+        }
+        let before = self
+            .network()
+            .map(|attached| attached.network.tests.len())
+            .unwrap_or_default();
+        self.testing.set(true);
+        self.error.set(None);
+        spawn_local(async move {
+            let failed = match ipc::attachment_act(
+                &session,
+                "network",
+                "test",
+                &serde_json::json!({}),
+            )
+            .await
+            {
+                Ok(result) => {
+                    self.view.update(|view| {
+                        if let Some(view) = view {
+                            view.attachments = result.attachments;
+                        }
+                    });
+                    self.refresh_view();
+                    self.network()
+                        .is_some_and(|attached| test_failed(before, &attached.network))
+                }
+                Err(problem) => {
+                    self.error.set(Some(problem));
+                    false
+                }
+            };
+            self.testing.set(false);
+            if failed && self.selected.get_untracked().as_deref() == Some(session.as_str()) {
+                self.send_text(FIX_TEST.to_string());
+            }
+        });
     }
 
     fn take_next_test(self, session: &Option<String>) -> bool {
@@ -784,8 +856,9 @@ impl ChatState {
             .into_iter()
             .map(|image| image.blob)
             .collect();
-        if (text.is_empty() && images.is_empty())
+        if (text.is_empty() && images.is_empty() && !untrack(|| self.sends_empty()))
             || self.sending.get_untracked()
+            || self.testing.get_untracked()
             || self.attaching.get_untracked() > 0
         {
             return;
@@ -1120,6 +1193,29 @@ mod tests {
             ]
         );
         assert_eq!(pane_views(&[], false), [PaneView::Usage]);
+    }
+
+    #[test]
+    fn only_a_new_failed_test_asks_the_editor_to_fix_it() {
+        let run = |passed| loon_dive_ipc::DraftTest {
+            entry: "chat".into(),
+            message: "m".into(),
+            passed,
+            ran: Vec::new(),
+            answer: "a".into(),
+            reason: None,
+        };
+        let mut network = loon_dive_ipc::DraftNetwork {
+            tests: vec![run(false)],
+            ..Default::default()
+        };
+        assert!(test_failed(0, &network));
+        assert!(!test_failed(1, &network));
+        network.waiting_on_secrets = true;
+        assert!(!test_failed(0, &network));
+        network.waiting_on_secrets = false;
+        network.tests = vec![run(true)];
+        assert!(!test_failed(0, &network));
     }
 
     #[test]

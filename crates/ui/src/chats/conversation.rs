@@ -113,7 +113,9 @@ pub fn ComposerField(
     let running = move || stoppable && state.sending.get();
     let busy = move || state.attaching.get() > 0;
     let empty = move || {
-        state.draft.with(|draft| draft.trim().is_empty()) && state.attached.with(Vec::is_empty)
+        state.draft.with(|draft| draft.trim().is_empty())
+            && state.attached.with(Vec::is_empty)
+            && !state.sends_empty()
     };
     let locked = move || state.composer_lock().is_some();
     view! {

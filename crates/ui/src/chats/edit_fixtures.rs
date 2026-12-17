@@ -474,6 +474,7 @@ fn passed() -> DraftTest {
         ran: vec!["plan__scored_search".into(), "web__tool__search".into()],
         answer: "8 results · top: \u{201c}Ghostty config: macos-titlebar-style = tabs\u{201d}"
             .into(),
+        reason: None,
     }
 }
 

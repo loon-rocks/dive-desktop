@@ -673,11 +673,13 @@ pub fn ChatDetail(
                             span: call.id.clone(),
                             label: item.name.clone(),
                             items: vec![item.clone()],
+                            failed: call.failed,
                         }),
                         None => editable.get(&format!("agent__{}", call.author)).map(|item| super::improve::Target {
                             span: call.id.clone(),
                             label: format!("{} in {}", call.name.rsplit("__").next().unwrap_or(&call.name), item.name),
                             items: vec![item.clone()],
+                            failed: call.failed,
                         }),
                     }
                 })

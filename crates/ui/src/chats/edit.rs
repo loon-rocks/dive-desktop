@@ -391,12 +391,18 @@ pub fn GateStrip(state: ChatState) -> impl IntoView {
         if state.save_shown() {
             return None;
         }
-        let busy = state.sending.get();
+        let busy = state.sending.get() || state.testing.get();
         state
             .network()
             .and_then(|attached| gate(&attached.network, busy))
     };
+    let testing = move || state.testing.get() && !state.save_shown();
     view! {
+        {move || testing().then(|| view! {
+            <section class="gate-strip" aria-label="Testing" aria-live="polite">
+                <span class="gate-strip-text"><b>"Testing."</b>" Rerunning the evidence’s input against the edits, then checking the answer."</span>
+            </section>
+        })}
         {move || shown().map(|changed| {
             let text = gate_text(changed, state.evidence().as_ref());
             let (lead, rest) = text.split_once(". ").map(|(a, b)| (format!("{a}."), b.to_string())).unwrap_or((text.clone(), String::new()));

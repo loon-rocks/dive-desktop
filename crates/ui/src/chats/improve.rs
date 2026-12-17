@@ -7,6 +7,7 @@ pub struct Target {
     pub span: String,
     pub label: String,
     pub items: Vec<EditItem>,
+    pub failed: bool,
 }
 
 fn fact<'a>(span: &'a SpanView, key: &str) -> Option<&'a str> {
@@ -53,12 +54,29 @@ pub fn target(spans: &Spans, id: &str, editable: &BTreeMap<String, EditItem>) ->
     if !clicked.finished() {
         return None;
     }
+    let failed = clicked.failed
+        || spans
+            .descendants(&clicked.id)
+            .iter()
+            .any(|span| span.failed);
     if clicked.kind == SpanKind::Turn {
         let agent = item_of(clicked, editable)?;
+        let mut items = vec![agent];
+        for span in spans.descendants(&clicked.id) {
+            if span.name.starts_with("builtin__") {
+                continue;
+            }
+            if let Some(item) = item_of(span, editable) {
+                if !items.contains(&item) {
+                    items.push(item);
+                }
+            }
+        }
         return Some(Target {
             span: clicked.id.clone(),
             label: "this turn".to_string(),
-            items: vec![agent],
+            items,
+            failed,
         });
     }
     let mut focused = clicked;
@@ -74,7 +92,15 @@ pub fn target(spans: &Spans, id: &str, editable: &BTreeMap<String, EditItem>) ->
         caller = parent(spans, span);
     }
     let within = caller.and_then(|span| item_of(span, editable));
+    let by_agent = caller.is_some_and(|span| {
+        matches!(span.kind, SpanKind::Agent | SpanKind::Turn) || span.name.starts_with("agent__")
+    });
     let (label, items) = match (within, own) {
+        (Some(_), Some(own))
+            if by_agent && focused.model.is_none() && fact(focused, "step").is_none() =>
+        {
+            (own.name.clone(), vec![own])
+        }
         (Some(within), own) => {
             let label = match (&focused.model, fact(focused, "step"), &own) {
                 (Some(_), _, _) => format!("this {} step", within.name),
@@ -99,6 +125,7 @@ pub fn target(spans: &Spans, id: &str, editable: &BTreeMap<String, EditItem>) ->
         span: clicked.id.clone(),
         label,
         items,
+        failed,
     })
 }
 
@@ -197,11 +224,14 @@ mod tests {
     }
 
     #[test]
-    fn a_call_by_the_agent_attaches_both_and_a_model_call_is_an_agent_step() {
+    fn a_call_by_the_agent_attaches_only_its_item_and_a_model_call_is_an_agent_step() {
         let (spans, editable) = research();
         let called = target(&spans, "W", &editable).unwrap();
-        assert_eq!(called.label, "crawl4ai_read in research_agent");
-        assert_eq!(called.items.len(), 2);
+        assert_eq!(called.label, "crawl4ai_read");
+        assert_eq!(called.items, vec![item(DraftKind::Tool, "crawl4ai_read")]);
+        let plan = target(&spans, "P", &editable).unwrap();
+        assert_eq!(plan.label, "research");
+        assert_eq!(plan.items, vec![item(DraftKind::Plan, "research")]);
         let builtin = target(&spans, "B", &editable).unwrap();
         assert_eq!(builtin.label, "web_fetch in research_agent");
         assert_eq!(
@@ -210,8 +240,33 @@ mod tests {
         );
         let spoke = target(&spans, "m1", &editable).unwrap();
         assert_eq!(spoke.label, "this research_agent step");
+    }
+
+    #[test]
+    fn a_turn_attaches_its_agent_and_every_item_it_used() {
+        let (spans, editable) = research();
         let turn = target(&spans, "T", &editable).unwrap();
-        assert_eq!((turn.label.as_str(), turn.items.len()), ("this turn", 1));
+        assert_eq!(turn.label, "this turn");
+        assert_eq!(
+            turn.items,
+            vec![
+                item(DraftKind::Agent, "research_agent"),
+                item(DraftKind::Plan, "research"),
+                item(DraftKind::Tool, "crawl4ai_read"),
+            ]
+        );
+        assert!(!turn.failed);
+    }
+
+    #[test]
+    fn a_target_fails_when_it_or_anything_inside_it_failed() {
+        let (spans, editable) = research();
+        let mut list = spans.all().to_vec();
+        list.iter_mut().find(|span| span.id == "R").unwrap().failed = true;
+        let spans = Spans::new(list);
+        assert!(target(&spans, "T", &editable).unwrap().failed);
+        assert!(target(&spans, "P", &editable).unwrap().failed);
+        assert!(!target(&spans, "W", &editable).unwrap().failed);
     }
 
     #[test]

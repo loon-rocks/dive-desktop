@@ -248,6 +248,9 @@ fn BlockedAgent(agent: AgentSummary) -> impl IntoView {
 }
 
 pub fn draft_heading(start: &DraftStart) -> String {
+    if start.evidence.is_some() {
+        return "What should it have done instead?".to_string();
+    }
     if start.is_edit() {
         let names: Vec<&str> = start.items.iter().map(|item| item.name.as_str()).collect();
         return format!("What should change in {}?", names.join(" and "));
@@ -282,7 +285,11 @@ pub fn DraftStartPage(state: ChatState) -> impl IntoView {
                 <h1>{heading}</h1>
                 <ComposerField
                     state
-                    placeholder="Describe the change you want".to_string()
+                    placeholder=Signal::derive(move || if state.sends_empty() {
+                        "Say what was wrong, or press Enter to let the editor look".to_string()
+                    } else {
+                        "Describe the change you want".to_string()
+                    })
                     input_id="start-composer"
                     class="start-field"
                 />
@@ -306,6 +313,21 @@ mod tests {
             None,
         );
         assert_eq!(draft_heading(&start), "What should change in git_diff?");
+    }
+
+    #[test]
+    fn an_improve_from_a_call_asks_what_it_should_have_done() {
+        let start = DraftStart::edit(
+            vec![loon_dive_ipc::EditItem {
+                kind: loon_dive_ipc::DraftKind::Plan,
+                name: "scored_search".into(),
+            }],
+            Some(loon_dive_ipc::EvidenceSource {
+                session: "s".into(),
+                call: "c".into(),
+            }),
+        );
+        assert_eq!(draft_heading(&start), "What should it have done instead?");
     }
 
     fn agent(name: &str) -> AgentSummary {

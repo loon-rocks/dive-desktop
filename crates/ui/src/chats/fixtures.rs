@@ -743,6 +743,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
                     passed: false,
                     ran: vec!["release_desk".into(), "plan__release_digest".into()],
                     answer: "11 of 38 PRs flagged risky; the filter judged diff size, not the restate's criteria.".into(),
+                    reason: None,
                 }],
                 testing: Some("release_desk".into()),
                 ..sketch_network(needing(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready]), "GITHUB_TOKEN"))
@@ -763,6 +764,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
                     passed: true,
                     ran: vec!["release_desk".into(), "plan__release_digest".into(), "plan__summarize_prs".into()],
                     answer: "38 PRs merged since v0.16.0.".into(),
+                    reason: None,
                 }],
                 tested: true,
                 ..sketch_network(sketched([NodeStatus::Ready; 4]))

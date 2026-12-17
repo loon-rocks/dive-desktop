@@ -279,6 +279,8 @@ pub struct DraftTest {
     pub passed: bool,
     pub ran: Vec<String>,
     pub answer: String,
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
