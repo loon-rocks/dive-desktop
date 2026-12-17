@@ -1,0 +1,89 @@
+width = 1440
+height = 900
+
+[[shot]]
+name = "01-source"
+section = "chats"
+draft = "improve-source"
+right_pane = true
+
+[[shot]]
+name = "02-legend"
+section = "chats"
+draft = "improve-legend"
+right_pane = true
+expand = true
+
+[[shot]]
+name = "03-turn-start"
+section = "chats"
+draft = "improve-turn-start"
+right_pane = true
+
+[[shot]]
+name = "04-turn-ask"
+section = "chats"
+draft = "improve-turn-ask"
+right_pane = true
+
+[[shot]]
+name = "05-turn-sketch"
+section = "chats"
+draft = "improve-turn-sketch"
+right_pane = true
+
+[[shot]]
+name = "06-turn-gate"
+section = "chats"
+draft = "improve-turn-gate"
+right_pane = true
+
+[[shot]]
+name = "07-turn-tested"
+section = "chats"
+draft = "improve-turn-tested"
+right_pane = true
+
+[[shot]]
+name = "08-turn-save"
+section = "chats"
+draft = "improve-turn-save"
+right_pane = true
+
+[[shot]]
+name = "09-turn-saved"
+section = "chats"
+draft = "improve-turn-saved"
+right_pane = true
+
+[[shot]]
+name = "10-call"
+section = "chats"
+draft = "improve-call"
+right_pane = true
+expand = true
+
+[[shot]]
+name = "11-step"
+section = "chats"
+draft = "improve-step"
+right_pane = true
+expand = true
+
+[[shot]]
+name = "12-call-start"
+section = "chats"
+draft = "improve-call-start"
+right_pane = true
+
+[[shot]]
+name = "13-call-sketch"
+section = "chats"
+draft = "improve-call-sketch"
+right_pane = true
+
+[[shot]]
+name = "14-call-gate"
+section = "chats"
+draft = "improve-call-gate"
+right_pane = true

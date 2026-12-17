@@ -144,10 +144,46 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         .as_deref()
         .and_then(crate::chats::edit_fixtures::stage)
     {
+        targets.chats.draft.set(String::new());
+        targets.chats.sending.set(false);
         targets.chats.show_staged(staged, attachments);
+        if matches!(
+            shot.draft.as_deref(),
+            Some("improve-turn-start") | Some("improve-call-start")
+        ) {
+            targets.chats.sending.set(true);
+        }
+        let pane = targets.chats.pane;
+        let chosen = pane.get_untracked();
+        spawn_local(async move {
+            next_frame().await;
+            next_frame().await;
+            pane.set(chosen);
+        });
+        if shot.draft.as_deref() == Some("improve-turn-saved") {
+            targets
+                .chats
+                .saved
+                .set(Some(crate::chats::edit_fixtures::improve_saved()));
+        }
         if shot.right_pane == Some(true) {
             targets.chats.pane_open.set(true);
         }
+        return;
+    }
+    if shot.draft.as_deref() == Some("start") {
+        targets.chats.new_chat();
+        targets
+            .chats
+            .agent
+            .set(crate::chats::start::BUILDER.to_string());
+        let draft = targets.chats.draft;
+        draft.set(String::new());
+        spawn_local(async move {
+            next_frame().await;
+            next_frame().await;
+            draft.set(crate::chats::fixtures::REQUEST.to_string());
+        });
         return;
     }
     if let Some((network, view)) = shot
@@ -155,8 +191,47 @@ fn select(targets: Targets, shot: &Shot, section: ShotSection) {
         .as_deref()
         .and_then(crate::chats::fixtures::stage)
     {
-        let busy = matches!(shot.draft.as_deref(), Some("validate"));
+        targets.chats.draft.set(String::new());
+        targets.chats.sending.set(false);
+        let busy = matches!(
+            shot.draft.as_deref(),
+            Some("validate") | Some("working") | Some("network-tested")
+        );
         targets.chats.show(network, view, busy);
+        if shot.draft.as_deref() == Some("working") {
+            targets.chats.sending.set(true);
+        }
+        if let Some(live) = shot.draft.as_deref().and_then(crate::chats::fixtures::live) {
+            targets.chats.live.set(Some(live));
+        }
+        if matches!(
+            shot.draft.as_deref(),
+            Some("saved") | Some("saved-untested")
+        ) {
+            let text = if shot.draft.as_deref() == Some("saved") {
+                crate::chats::fixtures::SAVED
+            } else {
+                crate::chats::fixtures::SAVED_UNTESTED
+            };
+            targets.chats.view.update(|view| {
+                if let Some(view) = view {
+                    view.attachments = vec![loon_dive_ipc::AttachmentView::Network(
+                        loon_dive_ipc::NetworkAttachmentView {
+                            state: loon_dive_ipc::AttachmentState::Saved,
+                            saved: Some(text.to_string()),
+                            network: loon_dive_ipc::DraftNetwork::default(),
+                            item: None,
+                        },
+                    )];
+                }
+            });
+        }
+        if let Some(node) = shot.select.clone() {
+            targets.chats.node.set(Some(node));
+        }
+        if shot.right_pane == Some(true) {
+            targets.chats.pane_open.set(true);
+        }
         return;
     }
     match section {

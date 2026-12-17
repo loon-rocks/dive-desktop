@@ -93,11 +93,11 @@ fn node(name: &str, kind: DraftKind, status: NodeStatus) -> DraftNode {
     }
 }
 
-fn needing(mut nodes: Vec<DraftNode>, name: &str) -> Vec<DraftNode> {
-    nodes[0].secrets.push(loon_dive_ipc::NodeSecret {
-        name: name.into(),
+fn needs_token(mut nodes: Vec<DraftNode>) -> Vec<DraftNode> {
+    nodes[1].secrets.push(loon_dive_ipc::NodeSecret {
+        name: "GITHUB_TOKEN".into(),
         set: false,
-        description: Some("A Slack bot token (`xoxb-…`). Create one under [Your apps › OAuth](https://api.slack.com/apps).".into()),
+        description: Some("A GitHub token that can read loon-rocks/dive. Create one under [Settings › Developer settings › Tokens](https://github.com/settings/tokens).".into()),
     });
     nodes
 }
@@ -489,10 +489,12 @@ fn session(lines: Vec<Line>) -> SessionView {
     }
 }
 
+pub const REQUEST: &str = "I want something that tells the team what changed since the last release, and flags anything risky.";
+
+pub const SAVED: &str = "saved .dive/tools/changelog_section.yaml, .dive/plans/summarize_prs.yaml, .dive/plans/release_digest.yaml, .dive/agents/release_desk.yaml";
+
 pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
-    let request = Line::User(
-        "I want something that tells the team what changed since the last release, and flags anything risky.",
-    );
+    let request = Line::User(REQUEST);
     let interview = |confidence: u8,
                      missing: &str,
                      question: Option<&str>,
@@ -557,6 +559,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
         };
     Some(match name {
         "empty" => (DraftNetwork::default(), session(Vec::new())),
+        "working" => (DraftNetwork::default(), session(vec![request])),
         "interview" => (
             DraftNetwork {
                 interview: Some(interview(
@@ -746,7 +749,7 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
                     reason: None,
                 }],
                 testing: Some("release_desk".into()),
-                ..sketch_network(needing(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready]), "GITHUB_TOKEN"))
+                ..sketch_network(needs_token(sketched([NodeStatus::Ready, NodeStatus::Ready, NodeStatus::Failed, NodeStatus::Ready])))
             },
             session(vec![
                 Line::User("The latest GitHub release."),
@@ -756,7 +759,78 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
                 Line::Tool("workbench__test_network", None),
             ]),
         ),
-        "save" => (
+        "tool-test" | "tool-test-secret" | "tested" => {
+            let mut nodes = sketched([NodeStatus::Drafted, if name == "tested" { NodeStatus::Ready } else { NodeStatus::Drafted }, NodeStatus::Sketched, NodeStatus::Sketched]);
+            nodes[0].note = Some(if name == "tool-test" { "tool_drafter is trying it on v0.16.0".into() } else { "tool_drafter · tried on v0.16.0".into() });
+            if name != "tool-test" {
+                nodes[1].note = Some(if name == "tested" { "plan_drafter · tried on 3 PRs".into() } else { "plan_drafter is waiting on a test run".into() });
+            }
+            (
+                sketch_network(nodes),
+                session(vec![
+                    Line::User("Build it."),
+                    subagent("tool_drafter", "changelog_section", &["workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted. Trying it once on v0.16.0 before moving on.", 3.4),
+                    if name == "tool-test" {
+                        agent("`changelog_section` is drafted. It only reads CHANGELOG.md, so the test is safe to run.")
+                    } else {
+                        subagent("plan_drafter", "summarize_prs", &["workbench__describe_tool", "workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted: map over PRs on fast, concurrency 8. Trying it on the 3 latest PRs.", 9.6)
+                    },
+                ]),
+            )
+        }
+        "network-test" | "secrets-wait" => {
+            let mut network = sketch_network(sketched([NodeStatus::Ready; 4]));
+            if name == "secrets-wait" {
+                network = DraftNetwork {
+                    waiting_on_secrets: true,
+                    test_secrets: vec![loon_dive_ipc::TestSecret {
+                        name: "GITHUB_TOKEN".into(),
+                        tools: vec!["summarize_prs".into(), "release_digest".into()],
+                        description: Some("A GitHub token that can read loon-rocks/dive. Create one at github.com/settings/tokens.".into()),
+                        set: false,
+                    }],
+                    ..sketch_network(needs_token(sketched([NodeStatus::Ready; 4])))
+                };
+            }
+            (
+                network,
+                session(vec![
+                    Line::User("The latest GitHub release."),
+                    subagent("plan_drafter", "release_digest", &["workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted: compares against the latest GitHub release, not tags.", 7.2),
+                    subagent("agent_drafter", "release_desk", &["workbench__set_artifact"], "drafted", "Drafted on fast; calls plan__release_digest only.", 4.0),
+                    if name == "secrets-wait" {
+                        agent("Every node is drafted. The test needs `GITHUB_TOKEN`, which isn't set for this project yet. Set it and I'll run the test, or skip testing and save untested.")
+                    } else {
+                        agent("Every node is drafted. Next I run the whole network once from `release_desk`, on each agent's own model.")
+                    },
+                ]),
+            )
+        }
+        "network-tested" => (
+            DraftNetwork {
+                testing: Some("release_desk".into()),
+                ..sketch_network(sketched([NodeStatus::Ready; 4]))
+            },
+            session(vec![
+                Line::User("The latest GitHub release."),
+                subagent("plan_drafter", "release_digest", &["workbench__set_artifact", "workbench__try_artifact"], "drafted", "Drafted: compares against the latest GitHub release, not tags.", 7.2),
+                subagent("agent_drafter", "release_desk", &["workbench__set_artifact"], "drafted", "Drafted on fast; calls plan__release_digest only.", 4.0),
+                agent("Every node is drafted. Next I run the whole network once from `release_desk`, on each agent's own model."),
+            ]),
+        ),
+        "skip" | "saved-untested" => (
+            if name == "skip" {
+                sketch_network(needs_token(sketched([NodeStatus::Ready; 4])))
+            } else {
+                DraftNetwork::default()
+            },
+            session(vec![
+                agent("Every node is drafted. The test needs `GITHUB_TOKEN`, which isn't set for this project yet. Set it and I'll run the test, or skip testing and save untested."),
+                Line::User("Skip testing for now. Offer to save the build untested."),
+                agent("Saving untested: nothing has run end to end, so the first real question is the first test. Approve the save below."),
+            ]),
+        ),
+        "save" | "saved" => (
             DraftNetwork {
                 tests: vec![DraftTest {
                     entry: "release_desk".into(),
@@ -785,6 +859,160 @@ pub fn stage(name: &str) -> Option<(DraftNetwork, SessionView)> {
         _ => return None,
     })
 }
+
+fn run_question(
+    id: u64,
+    step: &str,
+    detail: loon_dive_ipc::TestRunDetail,
+) -> crate::shell::transcript::Question {
+    let schema = serde_json::json!({
+        "type": "object",
+        "required": ["run"],
+        "properties": {"run": {"type": "boolean", "description": "Run it now?"}}
+    });
+    crate::shell::transcript::Question {
+        id,
+        step: step.into(),
+        prompt: String::new(),
+        fields: crate::shell::ask::fields(&schema),
+        default: Some(serde_json::json!({"run": true})),
+        detail: Some(loon_dive_ipc::AskDetail::TestRun(Box::new(detail))),
+    }
+}
+
+fn changelog_test() -> loon_dive_ipc::TestRunDetail {
+    loon_dive_ipc::TestRunDetail {
+        tool: "user__changelog_section".into(),
+        purpose: Some("Check it returns the v0.16.0 section of CHANGELOG.md.".into()),
+        runs: loon_dive_ipc::TestRunKind::Exec,
+        program: Some("python3".into()),
+        command: Some("python3 -c '\nimport sys, re, json\nversion = sys.argv[1]\ntext = open(\"CHANGELOG.md\").read()\nparts = re.split(r\"^## \", text, flags=re.M)\nhit = next((p for p in parts if p.startswith(version)), \"\")\nprint(json.dumps({\"section\": hit.strip()}))\n' '{{input.version}}'".into()),
+        input: serde_json::json!({"version": "v0.16.0"}),
+        effects: loon_dive_ipc::TestEffects {
+            writes: Some(false),
+            network: Some(false),
+        },
+        flagged: Vec::new(),
+        secrets: Vec::new(),
+        unset: Vec::new(),
+        read_only: Some(true),
+        uses: Vec::new(),
+    }
+}
+
+fn summarize_test(unset: bool) -> loon_dive_ipc::TestRunDetail {
+    loon_dive_ipc::TestRunDetail {
+        tool: "plan__summarize_prs".into(),
+        purpose: Some("Check it writes one line for each of the 3 most recent merged PRs.".into()),
+        runs: loon_dive_ipc::TestRunKind::Plan,
+        program: None,
+        command: None,
+        input: serde_json::json!({"repo": "loon-rocks/dive", "limit": 3}),
+        effects: loon_dive_ipc::TestEffects {
+            writes: Some(false),
+            network: Some(true),
+        },
+        flagged: Vec::new(),
+        secrets: vec!["GITHUB_TOKEN".into()],
+        unset: if unset {
+            vec!["GITHUB_TOKEN".into()]
+        } else {
+            Vec::new()
+        },
+        read_only: None,
+        uses: vec!["github__tool__gh_pr_list".into(), "builtin__infer".into()],
+    }
+}
+
+fn network_test() -> loon_dive_ipc::TestRunDetail {
+    loon_dive_ipc::TestRunDetail {
+        tool: "agent__release_desk".into(),
+        purpose: Some("Ask release_desk what changed since the last release, end to end, on each agent's own model.".into()),
+        runs: loon_dive_ipc::TestRunKind::Agent,
+        program: None,
+        command: None,
+        input: serde_json::json!({"message": "What changed since the last release?"}),
+        effects: loon_dive_ipc::TestEffects {
+            writes: Some(false),
+            network: Some(true),
+        },
+        flagged: Vec::new(),
+        secrets: vec!["GITHUB_TOKEN".into()],
+        unset: Vec::new(),
+        read_only: None,
+        uses: vec![
+            "plan__release_digest".into(),
+            "plan__summarize_prs".into(),
+            "user__changelog_section".into(),
+        ],
+    }
+}
+
+fn tested(
+    detail: loon_dive_ipc::TestRunDetail,
+    approval: loon_dive_ipc::TestApproval,
+) -> crate::shell::transcript::Line {
+    crate::shell::transcript::Line::Tested {
+        detail: Box::new(detail),
+        approval,
+    }
+}
+
+pub fn live(name: &str) -> Option<crate::shell::transcript::Transcript> {
+    use loon_dive_ipc::TestApproval;
+    let (question, lines) = match name {
+        "tool-test" => (
+            Some(run_question(9101, "try_tool", changelog_test())),
+            Vec::new(),
+        ),
+        "tool-test-secret" => (
+            Some(run_question(9102, "try_tool", summarize_test(true))),
+            vec![tested(changelog_test(), TestApproval::Automatic)],
+        ),
+        "tested" => (
+            None,
+            vec![
+                tested(changelog_test(), TestApproval::Automatic),
+                tested(summarize_test(false), TestApproval::Requested),
+            ],
+        ),
+        "network-test" => (
+            Some(run_question(9103, "test_network", network_test())),
+            vec![
+                tested(changelog_test(), TestApproval::Automatic),
+                tested(summarize_test(false), TestApproval::Requested),
+            ],
+        ),
+        "network-tested" => (None, vec![tested(network_test(), TestApproval::AllInChat)]),
+        "skip" => {
+            let schema = serde_json::json!({
+                "type": "object",
+                "required": ["save"],
+                "properties": {"save": {"type": "boolean", "description": "Save?"}}
+            });
+            (
+                Some(crate::shell::transcript::Question {
+                    id: 9104,
+                    step: "save_network".into(),
+                    prompt: "Save the network untested: 4 files?\n- tool changelog_section \u{2192} .dive/tools/changelog_section.yaml\n- plan summarize_prs \u{2192} .dive/plans/summarize_prs.yaml\n- plan release_digest \u{2192} .dive/plans/release_digest.yaml\n- agent release_desk \u{2192} .dive/agents/release_desk.yaml".into(),
+                    fields: crate::shell::ask::fields(&schema),
+                    default: Some(serde_json::json!({"save": true})),
+                    detail: None,
+                }),
+                Vec::new(),
+            )
+        }
+        _ => return None,
+    };
+    Some(crate::shell::transcript::Transcript {
+        question,
+        lines,
+        waiting_since: (name == "network-tested").then(js_sys::Date::now),
+        ..crate::shell::transcript::Transcript::default()
+    })
+}
+
+pub const SAVED_UNTESTED: &str = "saved .dive/tools/changelog_section.yaml, .dive/plans/summarize_prs.yaml, .dive/plans/release_digest.yaml, .dive/agents/release_desk.yaml (untested)";
 
 #[cfg(test)]
 mod tests {

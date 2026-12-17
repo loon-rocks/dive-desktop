@@ -1,0 +1,164 @@
+width = 1440
+height = 900
+
+[[shot]]
+name = "01-start"
+section = "chats"
+draft = "start"
+
+[[shot]]
+name = "02-working"
+section = "chats"
+draft = "working"
+right_pane = true
+
+[[shot]]
+name = "03-interview"
+section = "chats"
+draft = "interview"
+right_pane = true
+
+[[shot]]
+name = "04-pushback"
+section = "chats"
+draft = "pushback"
+right_pane = true
+
+[[shot]]
+name = "05-restate"
+section = "chats"
+draft = "restate"
+right_pane = true
+
+[[shot]]
+name = "06-sketch"
+section = "chats"
+draft = "sketch"
+right_pane = true
+
+[[shot]]
+name = "07-sketch-node"
+section = "chats"
+draft = "sketch"
+right_pane = true
+select = "release_digest"
+
+[[shot]]
+name = "08-feedback"
+section = "chats"
+draft = "feedback"
+right_pane = true
+
+[[shot]]
+name = "09-build"
+section = "chats"
+draft = "build"
+right_pane = true
+
+[[shot]]
+name = "10-tool-test"
+section = "chats"
+draft = "tool-test"
+right_pane = true
+
+[[shot]]
+name = "11-tool-test-secret"
+section = "chats"
+draft = "tool-test-secret"
+right_pane = true
+
+[[shot]]
+name = "12-tested"
+section = "chats"
+draft = "tested"
+right_pane = true
+
+[[shot]]
+name = "13-network-test"
+section = "chats"
+draft = "network-test"
+right_pane = true
+
+[[shot]]
+name = "14-network-running"
+section = "chats"
+draft = "network-tested"
+right_pane = true
+
+[[shot]]
+name = "15-validate"
+section = "chats"
+draft = "validate"
+right_pane = true
+
+[[shot]]
+name = "16-save"
+section = "chats"
+draft = "save"
+right_pane = true
+
+[[shot]]
+name = "17-saved"
+section = "chats"
+draft = "saved"
+right_pane = true
+
+[[shot]]
+name = "18-secrets-wait"
+section = "chats"
+draft = "secrets-wait"
+right_pane = true
+
+[[shot]]
+name = "19-skip"
+section = "chats"
+draft = "skip"
+right_pane = true
+
+[[shot]]
+name = "20-saved-untested"
+section = "chats"
+draft = "saved-untested"
+right_pane = true
+
+[[shot]]
+name = "21-edit-test-run"
+section = "chats"
+draft = "edit-test-run"
+right_pane = true
+
+[[shot]]
+name = "22-edit-test-secret"
+section = "chats"
+draft = "edit-test-secret"
+right_pane = true
+
+[[shot]]
+name = "23-edit-test-ran"
+section = "chats"
+draft = "edit-test-ran"
+right_pane = true
+
+[[shot]]
+name = "24-edit-gate"
+section = "chats"
+draft = "edit-gate"
+right_pane = true
+
+[[shot]]
+name = "25-edit-skipped"
+section = "chats"
+draft = "edit-skipped"
+right_pane = true
+
+[[shot]]
+name = "26-edit-tested"
+section = "chats"
+draft = "edit-tested"
+right_pane = true
+
+[[shot]]
+name = "27-edit-save"
+section = "chats"
+draft = "edit-save"
+right_pane = true

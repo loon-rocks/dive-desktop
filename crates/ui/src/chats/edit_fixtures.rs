@@ -127,6 +127,7 @@ enum Line {
     Tool(&'static str),
     Builder(&'static str, &'static str, &'static str, f64),
     Card(ToolCard),
+    Named(&'static str, ToolCard),
 }
 
 fn session(title: &str, lines: Vec<Line>) -> SessionView {
@@ -253,6 +254,17 @@ fn session(title: &str, lines: Vec<Line>) -> SessionView {
                     is_error: false,
                     seconds: Some(seconds),
                 });
+            }
+            Line::Named(name, card) => {
+                model(&mut entries, &mut trace, &mut at);
+                tool(
+                    &mut entries,
+                    &mut trace,
+                    &mut at,
+                    name.into(),
+                    60,
+                    Some(card),
+                );
             }
             Line::Card(card) => {
                 model(&mut entries, &mut trace, &mut at);
@@ -602,13 +614,13 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
                 attachments(sketched_network()),
             )
         }
-        "edit-gate" => (
+        "edit-gate" | "edit-skipped" => (
             Staged {
                 view: session(title, edited_lines()),
                 source: source(),
                 pane: PaneView::Items,
                 question: None,
-                skipped: false,
+                skipped: name == "edit-skipped",
                 ran: Vec::new(),
                 call: None,
             },
@@ -821,8 +833,457 @@ pub fn stage(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
             },
             Vec::new(),
         ),
+        _ => return improve(name),
+    })
+}
+
+const STALE: &str = "Set `macos-titlebar-style = tabs` in your Ghostty config and restart Ghostty. That puts native macOS tabs in the titlebar.";
+
+const FRESH: &str = "Going by the Ghostty 1.2 release notes from this year: set `macos-titlebar-style = tabs`, then open a tab with \u{2318}T. Tabs now sit in the native macOS titlebar.";
+
+const AGENT_CHAT: &str = "version: 2\nname: chat\ndescription: Answers questions in chat, searching the web when it needs to.\nmodel: chat\ntools:\n  - plan__scored_search\n";
+
+fn plan_improved() -> String {
+    PLAN_BASE.replace(
+        "      question: How well does each result answer the query?\n",
+        "      question: How well does each result answer the query? When the query asks for the latest or newest, rank results published in the last year first.\n      fields: [title, url, content, publishedDate]\n",
+    )
+}
+
+fn improve_evidence(turn: bool) -> EvidenceView {
+    if turn {
+        EvidenceView {
+            session: SOURCE_ID.into(),
+            call: None,
+            item: EditItem {
+                kind: DraftKind::Agent,
+                name: "chat".into(),
+            },
+            input: serde_json::json!({"message": SOURCE_TITLE}),
+            output: Some(serde_json::Value::String(STALE.into())),
+            error: None,
+            input_fields: vec![field("message", SOURCE_TITLE)],
+            output_fields: vec![field("answer", STALE)],
+        }
+    } else {
+        EvidenceView {
+            session: SOURCE_ID.into(),
+            call: Some("toolu_01HfQ9".into()),
+            item: EditItem {
+                kind: DraftKind::Plan,
+                name: "scored_search".into(),
+            },
+            input: serde_json::json!({"query": "ghostty macos native tabs latest release"}),
+            output: Some(serde_json::Value::String(RESULTS.into())),
+            error: None,
+            input_fields: vec![field("query", "ghostty macos native tabs latest release")],
+            output_fields: vec![field("results", RESULTS)],
+        }
+    }
+}
+
+const RESULTS: &str = "8 results \u{b7} newest from March 2024 \u{b7} top: \u{201c}Native tabs in Ghostty (2023)\u{201d}";
+
+fn plan_node(changed: bool, status: NodeStatus, sketched: bool) -> DraftNode {
+    let mut plan = node("scored_search", DraftKind::Plan, "file", false, status);
+    plan.yaml = Some(if changed {
+        plan_improved()
+    } else {
+        PLAN_BASE.to_string()
+    });
+    plan.changed = changed;
+    plan.job = "Searches the web for a query and ranks the results".into();
+    if sketched {
+        plan.sketched = true;
+        plan.role = EditRole::Edit;
+        plan.change = "The score step ranks results from the last year first when the query asks for the latest".into();
+    }
+    plan
+}
+
+fn chat_node() -> DraftNode {
+    let mut chat = node(
+        "chat",
+        DraftKind::Agent,
+        "builtin",
+        false,
+        NodeStatus::Drafted,
+    );
+    chat.yaml = Some(AGENT_CHAT.into());
+    chat.base = Some(AGENT_CHAT.into());
+    chat.path = None;
+    chat.job = "Answers questions in chat".into();
+    chat
+}
+
+fn improve_network(plan: Option<DraftNode>, restate: bool, tested: bool) -> DraftNetwork {
+    let edges = match plan {
+        Some(_) => vec![DraftEdge {
+            from: "chat".into(),
+            to: "scored_search".into(),
+            kind: "calls".into(),
+        }],
+        None => Vec::new(),
+    };
+    let nodes: Vec<DraftNode> = plan.into_iter().chain([chat_node()]).collect();
+    DraftNetwork {
+        restate: restate.then(|| DraftRestate {
+            problem: "The answer described an older Ghostty, because scored_search ranked 2023 results above this year's".into(),
+            change: "Rank results from the last year first when the query asks for the latest".into(),
+            success: format!("{SOURCE_TITLE} cites this year's release and its setting"),
+            out_of_scope: vec!["The chat agent's prompt".into(), "Which search engine runs".into()],
+            ..DraftRestate::default()
+        }),
+        edges,
+        nodes,
+        tests: if tested {
+            vec![DraftTest {
+                entry: "chat".into(),
+                message: SOURCE_TITLE.into(),
+                passed: true,
+                ran: vec!["plan__scored_search".into(), "web__tool__search".into()],
+                answer: FRESH.into(),
+                reason: None,
+            }]
+        } else {
+            Vec::new()
+        },
+        tested,
+        ..DraftNetwork::default()
+    }
+}
+
+fn improve_attachments(network: DraftNetwork, turn: bool) -> Vec<AttachmentView> {
+    vec![
+        AttachmentView::Network(NetworkAttachmentView {
+            state: AttachmentState::Open,
+            saved: None,
+            network,
+            item: None,
+        }),
+        AttachmentView::Evidence(improve_evidence(turn)),
+    ]
+}
+
+fn source_chat() -> (SessionView, Option<CallDetail>, Option<CallDetail>) {
+    let mut view = session(
+        SOURCE_TITLE,
+        vec![
+            Line::User(SOURCE_TITLE),
+            Line::Tool("plan__scored_search"),
+            Line::Agent(STALE),
+        ],
+    );
+    view.summary.id = SOURCE_ID.into();
+    view.summary.owner = "chat".into();
+    view.summary.active = "chat".into();
+    let input = improve_evidence(false).input_fields;
+    let output = improve_evidence(false).output_fields;
+    let mut call = None;
+    for entry in &mut view.entries {
+        match entry {
+            EntryView::Tool {
+                id,
+                name,
+                author,
+                input: called,
+                output: returned,
+                ms,
+                ..
+            } if name == "plan__scored_search" => {
+                *author = "chat".into();
+                *ms = Some(2400);
+                *called = input.clone();
+                *returned = output.clone();
+                call = Some(CallDetail {
+                    id: id.clone(),
+                    author: "chat".into(),
+                    name: name.clone(),
+                    failed: false,
+                    ms: Some(2400),
+                    input: input.clone(),
+                    error: None,
+                    output: output.clone(),
+                    finished: true,
+                    facts: Vec::new(),
+                    model: None,
+                    recorded: true,
+                    not_sent: Vec::new(),
+                });
+            }
+            EntryView::Agent { author, .. } | EntryView::Model { author, .. } => {
+                *author = "chat".into();
+            }
+            _ => {}
+        }
+    }
+    let plan = view
+        .spans
+        .iter()
+        .find(|span| span.name == "plan__scored_search")
+        .cloned();
+    for span in &mut view.spans {
+        if span.kind == SpanKind::Turn {
+            span.name = "chat".into();
+        }
+    }
+    let mut step_call = None;
+    if let Some(plan) = plan {
+        let from = plan.start_us;
+        let step = |id: &str, name: &str, path: &str, at: u64, ms: u64| SpanView {
+            id: id.into(),
+            trace: plan.trace.clone(),
+            parent: Some(plan.id.clone()),
+            name: name.into(),
+            kind: SpanKind::Tool,
+            start_us: from + at,
+            end_us: Some(from + at + ms),
+            failed: false,
+            error: None,
+            input: Vec::new(),
+            output: Vec::new(),
+            model: None,
+            call_id: None,
+            facts: vec![
+                ("step".into(), path.into()),
+                ("plan".into(), "scored_search".into()),
+            ],
+        };
+        view.spans.push(step(
+            "s-search",
+            "web__tool__search",
+            "search",
+            0,
+            1_400_000,
+        ));
+        let scored = step("s-score", "builtin__infer", "score", 1_400_000, 900_000);
+        view.spans.push(scored.clone());
+        step_call = Some(CallDetail {
+            id: scored.id.clone(),
+            author: "chat".into(),
+            name: scored.name.clone(),
+            failed: false,
+            ms: Some(900),
+            input: vec![field(
+                "question",
+                "How well does each result answer the query?",
+            )],
+            error: None,
+            output: vec![field("scores", "[0.91, 0.88, 0.62, \u{2026}]")],
+            finished: true,
+            facts: scored.facts.clone(),
+            model: None,
+            recorded: false,
+            not_sent: Vec::new(),
+        });
+    }
+    view.editable.insert(
+        "plan__scored_search".into(),
+        EditItem {
+            kind: DraftKind::Plan,
+            name: "scored_search".into(),
+        },
+    );
+    view.editable.insert(
+        "agent__chat".into(),
+        EditItem {
+            kind: DraftKind::Agent,
+            name: "chat".into(),
+        },
+    );
+    (view, call, step_call)
+}
+
+fn plain(view: SessionView, pane: PaneView, call: Option<CallDetail>) -> Staged {
+    Staged {
+        view,
+        source: source(),
+        pane,
+        question: None,
+        skipped: false,
+        ran: Vec::new(),
+        call,
+    }
+}
+
+const TURN_ASK: &str = "The answer came from `plan__scored_search`, whose top results were from 2023 and early 2024. Nothing failed, so I need to know what you wanted instead.";
+
+const TURN_SKETCH: &str = "`scored_search` ranks results only by how well they match the query, so a 2023 guide beat this year's release notes. The sketch is on the right: when the query asks for the latest, the score step ranks results from the last year first. The chat agent stays as it is.\n\nBuild it?";
+
+const CALL_SKETCH: &str = "Nothing failed, so I read the output: the newest of the 8 results is from March 2024, and the query asked for the latest release. `scored_search` ranks only by match, never by date. The sketch is on the right: the score step ranks results from the last year first when the query asks for the latest.\n\nBuild it?";
+
+fn turn_lines(upto: usize) -> Vec<Line> {
+    let all = vec![
+        Line::Tool("workbench__show_artifact"),
+        Line::Named(
+            "workbench__set_interview",
+            ToolCard::Interview {
+                intro: TURN_ASK.into(),
+                confidence: 60,
+                missing: "what was wrong with the answer".into(),
+                question: "What should the answer have done better?".into(),
+                guess: "It's out of date: you wanted the setting for the latest macOS and Ghostty, and the answer used 2023 results.".into(),
+            },
+        ),
+        Line::User("Yes, it's stale. I wanted what the current release does."),
+        Line::Tool("builtin__open_network"),
+        Line::Tool("workbench__set_sketch"),
+        Line::Agent(TURN_SKETCH),
+        Line::User("build"),
+        Line::Builder("plan_drafter", "scored_search", "The score step ranks results from the last year first when the query asks for the latest.", 5.4),
+        Line::Agent("The edit is in, with no problems found. Test reruns the question against it, or save it untested."),
+        Line::User(super::TEST_EDITS),
+        Line::Card(ToolCard::Test {
+            entry: "chat".into(),
+            passed: true,
+            answer: FRESH.into(),
+        }),
+        Line::Agent("It works: the same question now leads with this year's release notes. Save the edit when you're ready."),
+    ];
+    all.into_iter().take(upto).collect()
+}
+
+fn call_lines(upto: usize) -> Vec<Line> {
+    let all = vec![
+        Line::Tool("workbench__show_artifact"),
+        Line::Tool("workbench__set_sketch"),
+        Line::Agent(CALL_SKETCH),
+        Line::User("build"),
+        Line::Builder("plan_drafter", "scored_search", "The score step ranks results from the last year first when the query asks for the latest.", 5.4),
+        Line::Agent("The edit is in, with no problems found. Test reruns the call against it, or save it untested."),
+    ];
+    all.into_iter().take(upto).collect()
+}
+
+fn improve(name: &str) -> Option<(Staged, Vec<AttachmentView>)> {
+    let turn_title = "Improve agent chat";
+    let call_title = "Improve agent chat, plan scored_search";
+    Some(match name {
+        "improve-source" | "improve-legend" => {
+            let (view, _, _) = source_chat();
+            (plain(view, PaneView::Usage, None), Vec::new())
+        }
+        "improve-call" => {
+            let (view, call, _) = source_chat();
+            (plain(view, PaneView::Usage, call), Vec::new())
+        }
+        "improve-step" => {
+            let (view, _, step) = source_chat();
+            (plain(view, PaneView::Usage, step), Vec::new())
+        }
+        "improve-turn-start" => (
+            plain(session(turn_title, Vec::new()), PaneView::Evidence, None),
+            improve_attachments(improve_network(None, false, false), true),
+        ),
+        "improve-turn-ask" => {
+            let mut network = improve_network(None, false, false);
+            network.interview = Some(loon_dive_ipc::DraftInterview {
+                reply: TURN_ASK.into(),
+                confidence: 60,
+                missing: "what was wrong with the answer".into(),
+                question: Some("What should the answer have done better?".into()),
+                guess: Some("It's out of date: you wanted the setting for the latest macOS and Ghostty, and the answer used 2023 results.".into()),
+                facts: vec![
+                    loon_dive_ipc::DraftFact { label: "Problem".into(), text: "The answer describes an older Ghostty".into(), state: loon_dive_ipc::FactState::Guess, previous: None },
+                    loon_dive_ipc::DraftFact { label: "Change".into(), text: String::new(), state: loon_dive_ipc::FactState::Missing, previous: None },
+                    loon_dive_ipc::DraftFact { label: "Success".into(), text: "The same question cites this year's release".into(), state: loon_dive_ipc::FactState::Guess, previous: None },
+                    loon_dive_ipc::DraftFact { label: "Out of scope".into(), text: String::new(), state: loon_dive_ipc::FactState::Missing, previous: None },
+                ],
+                confirmed: false,
+            });
+            (
+                plain(session(turn_title, turn_lines(2)), PaneView::Network, None),
+                improve_attachments(network, true),
+            )
+        }
+        "improve-turn-sketch" => (
+            plain(session(turn_title, turn_lines(6)), PaneView::Network, None),
+            improve_attachments(
+                improve_network(
+                    Some(plan_node(false, NodeStatus::Drafted, true)),
+                    true,
+                    false,
+                ),
+                true,
+            ),
+        ),
+        "improve-turn-gate" => (
+            plain(session(turn_title, turn_lines(9)), PaneView::Items, None),
+            improve_attachments(
+                improve_network(Some(plan_node(true, NodeStatus::Ready, true)), true, false),
+                true,
+            ),
+        ),
+        "improve-turn-tested" | "improve-turn-save" => (
+            plain(
+                session(turn_title, turn_lines(12)),
+                if name == "improve-turn-save" {
+                    PaneView::Items
+                } else {
+                    PaneView::Evidence
+                },
+                None,
+            ),
+            improve_attachments(
+                improve_network(Some(plan_node(true, NodeStatus::Ready, true)), true, true),
+                true,
+            ),
+        ),
+        "improve-turn-saved" => (
+            plain(session(turn_title, turn_lines(12)), PaneView::Items, None),
+            improve_attachments(
+                improve_network(
+                    Some(plan_node(false, NodeStatus::Ready, false)),
+                    false,
+                    false,
+                ),
+                true,
+            ),
+        ),
+        "improve-call-start" => (
+            plain(session(call_title, Vec::new()), PaneView::Evidence, None),
+            improve_attachments(
+                improve_network(
+                    Some(plan_node(false, NodeStatus::Drafted, false)),
+                    false,
+                    false,
+                ),
+                false,
+            ),
+        ),
+        "improve-call-sketch" => (
+            plain(session(call_title, call_lines(3)), PaneView::Network, None),
+            improve_attachments(
+                improve_network(
+                    Some(plan_node(false, NodeStatus::Drafted, true)),
+                    true,
+                    false,
+                ),
+                false,
+            ),
+        ),
+        "improve-call-gate" => (
+            plain(session(call_title, call_lines(6)), PaneView::Items, None),
+            improve_attachments(
+                improve_network(Some(plan_node(true, NodeStatus::Ready, true)), true, false),
+                false,
+            ),
+        ),
         _ => return None,
     })
+}
+
+pub fn improve_saved() -> loon_dive_ipc::SaveResult {
+    loon_dive_ipc::SaveResult {
+        saved: "Saved plan scored_search".into(),
+        files: vec![loon_dive_ipc::SavedFile {
+            kind: DraftKind::Plan,
+            name: "scored_search".into(),
+            path: "~/.config/dive/plans/scored_search.yaml".into(),
+            destination: "file".into(),
+        }],
+        untested: false,
+    }
 }
 
 pub fn live(
