@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 pub const TURN_IN_PROGRESS: &str =
     "turn_in_progress: another turn is running in this session. You can reply once it ends.";
 
+pub const LOST_NOT_EXPIRED: &str = "The lost turn hasn't expired yet; try again in a few seconds.";
+
 pub const PAGE_SIZE: usize = 100;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

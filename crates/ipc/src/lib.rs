@@ -24,7 +24,7 @@ pub use catalog::{CatalogRef, Hop, MissingItem, MissingReason, Scope};
 pub use chat::{
     origin_label, AgentSummary, AgentUsage, AttachedImage, EntryView, FileView, RunIdentity,
     SendResult, SessionOrigin, SessionPage, SessionQuery, SessionSummary, SessionView,
-    ToolCallState, ToolCard, ValueField, PAGE_SIZE, TURN_IN_PROGRESS,
+    ToolCallState, ToolCard, ValueField, LOST_NOT_EXPIRED, PAGE_SIZE, TURN_IN_PROGRESS,
 };
 pub use config::{ConfigInfo, LayerInfo, ProviderInfo, RoleInfo};
 pub use diagnostics::UiState;

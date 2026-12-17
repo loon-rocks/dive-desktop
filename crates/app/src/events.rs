@@ -240,6 +240,20 @@ pub fn run_event(event: &RunEvent) -> Option<(&'static str, Value)> {
             }
             ("finished", fields)
         }
+        RunEvent::StoreLost {
+            session_id,
+            run_id,
+            last_seq,
+            reason,
+        } => (
+            "store_lost",
+            json!({
+                "session": session_id,
+                "run": run_id,
+                "last_seq": last_seq,
+                "reason": reason,
+            }),
+        ),
         RunEvent::Attachment { .. }
         | RunEvent::Accepted { .. }
         | RunEvent::TextDelta { .. }

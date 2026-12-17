@@ -4,7 +4,7 @@ use super::Emit;
 use crate::attachment::Attached;
 use dive_core::Store;
 use dive_runtime::cancel::CancelHandle;
-use dive_runtime::chat::{ChatSession, ChatStart};
+use dive_runtime::chat::{ChatSession, ChatStart, StoreLost};
 use dive_runtime::runtime::{PipelineHooks, Runtime};
 use dive_runtime::workbench::agents::Start;
 use loon_dive_ipc::SendResult;
@@ -16,7 +16,10 @@ pub struct Target<'a> {
     pub agent: Option<&'a str>,
     pub draft: Option<Start>,
     pub root: PathBuf,
+    pub retry_of: Option<String>,
 }
+
+const REAP_LIMIT: usize = 16;
 
 async fn start(
     runtime: &Runtime,
@@ -44,6 +47,7 @@ pub async fn open(
             agent: None,
             draft: None,
             root,
+            retry_of: None,
         },
     )
     .await
@@ -77,6 +81,7 @@ pub async fn chat_turn(
             agent: None,
             draft: None,
             root: std::env::temp_dir(),
+            retry_of: None,
         },
         Some(message),
         Vec::new(),
@@ -105,6 +110,9 @@ pub async fn send(
         cancel: Some(cancel),
         ..Default::default()
     };
+    if let (Some(session), Some(run)) = (&target.session, &target.retry_of) {
+        clear_lost(store.as_ref(), session, run).await?;
+    }
     let attached = Attached::new();
     let sink = Arc::new(ChannelSink::new(emit.clone()).attached(attached.clone()));
     let mut chat = start(runtime, store, target)
@@ -123,11 +131,46 @@ pub async fn send(
         Some(message) => chat.send_with(message, images).await,
         None => chat.begin().await,
     }
-    .map_err(turn_error)?;
+    .map_err(|error| failed(error, &emit))?;
     Ok(SendResult {
         session_id: chat.session().map(|meta| meta.id.clone()),
         active: report.turn.active,
     })
+}
+
+async fn holds(store: &dyn Store, session: &str, run: &str) -> Result<bool, String> {
+    let meta = store
+        .get_session(session)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(meta.and_then(|meta| meta.active_run).as_deref() == Some(run))
+}
+
+async fn clear_lost(store: &dyn Store, session: &str, run: &str) -> Result<(), String> {
+    if !holds(store, session, run).await? {
+        return Ok(());
+    }
+    store
+        .reap_expired(REAP_LIMIT)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    if holds(store, session, run).await? {
+        return Err(loon_dive_ipc::LOST_NOT_EXPIRED.to_string());
+    }
+    Ok(())
+}
+
+fn failed(error: anyhow::Error, emit: &Emit) -> String {
+    if let Some(lost) = error.downcast_ref::<StoreLost>() {
+        emit(loon_dive_ipc::RunEvent::StoreLost {
+            session_id: lost.session.clone(),
+            run_id: lost.run.clone(),
+            last_seq: lost.last_seq,
+            reason: lost.reason.clone(),
+        });
+        return lost.to_string();
+    }
+    turn_error(error)
 }
 
 pub fn turn_error(error: anyhow::Error) -> String {
@@ -309,6 +352,7 @@ mod tests {
                 agent: None,
                 draft: Some(Start::FrontDesk),
                 root: root.path().to_path_buf(),
+                retry_of: None,
             },
             Some("build me a release notes network"),
             Vec::new(),
@@ -396,6 +440,7 @@ mod tests {
                     evidence: Some(Box::new(evidence)),
                 }),
                 root: dir.path().to_path_buf(),
+                retry_of: None,
             },
             None,
             Vec::new(),
@@ -639,6 +684,163 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn a_lost_store_is_emitted_and_returned_as_its_message() {
+        let (emit, events) = collector();
+        let lost = StoreLost {
+            run: "r1".into(),
+            session: "s1".into(),
+            last_seq: 7,
+            reason: "its lease was lost".into(),
+        };
+        let message = lost.to_string();
+        assert_eq!(failed(anyhow::Error::new(lost), &emit), message);
+        assert!(message.contains("after entry 7"));
+        assert_eq!(
+            events.lock().unwrap().as_slice(),
+            [RunEvent::StoreLost {
+                session_id: "s1".into(),
+                run_id: "r1".into(),
+                last_seq: 7,
+                reason: "its lease was lost".into(),
+            }]
+        );
+        let (emit, events) = collector();
+        assert_eq!(failed(anyhow::anyhow!("boom"), &emit), "boom");
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    fn clocked() -> (Arc<dyn Store>, Arc<std::sync::atomic::AtomicI64>) {
+        let now = Arc::new(std::sync::atomic::AtomicI64::new(1_000_000));
+        let read = now.clone();
+        let store = dive_store::MemoryStore::with_clock(Arc::new(move || {
+            read.load(std::sync::atomic::Ordering::SeqCst)
+        }));
+        (Arc::new(store), now)
+    }
+
+    async fn lost_turn(runtime: &Runtime, store: &Arc<dyn Store>) -> (String, String) {
+        let (emit, _) = collector();
+        let session = chat_turn(
+            runtime,
+            store.clone(),
+            "hi",
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap()
+        .session_id
+        .unwrap();
+        let run = "lost-run".to_string();
+        store
+            .start_run(dive_core::store::StartRun {
+                run_id: run.clone(),
+                session: session.clone(),
+                kind: dive_core::store::SessionKind::Chat,
+                holder: "gone".into(),
+                token_expires_at: None,
+                started: dive_core::store::RunStarted {
+                    input: serde_json::Value::Null,
+                    identity: dive_core::run::Identity::default(),
+                    trace_id: None,
+                    plan: None,
+                    synthetic: false,
+                    catalog: None,
+                },
+                resumable: false,
+                token: None,
+            })
+            .await
+            .unwrap();
+        (session, run)
+    }
+
+    async fn resend(
+        runtime: &Runtime,
+        store: Arc<dyn Store>,
+        session: &str,
+        retry_of: &str,
+    ) -> Result<SendResult, String> {
+        let (emit, _) = collector();
+        send(
+            runtime,
+            store,
+            Target {
+                session: Some(session.to_string()),
+                agent: None,
+                draft: None,
+                root: std::env::temp_dir(),
+                retry_of: Some(retry_of.to_string()),
+            },
+            Some("hi again"),
+            Vec::new(),
+            emit,
+            Arc::new(Asks::default()),
+            Arc::new(|_| {}),
+            CancelHandle::new(),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn a_retry_reaps_the_lost_run_and_sends_again() {
+        let home = tempfile::tempdir().unwrap();
+        let runtime = runtime(home.path());
+        let (store, now) = clocked();
+        let (session, run) = lost_turn(&runtime, &store).await;
+        now.fetch_add(
+            dive_core::store::LEASE_EXPIRES_AFTER.as_millis() as i64 + 1,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        let sent = resend(&runtime, store.clone(), &session, &run)
+            .await
+            .unwrap();
+        assert_eq!(sent.session_id.as_deref(), Some(session.as_str()));
+        let lost = store.get_run(&run).await.unwrap().unwrap();
+        assert_eq!(lost.status, dive_core::store::RunStatus::Failed);
+        let meta = store.get_session(&session).await.unwrap().unwrap();
+        assert_ne!(meta.active_run.as_deref(), Some(run.as_str()));
+    }
+
+    #[tokio::test]
+    async fn a_retry_before_the_lost_run_expires_asks_to_wait() {
+        let home = tempfile::tempdir().unwrap();
+        let runtime = runtime(home.path());
+        let (store, _) = clocked();
+        let (session, run) = lost_turn(&runtime, &store).await;
+        assert_eq!(
+            resend(&runtime, store.clone(), &session, &run)
+                .await
+                .unwrap_err(),
+            loon_dive_ipc::LOST_NOT_EXPIRED
+        );
+        let meta = store.get_session(&session).await.unwrap().unwrap();
+        assert_eq!(meta.active_run.as_deref(), Some(run.as_str()));
+    }
+
+    #[tokio::test]
+    async fn a_retry_of_another_run_leaves_a_busy_session_busy() {
+        let home = tempfile::tempdir().unwrap();
+        let runtime = runtime(home.path());
+        let (store, now) = clocked();
+        let (session, run) = lost_turn(&runtime, &store).await;
+        now.fetch_add(
+            dive_core::store::LEASE_EXPIRES_AFTER.as_millis() as i64 + 1,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        assert_eq!(
+            resend(&runtime, store.clone(), &session, "another-run")
+                .await
+                .unwrap_err(),
+            loon_dive_ipc::TURN_IN_PROGRESS
+        );
+        let meta = store.get_session(&session).await.unwrap().unwrap();
+        assert_eq!(meta.active_run.as_deref(), Some(run.as_str()));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use dive_config::ModelPrice;
 use dive_core::agent::doc::AgentSource;
 use dive_core::files::{refs_in, refs_in_text, BlobRef};
-use dive_core::store::RunStatus;
+use dive_core::store::{RunStatus, REAPED_ERROR};
 use dive_core::{Entry, EntryBody};
 use dive_llm::types::ChatMessage;
 use dive_runtime::ops::session::{self, SessionDetail};
@@ -400,12 +400,14 @@ pub fn entries(
                         )
                 });
                 if ended.status == RunStatus::Failed {
+                    let error = match ended.error.as_deref() {
+                        Some(REAPED_ERROR) => reaped(entry.seq),
+                        Some(error) => error.to_string(),
+                        None => ended.status.as_str().to_string(),
+                    };
                     views.push(EntryView::Failed {
                         author: active.clone(),
-                        error: ended
-                            .error
-                            .clone()
-                            .unwrap_or_else(|| ended.status.as_str().to_string()),
+                        error,
                     });
                 }
             }
@@ -414,6 +416,13 @@ pub fn entries(
     }
     subagents.close(&mut views, None, false, None);
     views
+}
+
+fn reaped(seq: u64) -> String {
+    format!(
+        "Lost connection to the shared store, or the app running this turn quit; the turn was stopped after entry {}",
+        seq.saturating_sub(1)
+    )
 }
 
 const SUMMARY_VALUE: usize = 40;
@@ -1736,6 +1745,26 @@ mod tests {
             views.len(),
             4,
             "a cancelled run shows no failure: {views:?}"
+        );
+    }
+
+    #[test]
+    fn a_run_reaped_after_its_lease_lapsed_reads_as_a_lost_store() {
+        let session = vec![
+            entry(0, "user", message(ChatMessage::user("look it up"))),
+            entry(1, "chat", calls(vec![("t1", "lookup", json!({}))])),
+            run_ended(
+                2,
+                dive_core::store::RunEnded::failed(dive_core::store::REAPED_ERROR),
+            ),
+        ];
+        let views = entries(&session, "chat", &BTreeMap::new(), &BTreeMap::new());
+        assert_eq!(
+            views.last(),
+            Some(&EntryView::Failed {
+                author: "chat".into(),
+                error: "Lost connection to the shared store, or the app running this turn quit; the turn was stopped after entry 1".into(),
+            })
         );
     }
 

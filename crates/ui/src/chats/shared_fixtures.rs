@@ -205,10 +205,15 @@ pub fn stage(state: ChatState, name: &str) -> bool {
     ]);
     state.selected.set(Some(shown.to_string()));
     state.view.set(Some(shown_view));
-    state.error.set(
-        (name == "shared-lost")
-            .then(|| "Lost the session store; this turn stopped at seq 41".to_string()),
-    );
+    state
+        .lost
+        .set((name == "shared-lost").then(|| super::LostTurn {
+            session_id: shown.to_string(),
+            run_id: "run-lost".into(),
+            last_seq: 41,
+            text: "Summarize last week's failed runs".into(),
+            images: Vec::new(),
+        }));
     state.filtering.set(name == "shared-filter");
     true
 }

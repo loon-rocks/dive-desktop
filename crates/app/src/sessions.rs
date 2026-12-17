@@ -8,10 +8,8 @@ use loon_dive_ipc::{
     RunIdentity, SessionOrigin, SessionPage, SessionQuery, SessionSummary, PAGE_SIZE,
 };
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 const MOST_PER_PAGE: usize = 1000;
-const LOST_LOOKUP: Duration = Duration::from_secs(3);
 
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -134,25 +132,6 @@ pub async fn live(store: &dyn Store, id: &str) -> Option<RunIdentity> {
     })
 }
 
-pub fn lost_message(seq: Option<u64>) -> String {
-    match seq {
-        Some(seq) => format!("Lost the session store; this turn stopped at seq {seq}"),
-        None => "Lost the session store; this turn stopped".to_string(),
-    }
-}
-
-pub async fn lost(store: &dyn Store, session: Option<&str>) -> String {
-    let seq = match session {
-        Some(id) => tokio::time::timeout(LOST_LOOKUP, store.load_entries(id, None))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .and_then(|entries| entries.last().map(|entry| entry.seq)),
-        None => None,
-    };
-    lost_message(seq)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,18 +197,6 @@ mod tests {
             ..SessionQuery::default()
         };
         assert_eq!(page(&next).offset, 100);
-    }
-
-    #[test]
-    fn a_lost_store_names_the_last_saved_seq_when_it_can() {
-        assert_eq!(
-            lost_message(Some(41)),
-            "Lost the session store; this turn stopped at seq 41"
-        );
-        assert_eq!(
-            lost_message(None),
-            "Lost the session store; this turn stopped"
-        );
     }
 
     #[tokio::test]

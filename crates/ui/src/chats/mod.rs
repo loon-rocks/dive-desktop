@@ -139,6 +139,7 @@ pub struct ChatState {
     pub attach_error: RwSignal<Option<String>>,
     pub sending: RwSignal<bool>,
     pub error: RwSignal<Option<String>>,
+    pub lost: RwSignal<Option<LostTurn>>,
     pub picked: RwSignal<u64>,
     pub call: RwSignal<Option<CallDetail>>,
     pub seed: RwSignal<Option<DraftStart>>,
@@ -155,6 +156,24 @@ pub struct ChatState {
     pub shown: RwSignal<Option<u64>>,
     runs: StoredValue<u64>,
     parked: StoredValue<Vec<Parked>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LostTurn {
+    pub session_id: String,
+    pub run_id: String,
+    pub last_seq: u64,
+    text: String,
+    images: Vec<String>,
+}
+
+impl LostTurn {
+    pub fn message(&self) -> String {
+        format!(
+            "Lost connection to the shared store; the turn was stopped after entry {}.",
+            self.last_seq
+        )
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -239,6 +258,7 @@ impl ChatState {
             attach_error: RwSignal::new(None),
             sending: RwSignal::new(false),
             error: RwSignal::new(None),
+            lost: RwSignal::new(None),
             picked: RwSignal::new(0),
             call: RwSignal::new(None),
             seed: RwSignal::new(None),
@@ -263,6 +283,7 @@ impl ChatState {
         self.selected.set(None);
         self.view.set(None);
         self.error.set(None);
+        self.lost.set(None);
         self.query.set(SessionQuery::default());
         self.sessions.set(Vec::new());
         self.refresh_sessions();
@@ -467,6 +488,7 @@ impl ChatState {
         self.pane_open.set(false);
         self.skipped.set(None);
         self.saved.set(None);
+        self.lost.set(None);
     }
 
     pub fn attachments(self) -> Vec<AttachmentView> {
@@ -917,12 +939,29 @@ impl ChatState {
             .update(|attached| attached.retain(|image| image.blob != blob));
     }
 
+    pub fn retry(self) {
+        if self.sending.get_untracked() {
+            return;
+        }
+        if let Some(lost) = self.lost.get_untracked() {
+            self.dispatch_as(lost.text.clone(), lost.images.clone(), Some(lost));
+        }
+    }
+
     fn dispatch(self, text: String, images: Vec<String>) {
+        self.dispatch_as(text, images, None);
+    }
+
+    fn dispatch_as(self, text: String, images: Vec<String>, retry: Option<LostTurn>) {
         if self.sending.get_untracked() {
             return;
         }
         self.skipped.set(None);
-        let session = self.selected.get_untracked();
+        self.lost.set(None);
+        let (session, retry_of) = match &retry {
+            Some(lost) => (Some(lost.session_id.clone()), Some(lost.run_id.clone())),
+            None => (self.selected.get_untracked(), None),
+        };
         let seed = session
             .is_none()
             .then(|| self.seed.get_untracked())
@@ -941,13 +980,25 @@ impl ChatState {
         let key = session.clone();
         spawn_local(async move {
             let live = self.live;
+            let caught = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let catch = caught.clone();
             let result = ipc::send_message(
                 session.as_deref(),
                 agent.as_deref(),
                 seed.as_ref(),
                 &text,
                 &images,
+                retry_of.as_deref(),
                 move |mut event| {
+                    if let RunEvent::StoreLost {
+                        session_id,
+                        run_id,
+                        last_seq,
+                        ..
+                    } = &event
+                    {
+                        *catch.borrow_mut() = Some((session_id.clone(), run_id.clone(), *last_seq));
+                    }
                     if let RunEvent::Ask {
                         id,
                         step,
@@ -1019,14 +1070,26 @@ impl ChatState {
                 }
                 return;
             }
-            let reopen = match &result {
-                Ok(sent) => sent.session_id.clone(),
-                Err(_) => session.clone(),
+            let lost = caught.borrow_mut().take();
+            let reopen = match (&result, &lost) {
+                (Ok(sent), _) => sent.session_id.clone(),
+                (Err(_), Some((lost, _, _))) => Some(lost.clone()),
+                (Err(_), None) => session.clone(),
             };
-            if let Err(problem) = result {
-                if problem != "cancelled" {
+            match (result, lost) {
+                (Err(_), Some((session_id, run_id, last_seq))) => self.lost.set(Some(LostTurn {
+                    session_id,
+                    run_id,
+                    last_seq,
+                    text: text.clone(),
+                    images: images.clone(),
+                })),
+                (Err(problem), None) if problem == loon_dive_ipc::LOST_NOT_EXPIRED => {
+                    self.lost.set(retry.clone());
                     self.error.set(Some(problem));
                 }
+                (Err(problem), None) if problem != "cancelled" => self.error.set(Some(problem)),
+                _ => {}
             }
             if let Some(id) = reopen {
                 if session.is_none() {

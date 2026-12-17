@@ -179,11 +179,13 @@ pub async fn send_message(
     draft: Option<&loon_dive_ipc::DraftStart>,
     message: &str,
     images: &[String],
+    retry_of: Option<&str>,
     on_event: impl Fn(RunEvent) + 'static,
 ) -> Result<SendResult, String> {
     let args = js_sys::Object::new();
     set(&args, "session", session);
     set(&args, "agent", agent);
+    set(&args, "retryOf", retry_of);
     set(&args, "message", Some(message));
     let images: js_sys::Array = images.iter().map(|blob| JsValue::from_str(blob)).collect();
     let _ = js_sys::Reflect::set(&args, &JsValue::from_str("images"), &images);

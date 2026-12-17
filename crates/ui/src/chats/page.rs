@@ -59,6 +59,7 @@ pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
         state.pending.track();
         state.live.track();
         state.error.track();
+        state.lost.track();
     });
     Effect::new(move |_| {
         state.selected.track();
@@ -105,6 +106,12 @@ pub fn ChatPage(state: ChatState, show_detail: Callback<()>) -> impl IntoView {
                 error=state.error
             >
                 {move || state.notes.get().into_iter().map(|note| view! { <p class="msg-meta">{note}</p> }).collect_view()}
+                {move || state.lost.get().map(|lost| view! {
+                    <p class="run-error">
+                        {lost.message()}" "
+                        <button type="button" class="link-button" on:click=move |_| state.retry()>"Retry"</button>
+                    </p>
+                })}
             </Conversation>
             <SecretsStrip state />
             <div class="gate-slot"><super::edit::GateStrip state /></div>

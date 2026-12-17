@@ -168,6 +168,12 @@ pub enum RunEvent {
         output: Value,
         is_error: bool,
     },
+    StoreLost {
+        session_id: String,
+        run_id: String,
+        last_seq: u64,
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -956,6 +956,7 @@ async fn send_message(
     draft: Option<DraftStart>,
     message: String,
     images: Option<Vec<String>>,
+    retry_of: Option<String>,
     channel: tauri::ipc::Channel<RunEvent>,
 ) -> Result<SendResult, String> {
     let runtime = open_runtime(&shell).await?;
@@ -967,8 +968,6 @@ async fn send_message(
     };
     let runs = runs.inner().clone();
     let run = start_run(&app, &runs, "Chat", channel);
-    let kept = store.clone();
-    let continued = session.clone();
     let result = bridge::turn::send(
         &runtime,
         store,
@@ -977,6 +976,7 @@ async fn send_message(
             agent: agent.as_deref(),
             draft: start,
             root: shell.root().await,
+            retry_of,
         },
         (!begins || !message.trim().is_empty()).then_some(message.as_str()),
         images.unwrap_or_default(),
@@ -986,12 +986,6 @@ async fn send_message(
         run.cancel,
     )
     .await;
-    let result = match result {
-        Err(error) if error == "cancelled" && !runs.stopped(run.id) => {
-            Err(sessions::lost(kept.as_ref(), continued.as_deref()).await)
-        }
-        other => other,
-    };
     finish_run(&app, &runs, run.id);
     result
 }

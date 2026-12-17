@@ -255,7 +255,8 @@ impl Transcript {
             | RunEvent::ToolFinished { .. }
             | RunEvent::ModelCall { .. }
             | RunEvent::Planning
-            | RunEvent::Synthesizing => {}
+            | RunEvent::Synthesizing
+            | RunEvent::StoreLost { .. } => {}
         }
     }
 }
