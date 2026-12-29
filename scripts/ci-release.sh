@@ -98,7 +98,7 @@ upload_url="$(printf '%s' "$release_json" | jq -er '.upload_url | select(type ==
 upload_url="${upload_url%%\{*}"
 if [[ "$upload_url" != "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$draft_id/assets" ]]; then
   echo "ci-release: unexpected upload_url from GitHub API: $upload_url" >&2
-  exit 1
+  cleanup_draft 1
 fi
 
 for asset in "$dmg" "$dmg.sha256"; do
