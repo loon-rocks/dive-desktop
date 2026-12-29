@@ -4,14 +4,14 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-for name in FORGEJO_SERVER_URL FORGEJO_REPOSITORY FORGEJO_TOKEN; do
+for name in GITHUB_REPOSITORY GH_TOKEN; do
   [[ -n "${!name:-}" ]] || { echo "ci-release: $name is not set" >&2; exit 1; }
 done
 
 sha="$(git rev-parse HEAD)"
 released="$(git tag --list 'v[0-9]*' --contains "$sha")"
 if [[ -n "$released" ]]; then
-  echo "ci-release: $sha is already in $(echo "$released" | head -1); nothing to release"
+  echo "ci-release: $sha is already in $(printf '%s\n' "$released" | head -n 1); nothing to release"
   exit 0
 fi
 
@@ -33,26 +33,29 @@ out="$root/out"
 rm -rf "$out"
 RELEASE_VERSION="${version#v}" RELEASE_DIR="$out" "$root/scripts/release.sh"
 
-dmg="$(ls "$out"/*.dmg)"
+shopt -s nullglob
+dmgs=("$out"/*.dmg)
+shopt -u nullglob
+if (( ${#dmgs[@]} != 1 )); then
+  echo "ci-release: expected 1 DMG in $out, found ${#dmgs[@]}" >&2
+  exit 1
+fi
+dmg="${dmgs[0]}"
 (cd "$out" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
 
-api="$FORGEJO_SERVER_URL/api/v1/repos/$FORGEJO_REPOSITORY"
-auth=(-H "Authorization: token $FORGEJO_TOKEN")
+notes_file="$out/notes.md"
+printf '%s\n' "$notes" > "$notes_file"
 
-id="$(jq -n --arg tag "$version" --arg sha "$sha" --arg body "$notes" \
-  '{tag_name: $tag, target_commitish: $sha, name: $tag, body: $body, draft: true}' \
-  | curl -fsS "${auth[@]}" -H "Content-Type: application/json" -d @- "$api/releases" | jq -r .id)"
+gh release create "$version" --repo "$GITHUB_REPOSITORY" \
+  --draft --target "$sha" --title "$version" --notes-file "$notes_file" >/dev/null
 
 drop_draft() {
-  curl -fsS "${auth[@]}" -X DELETE "$api/releases/$id" >/dev/null || true
+  gh release delete "$version" --repo "$GITHUB_REPOSITORY" --yes >/dev/null 2>&1 || true
 }
 trap drop_draft ERR
 
-for asset in "$dmg" "$dmg.sha256"; do
-  curl -fsS "${auth[@]}" -F "attachment=@$asset" "$api/releases/$id/assets?name=$(basename "$asset")" >/dev/null
-done
-
-curl -fsS "${auth[@]}" -H "Content-Type: application/json" -X PATCH -d '{"draft": false}' "$api/releases/$id" >/dev/null
+gh release upload "$version" --repo "$GITHUB_REPOSITORY" "$dmg" "$dmg.sha256" >/dev/null
+gh release edit "$version" --repo "$GITHUB_REPOSITORY" --draft=false >/dev/null
 trap - ERR
 
-echo "ci-release: published $FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY/releases/tag/$version"
+echo "ci-release: published https://github.com/$GITHUB_REPOSITORY/releases/tag/$version"

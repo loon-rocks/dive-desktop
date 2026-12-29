@@ -27,7 +27,7 @@ description = "Build, sign with Developer ID, notarize and staple Dive.app and a
 run = "{{config_root}}/scripts/release.sh"
 
 [tasks."release:ci"]
-description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign and notarize the next 0.x version and publish it as a Forgejo release"
+description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign and notarize the next 0.x version and publish it as a GitHub release"
 run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
