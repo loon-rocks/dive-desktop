@@ -9,7 +9,7 @@ Loon Dive is the desktop app for [Dive](https://github.com/loon-rocks/dive): Tau
 ```bash
 mise install                          # Rust 1.94 + wasm32, Tauri CLI, Trunk
 mise run dev                          # app with UI hot-reload (Tyler runs this himself; see below)
-mise run test                         # all tests, GRAPH_SECRET_STORE=none so the real Keychain is never touched
+mise run test                         # all tests, DIVE_SECRET_STORE=none so the real Keychain is never touched
 mise run lint                         # fmt --check, clippy (native and wasm32 UI), colour-token check
 mise run shots [script] [outdir]      # isolated debug build, PNGs per shot and theme in target/shots
 mise run snap [toml|-]                # screenshot the running dev build (no arg = current screen)
