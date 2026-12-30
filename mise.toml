@@ -5,7 +5,7 @@ CARGO_TARGET_DIR = "{{env.HOME}}/Development/graph/target"
 rust = { version = "1.94", components = "rustfmt,clippy", targets = "wasm32-unknown-unknown" }
 cargo-binstall = "1.25.3"
 "cargo:tauri-cli" = "2.12.2"
-"ubi:trunk-rs/trunk" = "0.21.14"
+"github:trunk-rs/trunk" = "0.21.14"
 git-cliff = "2.13.1"
 
 [tasks.dev]
@@ -27,7 +27,7 @@ description = "Build, sign with Developer ID, notarize and staple Dive.app and a
 run = "{{config_root}}/scripts/release.sh"
 
 [tasks."release:ci"]
-description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign and notarize the next 0.x version and publish it as a Forgejo release"
+description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign and notarize the next 0.x version and publish it as a GitHub release"
 run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
