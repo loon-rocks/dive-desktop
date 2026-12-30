@@ -7,8 +7,28 @@ release_script_under_test="${RELEASE_SCRIPT:-$root/scripts/release.sh}"
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 export DIVE_SECRET_STORE=none
+while IFS= read -r var; do
+  [[ -n "$var" ]] && unset "$var"
+done < <(compgen -e MOCK_ || true)
 passed=0
 failed=0
+
+cleanup_dir() {
+  local dir="${1:-}"
+  [[ -n "$dir" && -d "$dir" ]] || return 0
+  rm -rf "$dir"
+}
+
+assert_no_staging_dirs() {
+  local out_dir="$1" msg="$2"
+  [[ -d "$out_dir" ]] || return 0
+  local leftover
+  leftover="$(find "$out_dir" -maxdepth 1 -name '.release-stage.*' 2>/dev/null || true)"
+  if [[ -n "$leftover" ]]; then
+    printf '  assertion failed (%s): leftover staging dirs found:\n%s\n' "$msg" "$leftover" >&2
+    return 1
+  fi
+}
 
 assert_eq() {
   local got="$1" want="$2" msg="$3"
@@ -32,8 +52,10 @@ assert_not_contains() {
 }
 
 setup_fixture() {
+  set -euo pipefail
   local dir
   dir="$(mktemp -d)"
+  [[ -n "$dir" && -d "$dir" ]] || { echo "setup_fixture: mktemp failed" >&2; return 1; }
   mkdir -p "$dir/repo/scripts" "$dir/bin"
   cp "$script_under_test" "$dir/repo/scripts/ci-release.sh"
   chmod +x "$dir/repo/scripts/ci-release.sh"
@@ -134,7 +156,8 @@ run_mismatch_case() {
   local name="$1" upload_url="$2" get_state="$3" expect_delete="$4" expect_msg="$5"
   local dir out log stripped_url rc=0
   dir="$(setup_fixture)"
-  trap "rm -rf $(printf '%q' "$dir")" EXIT
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+  trap "cleanup_dir $(printf '%q' "$dir")" EXIT
 
   out="$(
     env PATH="$dir/bin:$PATH" \
@@ -170,9 +193,16 @@ run_mismatch_case() {
 }
 
 run_case() {
-  local name="$1"
+  local name="$1" rc=0
   shift
-  if ( "$@" ); then
+  set +e
+  (
+    set -euo pipefail
+    "$@"
+  )
+  rc=$?
+  set -e
+  if (( rc == 0 )); then
     passed=$((passed + 1))
     printf 'PASS: %s\n' "$name"
   else
@@ -214,8 +244,10 @@ run_case "unexpected upload_url preserves unverifiable release on ambiguous stat
     "refusing to delete"
 
 setup_notarization_fixture() {
+  set -euo pipefail
   local dir
   dir="$(mktemp -d)"
+  [[ -n "$dir" && -d "$dir" ]] || { echo "setup_notarization_fixture: mktemp failed" >&2; return 1; }
   mkdir -p "$dir/repo/scripts" "$dir/repo/crates/app/icons" "$dir/bin" "$dir/target"
   cp "$script_under_test" "$dir/repo/scripts/ci-release.sh"
   cp "$release_script_under_test" "$dir/repo/scripts/release.sh"
@@ -294,11 +326,13 @@ case "${1:-}" in
       esac
     done
     [[ -n "$dmg_path" && -f "$dmg_path" ]] || { echo "missing dmg path for notarytool submit: $dmg_path" >&2; exit 93; }
+    [[ "$(basename "$dmg_path")" == "Dive_0.1.68.dmg" ]] || { echo "unexpected dmg basename: $dmg_path" >&2; exit 93; }
     [[ "$got_apple_id" == "$EXPECTED_APPLE_ID" ]] || { echo "wrong --apple-id: $got_apple_id" >&2; exit 92; }
     [[ "$got_password" == "$EXPECTED_APPLE_PASSWORD" ]] || { echo "wrong --password" >&2; exit 91; }
     [[ "$got_team_id" == "$EXPECTED_APPLE_TEAM_ID" ]] || { echo "wrong --team-id: $got_team_id" >&2; exit 90; }
     [[ "$got_wait" == "yes" ]] || { echo "missing --wait" >&2; exit 89; }
-    echo "xcrun notarytool submit $(basename "$dmg_path") --wait --output-format ${got_format:-normal}" >> "$MOCK_LOG"
+    [[ "$got_format" == "json" ]] || { echo "unexpected --output-format: $got_format" >&2; exit 89; }
+    echo "xcrun notarytool submit $(basename "$dmg_path") --wait --output-format $got_format" >> "$MOCK_LOG"
     if [[ -n "${MOCK_NOTARY_STDOUT:-}" ]]; then
       printf '%s\n' "$MOCK_NOTARY_STDOUT"
     fi
@@ -312,6 +346,7 @@ case "${1:-}" in
     echo "xcrun stapler $subcmd $base" >> "$MOCK_LOG"
     case "$subcmd" in
       staple)
+        [[ "$base" == "Dive_0.1.68.dmg" && -f "$target" ]] || { echo "unexpected stapler staple target: $target" >&2; exit 88; }
         if (( ${MOCK_STAPLE_EXIT:-0} != 0 )); then
           echo "mock stapler staple error" >&2
           exit "$MOCK_STAPLE_EXIT"
@@ -319,10 +354,24 @@ case "${1:-}" in
         printf 'stapled-ticket\n' >> "$target"
         ;;
       validate)
-        if [[ "$base" == *.app ]]; then
-          exit "${MOCK_VALIDATE_APP_EXIT:-0}"
+        if [[ "$base" == "Dive.app" ]]; then
+          [[ -d "$target" ]] || { echo "stapler validate app target missing: $target" >&2; exit 88; }
+          if (( ${MOCK_VALIDATE_APP_EXIT:-0} != 0 )); then
+            echo "mock stapler validate app error" >&2
+            exit "$MOCK_VALIDATE_APP_EXIT"
+          fi
+          exit 0
         fi
-        exit "${MOCK_VALIDATE_DMG_EXIT:-0}"
+        if [[ "$base" == "Dive_0.1.68.dmg" ]]; then
+          [[ -f "$target" ]] || { echo "stapler validate dmg target missing: $target" >&2; exit 88; }
+          if (( ${MOCK_VALIDATE_DMG_EXIT:-0} != 0 )); then
+            echo "mock stapler validate dmg error" >&2
+            exit "$MOCK_VALIDATE_DMG_EXIT"
+          fi
+          exit 0
+        fi
+        echo "unexpected stapler validate target: $target" >&2
+        exit 88
         ;;
       *)
         echo "unexpected stapler subcommand: $subcmd" >&2
@@ -341,13 +390,31 @@ EOF
   cat > "$dir/bin/spctl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+(( $# >= 2 )) || { echo "unexpected spctl args: $*" >&2; exit 84; }
 target="${!#}"
 base="$(basename "$target")"
-echo "spctl ${*:1:$#-1} $base" >> "$MOCK_LOG"
-if [[ "$base" == *.app ]]; then
-  exit "${MOCK_SPCTL_APP_EXIT:-0}"
+flags="${*:1:$#-1}"
+echo "spctl $flags $base" >> "$MOCK_LOG"
+if [[ "$base" == "Dive.app" ]]; then
+  [[ -d "$target" ]] || { echo "spctl app target missing: $target" >&2; exit 85; }
+  [[ "$flags" == "--assess --type execute --verbose=2" ]] || { echo "unexpected spctl app flags: $flags" >&2; exit 86; }
+  if (( ${MOCK_SPCTL_APP_EXIT:-0} != 0 )); then
+    echo "mock spctl app error" >&2
+    exit "$MOCK_SPCTL_APP_EXIT"
+  fi
+  exit 0
 fi
-exit "${MOCK_SPCTL_DMG_EXIT:-0}"
+if [[ "$base" == "Dive_0.1.68.dmg" ]]; then
+  [[ -f "$target" ]] || { echo "spctl dmg target missing: $target" >&2; exit 85; }
+  [[ "$flags" == "--assess --type open --context context:primary-signature --verbose=2" ]] || { echo "unexpected spctl dmg flags: $flags" >&2; exit 86; }
+  if (( ${MOCK_SPCTL_DMG_EXIT:-0} != 0 )); then
+    echo "mock spctl dmg error" >&2
+    exit "$MOCK_SPCTL_DMG_EXIT"
+  fi
+  exit 0
+fi
+echo "unexpected spctl target: $target (flags: $flags)" >&2
+exit 84
 EOF
   chmod +x "$dir/bin/spctl"
 
@@ -443,13 +510,20 @@ run_notarization_env() {
     EXPECTED_APPLE_PASSWORD="super-secret-app-password-1234" \
     EXPECTED_APPLE_TEAM_ID="TEAM123456" \
     MOCK_LOG="$dir/events.log" \
+    MOCK_NOTARY_EXIT=0 \
+    MOCK_NOTARY_STDOUT="" \
+    MOCK_STAPLE_EXIT=0 \
+    MOCK_VALIDATE_APP_EXIT=0 \
+    MOCK_VALIDATE_DMG_EXIT=0 \
+    MOCK_SPCTL_APP_EXIT=0 \
+    MOCK_SPCTL_DMG_EXIT=0 \
     "$@" \
     bash "$dir/repo/scripts/ci-release.sh" 2>&1
 }
 
 line_index() {
   local file="$1" needle="$2"
-  grep -nF "$needle" "$file" | head -n 1 | cut -d: -f1
+  { grep -nF -- "$needle" "$file" || true; } | head -n 1 | cut -d: -f1
 }
 
 assert_order() {
@@ -474,7 +548,8 @@ assert_order() {
 test_notarization_happy_path() {
   local dir out rc=0 expected_sha actual_sha
   dir="$(setup_notarization_fixture)"
-  trap "rm -rf $(printf '%q' "$dir")" EXIT
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+  trap "cleanup_dir $(printf '%q' "$dir")" EXIT
 
   out="$(
     run_notarization_env "$dir" \
@@ -491,8 +566,8 @@ test_notarization_happy_path() {
   assert_order "$dir/events.log" "osascript set-icon Dive_0.1.68.dmg" "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" "notarytool submit after final DMG icon" || return 1
   assert_order "$dir/events.log" "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" "xcrun stapler staple Dive_0.1.68.dmg" "stapler staple after notarytool submit" || return 1
   assert_order "$dir/events.log" "xcrun stapler staple Dive_0.1.68.dmg" "xcrun stapler validate Dive_0.1.68.dmg" "stapler validate after stapler staple" || return 1
-  assert_order "$dir/events.log" "xcrun stapler validate Dive_0.1.68.dmg" "spctl --assess --type open --context context:primary-signature" "spctl assess after stapler validate" || return 1
-  assert_order "$dir/events.log" "spctl --assess --type open --context context:primary-signature" "shasum -a 256 Dive_0.1.68.dmg" "shasum after spctl assess" || return 1
+  assert_order "$dir/events.log" "xcrun stapler validate Dive_0.1.68.dmg" "spctl --assess --type open --context context:primary-signature --verbose=2 Dive_0.1.68.dmg" "spctl assess after stapler validate" || return 1
+  assert_order "$dir/events.log" "spctl --assess --type open --context context:primary-signature --verbose=2 Dive_0.1.68.dmg" "shasum -a 256 Dive_0.1.68.dmg" "shasum after spctl assess" || return 1
   assert_order "$dir/events.log" "shasum -a 256 Dive_0.1.68.dmg" "gh api --method POST repos/loon-rocks/dive-desktop/releases" "draft creation after shasum" || return 1
   assert_order "$dir/events.log" "gh api --method POST repos/loon-rocks/dive-desktop/releases" "assets?name=Dive_0.1.68.dmg" "dmg upload after draft creation" || return 1
   assert_order "$dir/events.log" "assets?name=Dive_0.1.68.dmg.sha256" "gh api --method PATCH repos/loon-rocks/dive-desktop/releases/424242" "publish after uploads" || return 1
@@ -501,23 +576,24 @@ test_notarization_happy_path() {
   actual_sha="$(awk '{print $1}' "$dir/repo/out/Dive_0.1.68.dmg.sha256")"
   assert_eq "$actual_sha" "$expected_sha" "happy-path: checksum matches stapled DMG" || return 1
   assert_contains "$(cat "$dir/repo/out/Dive_0.1.68.dmg")" "stapled-ticket" "happy-path: published DMG contains stapled ticket" || return 1
+  assert_no_staging_dirs "$dir/repo/out" "happy-path: no leftover staging dirs" || return 1
 }
 
 run_notarization_failure_case() {
-  local name="$1" forbidden_event="$2"
-  shift 2
+  local name="$1" expected_rc="$2" expected_event="$3" expected_diag="$4" forbidden_event="$5"
+  shift 5
   local dir out log rc=0
   dir="$(setup_notarization_fixture)"
-  trap "rm -rf $(printf '%q' "$dir")" EXIT
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+  trap "cleanup_dir $(printf '%q' "$dir")" EXIT
 
   out="$(run_notarization_env "$dir" "$@")" || rc=$?
   log="$(cat "$dir/events.log" 2>/dev/null || true)"
 
-  if (( rc == 0 )); then
-    printf '  assertion failed (%s): expected nonzero exit, got 0\noutput:\n%s\n' "$name" "$out" >&2
-    return 1
-  fi
+  assert_eq "$rc" "$expected_rc" "$name: expected exit status" || return 1
   assert_not_contains "$out" "super-secret-app-password-1234" "$name: never logs APPLE_PASSWORD" || return 1
+  assert_contains "$log" "$expected_event" "$name: reached intended failure event" || return 1
+  assert_contains "$out" "$expected_diag" "$name: emitted specific diagnostic" || return 1
   if [[ -n "$forbidden_event" ]]; then
     assert_not_contains "$log" "$forbidden_event" "$name: did not proceed past failed step" || return 1
   fi
@@ -532,56 +608,103 @@ run_notarization_failure_case() {
     printf '  assertion failed (%s): unverified DMG must not remain in out/ on failure\n' "$name" >&2
     return 1
   fi
+  assert_no_staging_dirs "$dir/repo/out" "$name: no leftover staging dirs" || return 1
 }
 
 run_case "release:ci notarizes, staples, validates, and assesses DMG before checksum and publish" \
   test_notarization_happy_path
 
 run_case "notarytool status Invalid fails closed before staple, checksum, or publish" \
-  run_notarization_failure_case "notary-invalid" "xcrun stapler staple" \
+  run_notarization_failure_case \
+    "notary-invalid" "1" \
+    "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" \
+    "DMG notarization rejected: status=Invalid id=sub-invalid" \
+    "xcrun stapler staple" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-invalid","message":"Processing complete","status":"Invalid"}'
 
 run_case "notarytool status Rejected fails closed before staple, checksum, or publish" \
-  run_notarization_failure_case "notary-rejected" "xcrun stapler staple" \
+  run_notarization_failure_case \
+    "notary-rejected" "1" \
+    "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" \
+    "DMG notarization rejected: status=Rejected id=sub-rejected" \
+    "xcrun stapler staple" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-rejected","message":"Processing complete","status":"Rejected"}'
 
 run_case "notarytool malformed JSON fails closed before staple, checksum, or publish" \
-  run_notarization_failure_case "notary-malformed-json" "xcrun stapler staple" \
+  run_notarization_failure_case \
+    "notary-malformed-json" "1" \
+    "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" \
+    "DMG notarization rejected: status=unknown" \
+    "xcrun stapler staple" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='not-json'
 
 run_case "notarytool missing status field fails closed before staple, checksum, or publish" \
-  run_notarization_failure_case "notary-missing-status" "xcrun stapler staple" \
+  run_notarization_failure_case \
+    "notary-missing-status" "1" \
+    "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" \
+    "DMG notarization rejected: status=unknown id=sub-nostatus" \
+    "xcrun stapler staple" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-nostatus","message":"Processing complete"}'
 
 run_case "notarytool nonzero exit fails closed even if stdout claims Accepted" \
-  run_notarization_failure_case "notary-nonzero-exit" "xcrun stapler staple" \
-    MOCK_NOTARY_EXIT=1 \
+  run_notarization_failure_case \
+    "notary-nonzero-exit" "7" \
+    "xcrun notarytool submit Dive_0.1.68.dmg --wait --output-format json" \
+    "DMG notarization failed (exit 7)" \
+    "xcrun stapler staple" \
+    MOCK_NOTARY_EXIT=7 \
     MOCK_NOTARY_STDOUT='{"id":"sub-err","message":"error","status":"Accepted"}'
 
 run_case "stapler staple failure fails closed before validate, spctl, checksum, or publish" \
-  run_notarization_failure_case "stapler-staple-fail" "xcrun stapler validate Dive_0.1.68.dmg" \
+  run_notarization_failure_case \
+    "stapler-staple-fail" "65" \
+    "xcrun stapler staple Dive_0.1.68.dmg" \
+    "mock stapler staple error" \
+    "xcrun stapler validate Dive_0.1.68.dmg" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-ok","message":"Processing complete","status":"Accepted"}' \
     MOCK_STAPLE_EXIT=65
 
 run_case "stapler validate failure on DMG fails closed before spctl, checksum, or publish" \
-  run_notarization_failure_case "stapler-validate-dmg-fail" "spctl --assess --type open" \
+  run_notarization_failure_case \
+    "stapler-validate-dmg-fail" "65" \
+    "xcrun stapler validate Dive_0.1.68.dmg" \
+    "mock stapler validate dmg error" \
+    "spctl --assess --type open" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-ok","message":"Processing complete","status":"Accepted"}' \
     MOCK_VALIDATE_DMG_EXIT=65
 
 run_case "spctl open assessment failure on DMG fails closed before checksum or publish" \
-  run_notarization_failure_case "spctl-dmg-fail" "" \
+  run_notarization_failure_case \
+    "spctl-dmg-fail" "3" \
+    "spctl --assess --type open --context context:primary-signature --verbose=2 Dive_0.1.68.dmg" \
+    "mock spctl dmg error" \
+    "" \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-ok","message":"Processing complete","status":"Accepted"}' \
     MOCK_SPCTL_DMG_EXIT=3
 
+run_case "app spctl execute assessment failure still fails closed before app stapler, DMG notarization, or publish" \
+  run_notarization_failure_case \
+    "spctl-app-fail" "3" \
+    "spctl --assess --type execute --verbose=2 Dive.app" \
+    "mock spctl app error" \
+    "xcrun stapler validate Dive.app" \
+    MOCK_SPCTL_APP_EXIT=3 \
+    MOCK_NOTARY_EXIT=0 \
+    MOCK_NOTARY_STDOUT='{"id":"sub-ok","message":"Processing complete","status":"Accepted"}'
+
 run_case "app stapler validate failure still fails closed before DMG notarization or publish" \
-  run_notarization_failure_case "stapler-validate-app-fail" "xcrun notarytool submit" \
+  run_notarization_failure_case \
+    "stapler-validate-app-fail" "65" \
+    "xcrun stapler validate Dive.app" \
+    "mock stapler validate app error" \
+    "xcrun notarytool submit" \
     MOCK_VALIDATE_APP_EXIT=65 \
     MOCK_NOTARY_EXIT=0 \
     MOCK_NOTARY_STDOUT='{"id":"sub-ok","message":"Processing complete","status":"Accepted"}'
