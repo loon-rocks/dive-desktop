@@ -23,17 +23,20 @@ description = "Install the dive CLI at the engine commit Cargo.lock pins and sig
 run = "{{config_root}}/scripts/install-cli.sh"
 
 [tasks.release]
-description = "Build, sign with Developer ID, notarize and staple Dive.app and a DMG to share on the Desktop; needs APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID in mise.local.toml; --universal adds Intel"
+description = "Build, sign with Developer ID, notarize, staple and verify Dive.app and a DMG to share on the Desktop; needs APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID in mise.local.toml; --universal adds Intel"
 run = "{{config_root}}/scripts/release.sh"
 
 [tasks."release:ci"]
-description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign and notarize the next 0.x version and publish it as a GitHub release"
+description = "CI only: when main has feat, fix, perf, refactor, revert or breaking commits since the last tag, build, sign, notarize, staple and verify the next 0.x version and publish it as a GitHub release"
 run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
-description = "Run all workspace tests (never touching the real Keychain or ~/.config/dive)"
+description = "Run all workspace tests and release script regression tests (never touching the real Keychain or ~/.config/dive)"
 env = { DIVE_SECRET_STORE = "none" }
-run = 'CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$(mktemp -d)" cargo test --workspace'
+run = [
+    'CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$(mktemp -d)" cargo test --workspace',
+    "{{config_root}}/scripts/test-ci-release.sh",
+]
 
 [tasks.lint]
 description = "Check formatting and run clippy for the core and the wasm UI"
