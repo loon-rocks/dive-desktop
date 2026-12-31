@@ -31,10 +31,27 @@ description = "CI only: when main has feat, fix, perf, refactor, revert or break
 run = "{{config_root}}/scripts/ci-release.sh"
 
 [tasks.test]
-description = "Run all workspace tests and release script regression tests (never touching the real Keychain or ~/.config/dive)"
+description = "Run all workspace tests, CI workflow tests, and release script regression tests (never touching the real Keychain or ~/.config/dive)"
 env = { DIVE_SECRET_STORE = "none" }
 run = [
-    'CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$(mktemp -d)" cargo test --workspace',
+    '''tmp_home="$(mktemp -d)"; trap 'rm -rf "$tmp_home"' EXIT; CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$tmp_home" cargo test --workspace''',
+    "{{config_root}}/scripts/test-ci-workflow.py",
+    "{{config_root}}/scripts/test-ci-release.sh",
+]
+
+[tasks."test:portable"]
+description = "Run portable crate unit tests (loon-dive-ipc, loon-dive-ui) and CI workflow/gate regression tests on Linux or macOS"
+env = { DIVE_SECRET_STORE = "none" }
+run = [
+    '''tmp_home="$(mktemp -d)"; trap 'rm -rf "$tmp_home"' EXIT; CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$tmp_home" cargo test -p loon-dive-ipc -p loon-dive-ui''',
+    "{{config_root}}/scripts/test-ci-workflow.py",
+]
+
+[tasks."test:native"]
+description = "Run macOS-native app crate tests (loon-dive) and release script regression tests (never touching the real Keychain or ~/.config/dive)"
+env = { DIVE_SECRET_STORE = "none" }
+run = [
+    '''tmp_home="$(mktemp -d)"; trap 'rm -rf "$tmp_home"' EXIT; CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" HOME="$tmp_home" cargo test -p loon-dive''',
     "{{config_root}}/scripts/test-ci-release.sh",
 ]
 
@@ -45,6 +62,21 @@ run = [
     "cargo clippy --workspace --all-targets -- -D warnings",
     "cargo clippy -p loon-dive-ui --target wasm32-unknown-unknown -- -D warnings",
     "{{config_root}}/scripts/check-colours.sh",
+]
+
+[tasks."lint:portable"]
+description = "Run portable formatting, portable crate clippy, wasm32 UI clippy, and colour-token checks on Linux or macOS"
+run = [
+    "cargo fmt --all --check",
+    "cargo clippy -p loon-dive-ipc -p loon-dive-ui --all-targets -- -D warnings",
+    "cargo clippy -p loon-dive-ui --target wasm32-unknown-unknown -- -D warnings",
+    "{{config_root}}/scripts/check-colours.sh",
+]
+
+[tasks."lint:native"]
+description = "Run macOS-native clippy for the Tauri app crate (loon-dive)"
+run = [
+    "cargo clippy -p loon-dive --all-targets -- -D warnings",
 ]
 
 [tasks.shots]
