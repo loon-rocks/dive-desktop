@@ -17,10 +17,91 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  check:
-    runs-on: macos-15
+  routing:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     concurrency:
-      group: ci-check-${{ github.ref }}
+      group: ci-routing-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      route: ${{ steps.route.outputs.route }}
+      run_native: ${{ steps.route.outputs.run_native }}
+      reason: ${{ steps.route.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure PR base and head commits exist locally
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for sha in "$PR_BASE_SHA" "$PR_HEAD_SHA"; do
+            if [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$sha" || true
+            fi
+          done
+
+      - name: Classify changes
+        id: route
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/ci-route.py
+
+  portable:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-portable-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: mozilla/sccache-action@v0.0.10
+
+      - uses: jdx/mise-action@v2
+        with:
+          version: 2026.12.21
+          experimental: true
+          install_args: rust
+
+      - name: Resolve Cargo target dir
+        id: cargo-target
+        run: |
+          target_dir="$(mise env --json | jq -r '.CARGO_TARGET_DIR // empty')"
+          [[ -n "$target_dir" ]] || { echo "CARGO_TARGET_DIR not set by mise" >&2; exit 1; }
+          target_rel="$(python3 -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$target_dir" "$GITHUB_WORKSPACE")"
+          echo "CARGO_TARGET_DIR=$target_dir" >> "$GITHUB_ENV"
+          echo "target_rel=$target_rel" >> "$GITHUB_OUTPUT"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> ${{ steps.cargo-target.outputs.target_rel }}
+
+      - name: Portable lint
+        run: mise run lint:portable
+
+      - name: Portable test
+        run: mise run test:portable
+
+  native:
+    runs-on: macos-15
+    needs: routing
+    if: needs.routing.result == 'success' && (github.event_name != 'pull_request' || needs.routing.outputs.route != 'portable-only' || needs.routing.outputs.run_native != 'false')
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-native-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
@@ -47,16 +128,40 @@ jobs:
         with:
           workspaces: . -> ${{ steps.cargo-target.outputs.target_rel }}
 
-      - name: Lint
-        run: mise run lint
+      - name: Native lint
+        run: mise run lint:native
 
-      - name: Test
-        run: mise run test
+      - name: Native test
+        run: mise run test:native
+
+  check:
+    runs-on: ubuntu-24.04
+    needs: [routing, portable, native]
+    if: always()
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-check-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Verify merge gate
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          ROUTING_RESULT: ${{ needs.routing.result }}
+          ROUTING_ROUTE: ${{ needs.routing.outputs.route }}
+          ROUTING_RUN_NATIVE: ${{ needs.routing.outputs.run_native }}
+          PORTABLE_RESULT: ${{ needs.portable.result }}
+          NATIVE_RESULT: ${{ needs.native.result }}
+        run: python3 scripts/ci-check-gate.py
 
   release:
     runs-on: macos-15
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: needs.check.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     concurrency:
