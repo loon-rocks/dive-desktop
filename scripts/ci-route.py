@@ -102,7 +102,7 @@ def classify_pr(repo: Path, base_sha: str, head_sha: str) -> tuple[str, str, str
         if run_git(repo, "cat-file", "-e", f"{sha}^{{commit}}").returncode != 0:
             return "native", "true", "incomplete-diff:missing-commit", []
 
-    mb = run_git(repo, "merge-base", base_sha, head_sha)
+    mb = run_git(repo, "merge-base", "--all", base_sha, head_sha)
     merge_base = mb.stdout.decode("utf-8", errors="replace").strip()
     if mb.returncode != 0 or not SHA_RE.fullmatch(merge_base):
         return "native", "true", "incomplete-diff:no-merge-base", []
